@@ -39,6 +39,8 @@ test('one address holds twelve race lines, still gets its questions answered, an
   const all = Array.from({ length: 12 }, (_, i) => enter('9.9.9.9', i))
   expect((await Promise.all(all.map(l => l.first))).every(m => m.includes('lobby'))).toBe(true)
   expect(await enter('9.9.9.9', 13).closed).toEqual({ code: 4001, reason: 'full' })
+  // someone coming back to a race gets past the limit, though a key nobody has ends it
+  expect((await line('/race', '9.9.9.9', { t: 'back', key: 'x', why: 'x' }).closed).code).toBe(1008)
   expect(await enter('8.8.8.8').first).toContain('lobby')
   const asked = line('/ws', '9.9.9.9', { t: 'boards' })
   expect(JSON.parse(await asked.first)).toMatchObject({ t: 'boards', phase: 'open' })

@@ -176,3 +176,18 @@ test('an item can only be used after a box was taken nearby', () => {
   say({ t: 'took', who: you, box: near }); say(use); say(use)
   expect(heard()).toBe(1)
 })
+
+test('a finish counts once, whether the server or the phone says it first', () => {
+  const t = tracks[0], mine = () => { const race = new Race(t, 1, false), me = race.join(0, '나', 0, 0); return { race, me } }
+  const early = mine()
+  early.race.told({ t: 'done', who: 0, tick: 4000 })
+  expect(early.me.done).toBe(4000)
+  early.me.k.lap = t.laps
+  expect(early.race.advance().filter(e => e.t === 'done')).toHaveLength(0)
+  const late = mine()
+  late.me.k.lap = t.laps
+  expect(late.race.advance().filter(e => e.t === 'done')).toHaveLength(1)
+  const at = late.me.done
+  late.race.told({ t: 'done', who: 0, tick: 4000 })
+  expect(late.me.done).toBe(at)
+})

@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { FEEL, spawn, speedOf, step, TICK } from '../shared/kart'
 import { pilot } from '../shared/pilot'
@@ -7,7 +8,9 @@ import { desk } from './desk'
 import { Laps } from './laps'
 import { Store } from './store'
 
-const data = process.env.DATA_DIR ?? join(process.env.HOME!, '.local/share/kimm-kart-test/data'), store = new Store(join(data, 'kart.sqlite'), new Laps().modes, true, RULES)
+const data = process.env.DATA_DIR ?? join(process.env.HOME!, '.local/share/kimm-kart-test/data'), installed = join(data, '../rules')
+if (existsSync(installed) && readFileSync(installed, 'utf8').trim() !== RULES) { console.log('이 폴더의 규칙이 지금 도는 서버와 달라 순위를 볼 수 없어요. 서버에 올린 판을 받은 뒤 다시 해 주세요.'); process.exit(1) }
+const store = new Store(join(data, 'kart.sqlite'), new Laps().modes, true, RULES)
 /** Drives the run again and tells how it was driven. A program tends to press at a regular beat, or to steer in ways a thumb cannot. */
 const look = (id: string) => {
   const t = store.ticket(id), trace = store.trace(id), tape = trace ? readTape(trace, 60 * 600) : null
