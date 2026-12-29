@@ -72,9 +72,9 @@ self.onmessage = async (e: MessageEvent<{ group: Group; nick: string; port: numb
   Object.assign(globalThis, { WebSocket: Phone, location: { hostname: '127.0.0.1', origin: `http://127.0.0.1:${port}` }, localStorage: { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => box.set(k, v) } })
   const net = await import('../src/net'), until = (t: number) => Bun.sleep(Math.max(0, t - Date.now()))
   await Bun.sleep(rand(0, 6000))
-  const me = await net.ask({ t: 'join', nick })
+  net.token.set(net.newToken())
+  const me = await net.ask({ t: 'join', nick, token: net.token.get() })
   if (me.t !== 'welcome') return postMessage({ got: `join ${me.t}`, wait: 0 })
-  net.token.set(me.token)
   const run = me.next.find(t => t.mode === 'c1')!.run, finish = group === 'over' ? deadline + rand(5000, 12_000) : deadline - rand(300, 6000), go = finish - ms, back = deadline + rand(3000, 20_000)
   if (group === 'silent') { await until(go - 1000); signal = false }
   await until(go)
@@ -83,7 +83,7 @@ self.onmessage = async (e: MessageEvent<{ group: Group; nick: string; port: numb
   setTimeout(() => void net.signalStart(run, began), 1500 + rand(0, 6000))
   if (group === 'cut') { await until(finish - 3000); signal = false }
   await until(finish + 60)
-  net.keep({ run, trace })
+  net.keep({ run, trace, mode: 'c1', worth: -ms })
   if (group === 'cut' || group === 'silent') setTimeout(() => { signal = true }, Math.max(0, back - Date.now()))
   let got = ''
   while (!got && performance.now() - began < MAX_AGO_MS + 60_000) {

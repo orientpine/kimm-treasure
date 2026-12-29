@@ -6,7 +6,7 @@ import { readTrace, record, Run, Trace, unseal } from '../shared/run'
 import { buildCampus } from './buildings'
 import { startDiag } from './diag'
 import { grassMask, paint, terrain, type Textures } from './ground'
-import { ask, bestTrace, keep, nick, sendKept, token, unsent, signalStart, slot } from './net'
+import { ask, bestTrace, keep, newToken, nick, sendKept, token, unsent, signalStart, slot } from './net'
 import { Player, Walls } from './player'
 import { props } from './props'
 import { Governor, quality, settings } from './quality'
@@ -105,7 +105,7 @@ let result: { id: string; view: ReturnType<typeof showResult> } | null = null
 
 const refresh = () => { if (code) showModes(best, begin) }
 const openMenu = () => {
-  menuOpen = true; play = null
+  menuOpen = true; play = null; result = null
   player.locked = true; player.live = false
   ring.set(null); treasures.clear(); ghost.set([]); big('')
   document.exitPointerLock?.()
@@ -137,7 +137,7 @@ const flush = () => sendKept(r => {
   showBoards(r); refresh()
   if (result?.id === r.run) result.view.done(r)
   else if (r.held) toast(`보관해 둔 ${modeName(r.mode)} 기록은 운영자가 확인한 뒤 순위에 넣어요.`, '', 5000)
-  else if (r.saved) toast(`보관해 둔 ${modeName(r.mode)} 기록을 보냈어요.`)
+  else if (r.saved) toast(`${modeName(r.mode)} 기록이 저장됐어요. 지금 ${r.rank}등`)
 }, (id, why) => { if (result?.id === id) result.view.say(why); else toast(why, 'bad', 3500) }).then(failed => {
   if (failed && unsent() && result && !$('result').hidden) result.view.say('신호가 약해서 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.')
 })
@@ -222,7 +222,7 @@ const finish = (p: Play) => {
   if (mode !== 'hunt' && (!best[mode] || ms < best[mode])) bestTrace(mode).set(p.trace.text)
   $('hud').hidden = $('tools').hidden = $('stick').hidden = true
   result = { id: p.id, view: showResult({ mode, ms, score, found }, code, () => begin(mode), openMenu) }
-  keep({ run: p.id, trace: p.trace.text })
+  keep({ run: p.id, trace: p.trace.text, mode, worth: mode === 'hunt' ? score : -ms })
   void flush()
 }
 
@@ -244,7 +244,8 @@ $('enter').addEventListener('submit', e => {
   $('why').textContent = n.ok ? '' : n.why
   if (!n.ok) return
   button.disabled = true; button.textContent = '연결 중'
-  ask({ t: 'join', nick: n.nick, token: token.get() || undefined }).then(a => {
+  if (!token.get()) token.set(newToken())
+  ask({ t: 'join', nick: n.nick, token: token.get() }).then(a => {
     if (a.t === 'nope') $('why').textContent = a.why
     if (a.t !== 'welcome') return
     token.set(a.token); nick.set(a.nick); code = a.code; best = a.best; stock(a.next)

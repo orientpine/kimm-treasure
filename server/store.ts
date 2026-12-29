@@ -23,7 +23,7 @@ export class Store {
     if (!has.has('trace')) this.db.exec('ALTER TABLE tickets ADD COLUMN trace TEXT; ALTER TABLE tickets ADD COLUMN came_at INTEGER')
   }
 
-  /** A device keeps its own secret token; the token and the prize code derived from it are stored only as hashes. Returns null when someone else holds the nickname. */
+  /** A device makes its own secret token before it first asks, so asking again after a lost answer finds the same player. The token and the prize code derived from it are stored only as hashes. Returns null when someone else holds the nickname. */
   enter(nick: string, token: string, at: number) {
     const flat = nick.toLowerCase().replaceAll(' ', '')
     const holder = this.db.query<{ pid: string }, [string]>('SELECT pid FROM players WHERE flat=?').get(flat)
@@ -33,7 +33,7 @@ export class Store {
       this.db.query('UPDATE players SET nick=?, flat=? WHERE pid=?').run(nick, flat, mine.pid)
       return { pid: mine.pid, token, code: codeOf(token) }
     }
-    const fresh = randomBytes(18).toString('base64url')
+    const fresh = /^[\w-]{24}$/.test(token) ? token : randomBytes(18).toString('base64url')
     this.db.query('INSERT INTO players VALUES(?,?,?,?,?)').run(hash(fresh), nick, flat, hash(codeOf(fresh)), at)
     return { pid: hash(fresh), token: fresh, code: codeOf(fresh) }
   }

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Publishes dist/ as the whole public page. Phones may hold the previous index.html for ten minutes, so the bundles it names stay for one more release.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+rm -rf .pages
+git clone -qb gh-pages --depth 1 https://github.com/orientpine/kimm-treasure.git .pages
+cd .pages
+git config user.name orientpine
+git config user.email 32758428+orientpine@users.noreply.github.com
+last=$(grep -oE 'index-[a-z0-9]+\.(js|css)' index.html | sort -u)
+git ls-files | grep -vxF -e .nojekyll -e CNAME -e "$last" | xargs -r -d '\n' git rm -q --
+cp -r ../dist/. .
+git add -A
+git commit -qm deploy
+git push -q origin gh-pages

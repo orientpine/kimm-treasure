@@ -7,10 +7,10 @@ if [ "${1:-}" != "--yes" ]; then
   echo "지금 기록을 모두 백업으로 옮기고 순위를 비웁니다. 하려면: bash deploy/reset.sh --yes"
   exit 2
 fi
+[ -e "$root/data/game.sqlite" ] || { echo "비울 기록이 없습니다."; exit 1; }
 backup="$root/backup/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$backup"
 chmod 700 "$root/backup" "$backup"
-[ -e "$root/data/game.sqlite" ] || { echo "비울 기록이 없습니다."; exit 1; }
 trap 'systemctl --user start kimm-treasure.service' EXIT
 systemctl --user stop kimm-treasure.service
 mv "$root"/data/game.sqlite* "$backup/"

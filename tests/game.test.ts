@@ -184,10 +184,20 @@ test('a nickname belongs to the device that took it', () => {
   expect(join('도리도리', a.token).token).toBe(a.token)
 })
 
+test('asking to join again after the answer was lost gives the same player, not a taken nickname', () => {
+  const { game, join } = setup(), mine = 'A'.repeat(24), first = join('끊긴폰', mine)
+  expect(first).toMatchObject({ t: 'welcome', token: mine })
+  expect(join('끊긴폰', mine)).toMatchObject({ t: 'welcome', token: mine, code: first.code })
+  expect(why(join('끊긴폰'))).toContain('이미')
+  expect(start(game, mine, 'c1').t).toBe('ticket')
+})
+
 test('a phone that remembers a login from before a reset simply registers again', () => {
-  const old = setup().join('돌아온형').token, again = setup().join('돌아온형', old)
+  const old = setup().join('돌아온형').token, after = setup(), again = after.join('돌아온형', old)
   expect(again).toMatchObject({ t: 'welcome', nick: '돌아온형', best: {} })
-  expect(again.token).not.toBe(old)
+  expect(again.token).toBe(old)
+  expect(why(after.join('돌아온형', 'x'.repeat(24)))).toContain('이미')
+  expect(after.join('짧은표', 'x').token).toHaveLength(24)
 })
 
 test('the prize code proves the nickname and is not kept in the clear', () => {
