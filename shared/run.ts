@@ -39,12 +39,11 @@ export class Run {
     if (this.done) return []
     if (![t, x, z].every(Number.isFinite) || t < this.t) return [{ t: 'cheat', why: 'clock' }]
     const hunt = this.mode === 'hunt', ax = this.x, az = this.z, from = this.t, d = Math.hypot(x - ax, z - az)
-    this.budget = Math.min(SPEED * 1.5, this.budget + ((t - from) / 1000) * SPEED * TOLERANCE)
-    if (d > this.budget + SLACK_M) return [{ t: 'cheat', why: 'speed' }]
-    this.budget -= d
+    const budget = Math.min(SPEED * 1.5, this.budget + ((t - from) / 1000) * SPEED * TOLERANCE)
+    if (d > budget + SLACK_M) return [{ t: 'cheat', why: 'speed' }]
     const n = Math.max(1, Math.ceil(d / 0.8))
     for (let i = 1; i <= n; i++) if (blocked(ax + ((x - ax) * i) / n, az + ((z - az) * i) / n, -WALL_SLACK)) return [{ t: 'cheat', why: 'wall' }]
-    this.t = t; this.x = x; this.z = z
+    this.budget = budget - d; this.t = t; this.x = x; this.z = z
     const out: Event[] = []
     if (hunt) {
       if (from < HUNT_MS) for (const item of this.items) {
@@ -74,13 +73,18 @@ export class Trace {
   private z: number
   constructor(start: Pt) { this.x = Math.round(start[0] * 100); this.z = Math.round(start[1] * 100) }
 
-  /** Returns the rounded sample, which is what the run must be stepped with. */
-  add(t: number, x: number, z: number): [number, number, number] {
+  add(t: number, x: number, z: number) {
     const T = Math.round(t), X = Math.round(x * 100), Z = Math.round(z * 100)
     this.text += `${T - this.t},${X - this.x},${Z - this.z};`
     this.t = T; this.x = X; this.z = Z
-    return [T, X / 100, Z / 100]
   }
+}
+
+/** Steps a run with exactly what the trace will say. A step the run refuses is left out, or the server would refuse the whole run for it. */
+export const record = (run: Run, trace: Trace, t: number, x: number, z: number): Event[] => {
+  const at = [Math.round(t), Math.round(x * 100) / 100, Math.round(z * 100) / 100] as const, events = run.step(...at)
+  if (events[0]?.t !== 'cheat') trace.add(...at)
+  return events
 }
 
 export const readTrace = (text: string, start: Pt): [number, number, number][] => {

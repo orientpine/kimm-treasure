@@ -71,8 +71,9 @@ footer a { color: inherit; }
 @keyframes nudge { from { transform: translateX(-14px) } to { transform: translateX(14px) } }
 #stick b { position: absolute; inset: 38px; border-radius: 50%; background: rgb(255 255 255 / .85); pointer-events: none; }
 #big { position: fixed; inset: 0; display: grid; place-items: center; font-size: min(26vw, 170px); font-weight: 900; color: #fff; text-shadow: 0 4px 26px rgb(0 0 0 / .45); pointer-events: none; }
-#toast { position: fixed; left: 50%; top: calc(104px + env(safe-area-inset-top)); transform: translateX(-50%); background: var(--go); color: #fff; font-weight: 700; font-size: 17px; border-radius: 11px; padding: 10px 18px; opacity: 0; transition: opacity .18s; pointer-events: none; white-space: nowrap; max-width: calc(100vw - 24px); }
+#toast { position: fixed; left: 50%; top: calc(104px + env(safe-area-inset-top)); transform: translateX(-50%); background: var(--go); color: #fff; font-weight: 700; font-size: 17px; border-radius: 11px; padding: 10px 18px; opacity: 0; transition: opacity .18s; pointer-events: none; width: max-content; max-width: calc(100vw - 24px); text-align: center; word-break: keep-all; z-index: 5; }
 #diag { position: fixed; left: max(8px, env(safe-area-inset-left)); right: 8px; top: calc(140px + env(safe-area-inset-top)); margin: 0; padding: 8px 10px; background: rgb(0 0 0 / .72); color: #b9ffcf; font: 11px/1.45 ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; border-radius: 8px; pointer-events: none; z-index: 9; }
+body:has(#menu:not([hidden])) #toast { top: calc(20px + env(safe-area-inset-top)); }
 #toast.on { opacity: 1; } #toast.gold { background: #a96a00; } #toast.bad { background: var(--bad); }
 
 #result { position: fixed; inset: 0; display: grid; place-items: center; background: rgb(10 22 46 / .5); padding: 16px; }

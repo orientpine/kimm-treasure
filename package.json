@@ -9,7 +9,6 @@
     "check": "tsc --noEmit",
     "test": "bun test tests",
     "dev": "bun run build && ALLOW_LOCAL=1 bun server/main.ts",
-    "load": "bun tools/load.ts",
     "deploy": "bun run check && bun run build && rm -rf .pages && git clone -qb gh-pages --depth 1 https://github.com/orientpine/kimm-treasure.git .pages && cp -r dist/. .pages/ && cd .pages && git config user.name orientpine && git config user.email 32758428+orientpine@users.noreply.github.com && git add -A && git commit -qm deploy && git push -q origin gh-pages"
   },
   "dependencies": {
