@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { stopName } from '../shared/campus'
-import { course, DEADLINE, KINDS } from '../shared/rules'
+import { course, DEADLINE, GRACE_MS, KINDS } from '../shared/rules'
 import { readTrace, Run } from '../shared/run'
 import { Game } from './game'
 import { readSpots } from './spots'
@@ -29,6 +29,18 @@ const look = (id: string) => {
   console.log(`${t.mode}: ${at(r.ms).trim()}, ${metres.toFixed(0)}m, 멈춰 있던 시간 ${at(still).trim()}, 출발 신호 ${t.goAt === null || t.heardAt === null ? '없음' : `출발 ${at(t.heardAt - t.goAt).trim()} 뒤 도착`}`)
 }
 if (word === '보기' && run) { look(run); process.exit() }
+if (word === '1등') {
+  const [top] = store.winners(), waiting = store.held().length, now = Date.now(), end = Number(process.env.DEADLINE_MS ?? DEADLINE) + GRACE_MS
+  if (now < end) console.log('아직 확정 전이에요. 1월 4일 0시 9분 뒤에 다시 돌려 주세요.')
+  if (waiting) console.log(`확인할 판이 ${waiting}개 남아 있어 1등이 바뀔 수 있어요. bun server/winners.ts 로 보고 넣기나 빼기를 먼저 해 주세요.`)
+  if (!top) console.log('기록이 없어요.')
+  else {
+    console.log(`${now < end || waiting ? '지금' : '최종'} 1등: ${top.nick}, ${top.score}점`)
+    for (const r of store.ranked().filter(r => r.nick === top.nick)) { console.log(`\n[${r.mode}] 판 ${r.run}`); if (r.run) look(r.run) }
+    console.log('\n달린 자취가 이상하면: bun server/winners.ts 빼기 <판>\n본인 확인: bun server/winners.ts <그 사람이 말한 확인 코드>')
+  }
+  process.exit()
+}
 if ((word === '넣기' || word === '빼기') && run) console.log(store.decide(run, word === '넣기') ? `${word} 끝났어요.` : '그 번호로 할 수 있는 판이 없어요.')
 else if (word) console.log(store.owner(word) ? `확인 코드 주인: ${store.owner(word)}` : '없는 확인 코드예요.')
 console.table(store.winners())

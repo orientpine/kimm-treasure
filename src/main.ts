@@ -12,9 +12,10 @@ import { props } from './props'
 import { Governor, quality, settings } from './quality'
 import { Ghost, loadRobot, myRobot } from './robots'
 import { sounds, soundOn, toggleSound, wake } from './sound'
+import { Pictures } from './textures'
 import { StopRing, Treasures } from './treasure'
 import { clearance, forest, lawn, time } from './trees'
-import { $, big, closed, courseLine, due, mmss, modeName, sense, secs, setMe, showBoards, showModes, showResult, toast } from './ui'
+import { $, big, closed, courseLine, due, hush, mmss, modeName, sense, secs, setMe, showBoards, showModes, showResult, toast } from './ui'
 
 const canvas = $<HTMLCanvasElement>('view')
 const button = $<HTMLButtonElement>('go')
@@ -50,13 +51,12 @@ scene.add(sun, sun.target)
 const manager = new THREE.LoadingManager()
 const governor = new Governor(renderer)
 const loader = new THREE.TextureLoader(manager)
-const cache = new Map<string, THREE.Texture>(), arriving: Promise<unknown>[] = []
+const pictures = new Pictures(loader), cache = new Map<string, THREE.Texture>()
 const tex: Textures = (name, metres, color = true) => {
   const key = `${name}@${metres}`
   let t = cache.get(key)
   if (!t) {
-    arriving.push(new Promise((done, fail) => { t = loader.load(`tex/${name}.webp`, done, undefined, fail) }))
-    t = t!
+    t = pictures.get(name)
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.repeat.setScalar(1 / metres)
     t.anisotropy = quality.tier === 'low' ? 2 : 8
@@ -90,8 +90,9 @@ let round = 0
 manager.onProgress = (_, n, all) => { if (button.disabled) button.textContent = `${Math.round((round + n / all) * 50)}%` }
 const failed = (e: unknown): never => { reload('게임을 다 받지 못했어요. 신호를 확인하고 다시 받아 주세요.'); throw e }
 
-const [mask, foliage, sky, hdr, bot] = await Promise.all([
-  loader.loadAsync('tex/ground.webp'), loader.loadAsync('tex/foliage.webp'), loader.loadAsync('tex/sky.webp'),
+const foliage = pictures.get('foliage'), sky = pictures.get('sky')
+const [mask, hdr, bot] = await Promise.all([
+  loader.loadAsync('tex/ground.webp'),
   new HDRLoader(manager).loadAsync('tex/sky.hdr'), loadRobot(manager),
 ]).catch(failed)
 round = 1
@@ -230,8 +231,8 @@ const sample = (now: number) => {
   for (const e of record(p.run, p.trace, t, player.pos.x, player.pos.z)) {
     if (e.t === 'pass') {
       const stops = stopsOf(p.run.mode)
-      sounds.stop(); toast(`${stopName(stops[e.i])} 통과 ${secs(e.ms)}`)
-      if (e.i < stops.length - 1) nextGoal()
+      sounds.stop()
+      if (e.i < stops.length - 1) { toast(`${stopName(stops[e.i])} 통과 ${secs(e.ms)}`); nextGoal() }
     } else if (e.t === 'got') {
       treasures.take(e.item.id); sounds.pick(e.item.kind)
       toast(`${KINDS[e.item.kind].name} +${KINDS[e.item.kind].points}`, 'gold', 1200)
@@ -243,7 +244,7 @@ const sample = (now: number) => {
 
 const finish = (p: Play) => {
   const { mode, ms, score, found } = p.run
-  sounds.finish()
+  sounds.finish(); hush()
   play = null; player.locked = true; player.live = false; ring.set(null); ghost.set([]); $('hint').hidden = true; document.exitPointerLock?.()
   if (mode !== 'hunt' && ms < Math.min(best[mode] ?? Infinity, fastest[mode] ?? Infinity)) { fastest[mode] = ms; bestTrace(mode).set(p.trace.text) }
   $('hud').hidden = $('tools').hidden = $('stick').hidden = true
@@ -354,11 +355,12 @@ openMenu()
 sun.position.copy(SUN)
 /** Shaders are built while the button still says so; a lost graphics context must not leave the player waiting for it. */
 await Promise.race([renderer.compileAsync(scene, cam), new Promise(r => setTimeout(r, 4000))])
-await Promise.all(arriving).catch(failed)
+await pictures.ready().catch(failed)
 frame(performance.now())
 button.disabled = false
 button.textContent = '들어가기'
 void poll()
 renderer.setAnimationLoop(frame)
+void pictures.sharpen(['asphalt_c', 'tile_c', 'foliage', 'grass_c', 'sky'], () => !play)
 if (new URLSearchParams(location.search).has('diag')) startDiag(() => `시점 ${player.yaw.toFixed(2)} / ${player.pitch.toFixed(2)}  위치 ${player.pos.x.toFixed(0)},${player.pos.z.toFixed(0)}  초당 ${fps.toFixed(0)}장  품질 단계 ${governor.level}`)
 if (new URLSearchParams(location.search).has('qa')) Object.assign(window, { qa: { heightAt, player, renderer, cam, scene, state: () => ({ play, fps, ratio: renderer.getPixelRatio(), level: governor.level, menuOpen, info: renderer.info.render }) } })

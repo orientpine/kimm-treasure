@@ -22,6 +22,7 @@ bun run check && bun run test
 bash deploy/install.sh          # 점수 서버 설치·갱신
 bash deploy/reset.sh --yes      # 지금까지 기록을 백업으로 옮기고 순위 비우기
 bun server/winners.ts [확인코드]  # 종합 상위 5명, 확인 코드 주인, 확인이 필요한 판
+bun server/winners.ts 1등         # 마감 뒤 1등과 그 사람의 판을 모두 다시 돌려 보기
 bun server/winners.ts 보기 <판>   # 달린 자취를 다시 돌려 보기
 bun server/winners.ts 넣기 <판>   # 확인한 판을 순위에 넣기 (빼기 <판>은 거절하거나 순위에서 빼기)
 ```
