@@ -42,3 +42,13 @@ test('a connection that never asks anything is let go', async () => {
   await new Promise(done => { ws.onclose = done })
   expect(performance.now() - opened).toBeGreaterThan(3500)
 }, 9000)
+
+test('an address that asked far too often is let in again as soon as it slows down', async () => {
+  const at = await boot('1'), knock = async () => (await fetch(`${at}/kimm-treasure/ws`, { headers: { origin: at } })).status
+  const codes: number[] = []
+  while (!codes.includes(503) && codes.length < 5000) codes.push(...await Promise.all(Array.from({ length: 100 }, knock)))
+  for (let i = 0; i < 5; i++) await Promise.all(Array.from({ length: 200 }, knock))
+  expect(codes).toContain(503)
+  await Bun.sleep(300)
+  expect(await knock()).toBe(400)
+}, 15_000)

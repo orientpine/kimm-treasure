@@ -237,6 +237,15 @@ test('a run that claims more time than its start signal allows is flagged for th
   expect(store.winners()[0].bestRuns).toMatch(/^c1:출발 신호보다 2\d초 빠름, 확인 필요$/)
 })
 
+test('a ranked run that turns out to be forged can be taken off the board', () => {
+  const { store, game, join, skip } = setup(), stops = campus.courses[0].stops
+  const runs = [SPEED, 7].map((speed, i) => { const me = join(`주자${i}`), { run } = me.next.find(t => t.mode === 'c1')!, d = drive(doorOf(stops[0]), legsOf(stops), { speed }); skip(d.t); game.answer({ t: 'finish', token: me.token, run, trace: d.text }); return run })
+  expect(store.ranked().map(r => [r.nick, r.run])).toEqual([['주자0', runs[0]], ['주자1', runs[1]]])
+  expect([store.decide(runs[0], true), store.decide(runs[0], false), store.decide(runs[0], false), store.decide('없는판', false)]).toEqual([false, true, false, false])
+  skip(5000)
+  expect(game.standing().boards.total.map(r => r.nick)).toEqual(['주자1'])
+})
+
 test('footprints are kept for the best run only, and a pile of unused tickets is cleared', () => {
   const { store, game, join, skip } = setup(), me = join('여러판'), pid = store.who(me.token)!, stops = campus.courses[0].stops
   const go = (speed: number) => { const { run } = start(game, me.token, 'c1'), d = drive(doorOf(stops[0]), legsOf(stops), { speed }); skip(d.t); game.answer({ t: 'finish', token: me.token, run, trace: d.text }); return run }

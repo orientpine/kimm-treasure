@@ -29,10 +29,12 @@ let sockets = 0
 const buckets = new Map<string, { left: number; at: number }>()
 const allow = (from: string) => {
   const now = Date.now(), b = buckets.get(from) ?? { left: BURST, at: now }
-  b.left = Math.min(BURST, b.left + ((now - b.at) / 1000) * PER_SECOND) - 1
+  b.left = Math.min(BURST, b.left + ((now - b.at) / 1000) * PER_SECOND)
   b.at = now
   buckets.set(from, b)
-  return b.left >= 0
+  if (b.left < 1) return false
+  b.left--
+  return true
 }
 /** The public page lives on GitHub Pages, so only a developer's own server hands out files, and only from dist. */
 const page = async (path: string) => {

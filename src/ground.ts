@@ -162,4 +162,3 @@ export const paint = () => {
   return mesh
 }
 
-export const MASK_SPAN = MASK_METRES

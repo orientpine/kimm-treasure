@@ -29,6 +29,7 @@ export class Store {
     const has = new Set(this.db.query<{ name: string }, []>('SELECT name FROM pragma_table_info(\'tickets\')').all().map(c => c.name))
     if (!has.has('trace')) this.db.exec('ALTER TABLE tickets ADD COLUMN trace TEXT; ALTER TABLE tickets ADD COLUMN came_at INTEGER')
     if (!has.has('map')) this.db.exec('ALTER TABLE tickets ADD COLUMN map TEXT')
+    if (!this.db.query("SELECT 1 FROM pragma_table_info('runs') WHERE name='ticket'").get()) this.db.exec('ALTER TABLE runs ADD COLUMN ticket TEXT')
   }
 
   /** A device makes its own secret token before it first asks, so asking again after a lost answer finds the same player. The token and the prize code derived from it are stored only as hashes. Returns null when someone else holds the nickname. */
@@ -62,7 +63,7 @@ export class Store {
   close(t: Ticket, ms: number, score: number, at: number, late: number | null, saved: boolean, result: string, trace: string) {
     this.db.transaction(() => {
       this.db.query('UPDATE tickets SET result=?, trace=?, came_at=? WHERE run=?').run(result, trace, at, t.run)
-      if (saved) this.db.query('INSERT INTO runs(pid,mode,ms,score,at,late) VALUES(?,?,?,?,?,?)').run(t.pid, t.mode, ms, score, at, late)
+      if (saved) this.db.query('INSERT INTO runs(pid,mode,ms,score,at,late,ticket) VALUES(?,?,?,?,?,?,?)').run(t.pid, t.mode, ms, score, at, late, t.run)
       this.trim(t.pid, t.mode)
     })()
   }
@@ -81,14 +82,14 @@ export class Store {
       FROM tickets JOIN players USING(pid) WHERE result->>'held' = 1 ORDER BY came_at`).all()
   }
 
-  /** Puts a held run on the board, or turns it down. False when no such run is waiting. */
+  /** Puts a held run on the board, or turns down a held or ranked one. False when there is no such run. */
   decide(run: string, accept: boolean) {
     return this.db.transaction(() => {
-      const t = this.db.query<{ pid: string; mode: string; result: string; cameAt: number }, [string]>("SELECT pid, mode, result, came_at cameAt FROM tickets WHERE run=? AND result->>'held' = 1").get(run)
-      if (!t) return false
-      const r = JSON.parse(t.result)
+      const t = this.db.query<{ pid: string; mode: string; result: string; cameAt: number }, [string]>("SELECT pid, mode, result, came_at cameAt FROM tickets WHERE run=? AND result IS NOT NULL").get(run), r = JSON.parse(t?.result ?? '{}')
+      if (!t || !(r.held || (r.saved && !accept))) return false
+      if (r.saved) this.db.query('DELETE FROM runs WHERE ticket=?').run(run)
       this.db.query('UPDATE tickets SET result=? WHERE run=?').run(JSON.stringify({ ...r, saved: accept, held: false }), run)
-      if (accept) this.db.query('INSERT INTO runs(pid,mode,ms,score,at,late) VALUES(?,?,?,?,?,NULL)').run(t.pid, t.mode, r.ms, r.score, t.cameAt)
+      if (accept) this.db.query('INSERT INTO runs(pid,mode,ms,score,at,ticket) VALUES(?,?,?,?,?,?)').run(t.pid, t.mode, r.ms, r.score, t.cameAt, run)
       this.trim(t.pid, t.mode)
       return true
     })()
@@ -126,6 +127,14 @@ export class Store {
 
   winners() {
     return this.total().slice(0, 5).map((r, i) => ({ place: i + 1, nick: r.nick, score: r.score, bestRuns: this.proof(r.pid) }))
+  }
+
+  /** The runs that make up the top five totals, so a person can look at one and turn it down. */
+  ranked() {
+    return this.total().slice(0, 5).flatMap(p => MODES.flatMap(mode => {
+      const r = this.db.query<{ run: string | null; ms: number; score: number }, [string, string]>(`SELECT ticket run, ms, score FROM runs WHERE pid=? AND mode=? ORDER BY ${mode === 'hunt' ? 'score DESC' : 'ms ASC'}, at ASC LIMIT 1`).get(p.pid, mode)
+      return r ? [{ nick: p.nick, mode, ...r }] : []
+    }))
   }
 
   /** Per mode, how the best run is backed: seconds between its finish and its arrival, or no start signal. */
