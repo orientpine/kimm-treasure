@@ -10,13 +10,14 @@ export const modeName = (m: string) => (m === 'hunt' ? '보물찾기' : m === 't
 export const courseLine = (stops: string[]) => stops.map(stopName).join(' → ')
 
 const TABS = ['total', 'hunt', ...campus.courses.map(c => c.id)]
+const TAB_NAMES: Record<string, string> = { hunt: '보물', c1: 'S동', c2: '정문', c3: '대종주' }
 let tab = 'total', boards: Standing['boards'] = {}, me = '', phase: Phase = 'open', skew = 0
 
 export const setMe = (nick: string) => { me = nick }
 export const showBoards = (s?: Standing) => {
   if (s) { boards = s.boards; phase = s.phase; skew = s.now - Date.now() }
   $('tabs').replaceChildren(...TABS.map(t => {
-    const e = el('button', modeName(t)); e.type = 'button'; e.role = 'tab'; e.ariaSelected = String(t === tab)
+    const e = el('button', TAB_NAMES[t] ?? modeName(t)); e.type = 'button'; e.role = 'tab'; e.ariaSelected = String(t === tab)
     e.onclick = () => { tab = t; showBoards() }
     return e
   }))
