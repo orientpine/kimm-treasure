@@ -17,7 +17,7 @@ mkdirSync(join(root, 'data'), { recursive: true }); mkdirSync(data)
 afterAll(() => rmSync(home, { recursive: true }))
 const ask = async (...words: string[]) => new Response(Bun.spawn(['bun', join(import.meta.dir, '../server/kart-winners.ts'), ...words], { env: { ...process.env, DATA_DIR: data, DEADLINE_MS: String(Date.now() - GRACE_MS - 60_000) }, stdout: 'pipe', stderr: 'inherit' }).stdout).text()
 
-test('the prize desk names the winner of both courses, drives the runs again and knows the code', async () => {
+test('the prize desk names the winner of the course, drives the runs again and knows the code', async () => {
   let now = 1000
   const laps = new Laps(), store = new Store(join(data, 'kart.sqlite'), laps.modes, laps.key), game = new Game(store, laps, DEADLINE, () => now), w = game.answer({ t: 'join', nick: '일등이' }) as Welcome
   let total = 0

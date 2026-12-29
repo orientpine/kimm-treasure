@@ -46,7 +46,7 @@ export const movesOf = (text: string) => {
   for (let i = 2; i < p.length; i++) { let h = 2166136261; for (const c of `${p[i - 2]} ${p[i - 1]} ${p[i]}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 15; all.add(Math.imul(h, 2246822519) >>> 0) }
   return Uint32Array.from(all).sort().slice(0, PRINTS)
 }
-/** Two people never share many of these; a copy shares most, wherever it was nudged or shifted. */
+/** Two people share up to a quarter of these on the same road; a copy shares most, wherever it was nudged or shifted. */
 export const sameHand = (a: Uint32Array, b: Uint32Array) => {
   // beyond the last print of a cut-off run nothing is known about it
   const end = Math.min(a.length < PRINTS ? Infinity : a[a.length - 1], b.length < PRINTS ? Infinity : b[b.length - 1])
@@ -55,7 +55,7 @@ export const sameHand = (a: Uint32Array, b: Uint32Array) => {
   while (i < a.length && a[i] <= end) i++
   while (j < b.length && b[j] <= end) j++
   const few = Math.min(i, j)
-  return few > 8 && same > few * 0.3
+  return few > 8 && same > few * 0.45
 }
 
 /** Drives a tape again. Ticks to the finish, or null when it never gets there. */
