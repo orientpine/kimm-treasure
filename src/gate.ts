@@ -1,6 +1,7 @@
 import * as THREE from 'three'
-import { campus, heightAt, type Pt } from '../shared/campus'
+import { campus, heightAt } from '../shared/campus'
 import type { Textures } from './ground'
+import { GATE_U, gateAt as at } from './obstacles'
 import { Mesher, type RGB, type V3 } from './mesher'
 
 /** Paints a sign face; size in metres, drawn at 64 px per metre or whatever fits 2048. */
@@ -37,15 +38,9 @@ const gear = (cx: number, cy: number, size: number) => (g: CanvasRenderingContex
  * of the road with gear plates between them, low name walls, and a stone beam that runs on beside the road.
  */
 export const gate = (tex: Textures) => {
-  const group = new THREE.Group(), posts: Pt[] = [], stone = new Mesher(), dark = new Mesher()
-  const [gx, gz] = campus.gate, ux = 0.944, uz = -0.331, yaw = Math.atan2(-uz, ux)
-  /** along: metres into the campus from the start line; right: metres to the right of the road centre */
-  const at = (along: number, right: number): Pt => [gx - 0.6 + ux * along - uz * right, gz - 1.4 + uz * along + ux * right]
+  const group = new THREE.Group(), stone = new Mesher(), dark = new Mesher()
+  const [ux, uz] = GATE_U, yaw = Math.atan2(-uz, ux)
   const block = (m: Mesher, a: number, r: number, w: number, d: number, lo: number, hi: number, c: RGB, y?: number) => { const [x, z] = at(a, r), g = y ?? heightAt(x, z); m.box(x, g + lo, z, w, hi - lo, d, yaw, c) }
-  const solid = (a0: number, a1: number, r0: number, r1: number) => {
-    const n = Math.max(1, Math.ceil((a1 - a0) / 1.1)), k = Math.max(1, Math.ceil((r1 - r0) / 1.1))
-    for (let i = 0; i <= n; i++) for (let j = 0; j <= k; j++) if (!i || !j || i === n || j === k) posts.push(at(a0 + ((a1 - a0) * i) / n, r0 + ((r1 - r0) * j) / k))
-  }
   /** Stone fin whose top falls towards the campus. */
   const fin = (r: number, front: number, back: number) => {
     const w = 0.8, L = 3.2, [x, z] = at(0, r), y = heightAt(x, z)
@@ -58,7 +53,6 @@ export const gate = (tex: Textures) => {
     stone.quad([p(a1, -o, -1), p(a1, o, -1), p(a1, o, back), p(a1, -o, back)], fwd, uv(w, back, back), STONE)
     const l = Math.hypot(L, front - back)
     stone.quad([p(a0, -o, front), p(a0, o, front), p(a1, o, back), p(a1, -o, back)], [(ux * (front - back)) / l, L / l, (uz * (front - back)) / l], uv(w, l, l), STONE)
-    solid(a0, a1, r - 0.1, r + 0.1)
   }
   const face = (mesh: THREE.Mesh, a: number, r: number, y: number) => {
     const [x, z] = at(a, r)
@@ -82,7 +76,6 @@ export const gate = (tex: Textures) => {
     block(stone, 0.3, mid, 0.9, 2.3, 0, 4.1, STONE, base - 0.6)
     const wall = s * 17.4
     block(stone, 0, wall, 0.8, 9.8, -1, 2.5, STONE, base); block(stone, 0, wall, 1, 10, 2.5, 2.62, STONE, base)
-    solid(-0.2, 0.2, Math.min(s * 12.6, s * 22.2), Math.max(s * 12.6, s * 22.2))
     block(dark, -0.42, wall, 0.1, 6.6, 0.95, 2.05, DARK, base)
     face(board(6.5, 1, (g, W, H) => {
       g.fillStyle = '#20262b'; g.fillRect(0, 0, W, H); g.fillStyle = '#f3f3f1'; g.textBaseline = 'middle'
@@ -94,15 +87,15 @@ export const gate = (tex: Textures) => {
   // the beam: level, so it stands lower above the road as the road climbs
   const top = heightAt(...at(6, 9)) + 5, len = 47
   block(stone, 1.6 + len / 2, 9, len, 1.1, top - 1.15, top, STONE, 0); block(stone, 1.6 + len / 2, 9, len, 1.3, top, top + 0.1, STONE, 0)
-  for (const a of [7.4, 22]) { const [x, z] = at(a, 9), g = heightAt(x, z); stone.box(x, g - 1, z, 1.5, top - g, 1.1, yaw, STONE); solid(a - 0.5, a + 0.5, 8.9, 9.1) }
-  const a0 = 43, floor = heightAt(...at(a0, 9)); block(stone, a0 + 2.8, 9, 5.6, 1.1, floor - 1, top - 1.15, STONE, 0); solid(a0, a0 + 5.6, 8.9, 9.1)
+  for (const a of [7.4, 22]) { const [x, z] = at(a, 9), g = heightAt(x, z); stone.box(x, g - 1, z, 1.5, top - g, 1.1, yaw, STONE) }
+  const a0 = 43, floor = heightAt(...at(a0, 9)); block(stone, a0 + 2.8, 9, 5.6, 1.1, floor - 1, top - 1.15, STONE, 0)
   // grey pavilion under a thin roof behind it
-  const py = heightAt(...at(32, 13))
-  block(dark, 32, 13, 14, 5.4, py - 1, py + 3.1, GREY, 0); block(stone, 32, 12.4, 16.4, 7.4, py + 3.1, py + 3.4, STONE, 0); solid(25, 39, 10.6, 15.4)
+  const [a1, a2, r1, r2] = campus.gatehouse, am = (a1 + a2) / 2, rm = (r1 + r2) / 2, py = heightAt(...at(am, rm))
+  block(dark, am, rm, a2 - a1, r2 - r1 + 0.6, py - 1, py + 3.1, GREY, 0); block(stone, am, rm - 0.6, a2 - a1 + 2.4, r2 - r1 + 2.6, py + 3.1, py + 3.4, STONE, 0)
 
   for (const p of plates) p.computeBoundingSphere()
   const wall = new THREE.Mesh(stone.geometry(), new THREE.MeshStandardMaterial({ map: tex('tile_c', 5.6), normalMap: tex('tile_n', 5.6, false), vertexColors: true, roughness: 0.75 }))
   const plain = new THREE.Mesh(dark.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }))
   for (const m of [wall, plain]) { m.castShadow = m.receiveShadow = true; group.add(m) }
-  return { group, posts }
+  return group
 }

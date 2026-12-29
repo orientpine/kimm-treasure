@@ -1,7 +1,7 @@
 import raw from './campus.json'
 
 export type Pt = [number, number]
-export type WallStyle = 'stone' | 'panel' | 'slab' | 'metal' | 'dorm' | 'dark'
+export type WallStyle = 'stone' | 'panel' | 'slab' | 'metal' | 'dorm' | 'dark' | 'lab' | 'none'
 export type Building = { code: string; old: string; poly: Pt[]; h: number; floors: number; style: WallStyle; roof: string; door?: Pt }
 export type Course = { id: string; name: string; stops: string[]; length: number }
 export type Campus = {
@@ -11,8 +11,8 @@ export type Campus = {
   roads: { w: number; kind: string; pts: Pt[] }[]
   city: { w: number; pts: Pt[] }[]
   parks: { poly: Pt[]; rows: [number, number, number, number][] }[]
-  tracks: Pt[][]
-  station: Pt[]
+  yard: { o: Pt; u: Pt; mound: Pt; parts: Record<'south' | 'west' | 'north' | 'east' | 'cabin' | 'shedNorth' | 'shedBack' | 'shedSouth' | 'shedFront' | 'store' | 'digger', [number, number, number, number]> }
+  gatehouse: [number, number, number, number]
   bound: Pt[]
   spawn: Pt
   gate: Pt
@@ -60,6 +60,12 @@ export const heightAt = (x: number, z: number) => {
   const b = data[o + nx], d = data[o + 1]
   // same diagonal as the terrain mesh, so feet and road paint sit exactly on the rendered surface
   return u + v <= 1 ? data[o] + (d - data[o]) * u + (b - data[o]) * v : data[o + nx + 1] + (b - data[o + nx + 1]) * (1 - u) + (d - data[o + nx + 1]) * (1 - v)
+}
+
+/** Test bed frame: s metres north-east along the yard, t metres towards the boulevard. */
+export const yardAt = (s: number, t: number): Pt => {
+  const { o, u } = campus.yard
+  return [o[0] + u[0] * s + u[1] * t, o[1] + u[1] * s - u[0] * t]
 }
 
 export const doorOf = (code: string): Pt => {
