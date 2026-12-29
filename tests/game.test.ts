@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { campus, doorOf, type Pt } from '../shared/campus'
-import { blocked, cleanNick, GRACE_MS, HUNT_MS, MAP, MAX_AGO_MS, MAX_RUN_MS, MAX_TRACE, SPEED, type Answer, type Result, type Ticket, type Welcome } from '../shared/rules'
+import { campus, doorOf, yardAt, type Pt } from '../shared/campus'
+import { blocked, cleanNick, GRACE_MS, HUNT_MS, KINDS, MAP, MAX_AGO_MS, MAX_RUN_MS, MAX_TRACE, SPEED, type Answer, type Result, type Ticket, type Welcome } from '../shared/rules'
 import { readTrace, record, Run, Trace, unseal } from '../shared/run'
 import { Game } from '../server/game'
 import { loadSpots, rollSpots } from '../server/spots'
@@ -208,6 +208,14 @@ test('a ticket from another map or another set of spots is turned away instead o
   const finish = { t: 'finish', token: me.token, run, trace: d.text } as const
   expect(why(new Game(store, rollSpots(seeded(8)), 1e9, () => now).answer(finish))).toContain('지도가 새로')
   expect(before.answer(finish)).toMatchObject({ t: 'result', saved: true, map: MAP })
+})
+
+test('every hunt has one silver cog by the earth mound of the test bed', () => {
+  const { game, join } = setup(), { token } = join('언덕지기'), [x, z] = yardAt(...campus.yard.mound)
+  for (let i = 0; i < 20; i++) {
+    const { run, hidden } = start(game, token, 'hunt')
+    expect(unseal(run, hidden, x, z, 4).map(i => KINDS[i.kind].name)).toEqual(['은 톱니'])
+  }
 })
 
 test('spots are kept with their map and rolled again when it changes', () => {

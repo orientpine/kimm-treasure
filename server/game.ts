@@ -59,9 +59,9 @@ export class Game {
   }
 
   items(run: string, seed: number): Item[] {
-    const rand = seeded(seed), pool = [...this.spots]
+    const rand = seeded(seed), [mound, ...pool] = this.spots, firstSilver = KINDS[0].count
     return settle(run, KINDS.flatMap((k, kind) => Array.from({ length: k.count }, () => kind)).map((kind, id) => {
-      const [[x, z]] = pool.splice(Math.floor(rand() * pool.length), 1)
+      const [x, z] = id === firstSilver ? mound : pool.splice(Math.floor(rand() * pool.length), 1)[0]
       return { id, x, z, kind }
     }))
   }
