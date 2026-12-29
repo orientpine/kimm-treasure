@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { campus, edgeDist, inPoly, yardAt, type Pt } from '../shared/campus'
 import { blocked, MAP } from '../shared/rules'
 
-const tenth = ([x, z]: Pt): Pt => [Math.round(x * 10) / 10, Math.round(z * 10) / 10]
+const tenth = ([x, z]: Pt): Pt => [Math.round(x * 10) / 10 || 0, Math.round(z * 10) / 10 || 0]
 const byMound = (rand: () => number): Pt => {
   const [s, t] = campus.yard.mound
   for (;;) {

@@ -4,7 +4,6 @@ import { Mesher, type RGB } from './mesher'
 
 export type Textures = (name: string, metres: number, color?: boolean) => THREE.Texture
 
-const MASK_METRES = 1792 * campus.px[2]
 const [OX, OY, S] = campus.px
 
 export const smooth = (pts: Pt[], times = 2): Pt[] => {
