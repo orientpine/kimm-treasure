@@ -113,9 +113,12 @@ const openMenu = () => {
   if (code) { $('enter').hidden = true; $('modes').hidden = false }
   refresh(); showBoards()
 }
+let hintTimer = 0
 const enterWorld = () => {
   menuOpen = false; player.live = true
   $('hint').hidden = !quality.phone || localStorage.getItem('kimm-treasure-hint') === 'done'
+  clearTimeout(hintTimer)
+  hintTimer = window.setTimeout(() => { $('hint').hidden = true }, 7000)
   $('menu').hidden = $('result').hidden = true
   $('hud').hidden = $('tools').hidden = false
   $('stick').hidden = !quality.phone
