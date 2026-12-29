@@ -15,7 +15,7 @@ const MISSED = 80
 /** Traps one player may have lying about; the game itself never gets near this. */
 const TRAPS = 12
 /** Metres before the line at which a claim to have finished is believed; the server's view of a kart lags a little. */
-const NEARLY = 80, LEAP = 90
+const NEARLY = 80, LEAP = 90, CATCH_UP = 12
 const MS = TICK * 1000
 
 export type Seat = { send: (m: string | Uint8Array) => void; close: () => void; room: Room | null; id: number; nick: string; kind: number; last: Uint8Array | null; heard: number; window: number
@@ -24,7 +24,9 @@ export type Seat = { send: (m: string | Uint8Array) => void; close: () => void; 
   /** When the line broke, or 0; what was said meanwhile waits here. */
   gone: number; missed: string[]
   /** The line this player speaks through now. A new one stands in for the old one and points at it. */
-  line: Seat | null; stands: Seat | null }
+  line: Seat | null; stands: Seat | null
+  /** Metres this kart has lately turned out to be further than the server had thought, and when that was last counted. */
+  ahead: number; aheadAt: number }
 
 export class Room {
   race: Race | null = null
@@ -106,7 +108,7 @@ export class Rooms {
   rooms: Room[] = []
   constructor(private now: () => number = () => performance.now(), private luck: () => number = Math.random, private log: (what: string, more: object) => void = () => {}) {}
 
-  seat(send: Seat['send'], close: Seat['close']): Seat { return { send, close, room: null, id: -1, nick: '', kind: 0, last: null, heard: 0, window: 0, key: crypto.randomUUID(), gone: 0, missed: [], line: null, stands: null } }
+  seat(send: Seat['send'], close: Seat['close']): Seat { return { send, close, room: null, id: -1, nick: '', kind: 0, last: null, heard: 0, window: 0, key: crypto.randomUUID(), gone: 0, missed: [], line: null, stands: null, ahead: 0, aheadAt: 0 } }
 
   /** False when the sender should be let go. */
   message(line: Seat, raw: string | Uint8Array) {
@@ -122,7 +124,8 @@ export class Rooms {
       const race = s.room.race, r = race.find(s.id)!, was = r.k, steer = r.input
       race.put(s.id, p.k, p.input, p.tick)
       // nobody gets this far ahead of where the server thought they were by driving
-      if (r.k.gone - was.gone > LEAP) { r.k = was; r.input = steer; return true }
+      s.ahead = Math.max(0, s.ahead - ((now - s.aheadAt) / 1000) * CATCH_UP) + Math.max(0, r.k.gone - was.gone); s.aheadAt = now
+      if (s.ahead > LEAP) { r.k = was; r.input = steer; return true }
       s.last = raw
       return true
     }

@@ -10,7 +10,7 @@ export type Outcome = { ms: number; rank: number; best: boolean; held: boolean; 
 export class Records {
   private tickets = new Map<string, Ticket>()
   private boards: Standing['boards'] = {}; private skew = 0; private phase: Standing['phase'] = 'open'; private waiting = 0
-  private tab = 'total'; private joined = ''; code = ''
+  private tab = 'total'; private joined = ''
   private hear = new Map<string, (o: Outcome | string) => void>()
   stale = false
 
@@ -32,7 +32,8 @@ export class Records {
     if (!a) return '서버와 연결이 안 돼요. 기록은 이 기기에만 남아요.'
     if (a.t === 'nope') return a.why
     if (a.t !== 'welcome' || !this.take(a)) return ''
-    this.joined = a.nick; this.code = a.code; nick.set(a.nick)
+    this.joined = a.nick; nick.set(a.nick)
+    $('mycode').hidden = false; $('mycode').replaceChildren('상품 확인 코드 ', Object.assign(document.createElement('b'), { textContent: a.code }), ' 1등이면 이 코드로 본인을 확인해요. 적어 두고 남에게 보여 주지 마세요.')
     for (const t of a.next) this.tickets.set(t.mode, t)
     this.show(); void this.flush()
     return ''

@@ -137,7 +137,7 @@ const race0 = (list?: Entry[], seed?: number) => {
   if (!list) goAt = 0
   setup(list, seed); ticket = null; tape = []; waiting = LIGHTS; running = true; over = false; lapAt = 0; best = Infinity; shown = 0; replayAt = 0
   $('menu').hidden = true; $('hud').hidden = $('quit').hidden = false; learn = quality.phone && !saved('learned', '') ? 0 : 9; $('touch').hidden = !quality.phone; $('place').hidden = $('item').hidden = mode === 'solo'; $('item').innerHTML = ''; $('results').hidden = true
-  owed = 0
+  owed = 0; sent = 0
   if (quality.phone && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {})
 }
 let replayAt = 0
@@ -225,7 +225,7 @@ const tick = (at: number) => {
     motor?.lap(); say(k.lap === course.laps - 1 ? `마지막 바퀴! ${clock(t)}` : clock(t), 1600)
   } else if (me.done === race.tick) best = Math.min(best, race.tick - lapAt)
   for (const e of events) heard(e)
-  if (link?.racing) { const mine = events.filter(e => e.t !== 'got'); if (mine.length) link.did(mine); if (race.tick % 3 === 0) link.place(ME, race.tick, k, input) }
+  if (link?.racing) { const mine = events.filter(e => e.t !== 'got'); if (mine.length) link.did(mine) }
   else if (over && race.tick % 60 === 0) results()
   teach()
   if (party > 0 && --party % 2 === 0) { const s = mine; for (let i = 0; i < 5; i++) sparkle.add(s.x + (Math.random() - 0.5) * 9, s.y + 5 + Math.random() * 2, s.z + (Math.random() - 0.5) * 9, k.vx * 0.6 + (Math.random() - 0.5) * 3, -0.5, k.vz * 0.6 + (Math.random() - 0.5) * 3, PAPER[i], 1, 0.26, 1.7, 1, 2.2) }
@@ -290,7 +290,7 @@ const draw = (part: number, dt: number) => {
   attend(x, z, camA - Math.PI / 2)
 }
 
-let filming = false, last = performance.now(), owed = 0, frames = 0, fpsAt = last, fps = 60
+let sent = 0, filming = false, last = performance.now(), owed = 0, frames = 0, fpsAt = last, fps = 60
 const frame = (now: number) => {
   const dt = Math.min(0.1, (now - last) / 1000)
   last = now; time.value = now / 1000; frames++
@@ -304,6 +304,8 @@ const frame = (now: number) => {
     }
     while (owed >= TICK) { owed -= TICK; tick(filming ? Infinity : now - owed * 1000) }
   }
+  // after a pause many ticks pass in one frame; the others only need to know where that ended
+  if (link?.racing && running && waiting === 0 && race.tick - sent >= 3) { sent = race.tick; link.place(ME, race.tick, me.k, input) }
   draw(running ? owed / TICK : 1, dt)
   renderer.render(scene, cam)
 }
