@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { campus, doorOf, type Pt } from '../shared/campus'
 import { blocked, cleanNick, GRACE_MS, HUNT_MS, MAX_AGO_MS, MAX_RUN_MS, MAX_TRACE, SPEED, type Answer, type Result, type Ticket, type Welcome } from '../shared/rules'
-import { record, Run, Trace, unseal } from '../shared/run'
+import { readTrace, record, Run, Trace, unseal } from '../shared/run'
 import { Game } from '../server/game'
 import { rollSpots } from '../server/spots'
 import { Store } from '../server/store'
@@ -180,6 +180,20 @@ test('each answer carries the next ticket and the start signal fixes the real pa
   expect(r).toMatchObject({ saved: true, next: [{ mode: 'c1' }] })
   expect(r.next[0].run).not.toBe(run)
   expect(store.winners()[0].bestRuns).toMatch(/^c1:4[0-3]초$/)
+})
+
+test('a start signal that crawled in never makes an in-time run worse off than no signal at all', () => {
+  const DEADLINE = 200_000, stops = campus.courses[0].stops, d = drive(doorOf(stops[0]), legsOf(stops)), replay = new Run('c1')
+  for (const s of readTrace(d.text, doorOf(stops[0]))) replay.step(...s)
+  const outcome = (delay: number, finishAfter: number) => {
+    const { game, join, skip } = setup(DEADLINE), me = join('느린길'), { run } = me.next.find(t => t.mode === 'c1')!, { ms } = replay
+    skip(DEADLINE - 1000 + finishAfter - ms + delay)
+    game.answer({ t: 'go', run, ago: 0 })
+    skip(ms - delay + 5000)
+    const r = game.answer({ t: 'finish', token: me.token, run, trace: d.text }) as Result
+    return r.saved ? 'saved' : r.held ? 'held' : 'over'
+  }
+  expect([outcome(2000, -1000), outcome(6000, -1000), outcome(9000, -1000), outcome(0, 13_000)]).toEqual(['saved', 'held', 'held', 'over'])
 })
 
 test('a run that claims more time than its start signal allows is flagged for the prize check', () => {

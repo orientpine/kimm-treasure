@@ -32,8 +32,10 @@ export const showBoards = (s?: Standing) => {
   due()
 }
 
+const timeLeft = () => DEADLINE - (Date.now() + skew)
+export const closed = () => phase !== 'open' || timeLeft() <= 0
 export const due = () => {
-  const left = DEADLINE - (Date.now() + skew), p = $('due')
+  const left = timeLeft(), p = $('due')
   if (phase === 'settling' || (phase === 'open' && left <= 0)) { p.textContent = '마감됐어요. 늦게 도착하는 기록을 모아 0시 9분에 순위를 확정해요.'; return }
   if (phase === 'final' && waiting) { p.replaceChildren(el('b', '대회가 끝났어요. '), document.createTextNode('확인 중인 기록이 있어요. 확인이 끝나면 1등을 알려 드려요.')); return }
   if (phase === 'final') {

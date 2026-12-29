@@ -74,9 +74,9 @@ export class Store {
 
   traces(pid: string) { return this.db.query<{ run: string }, [string]>('SELECT run FROM tickets WHERE pid=? AND trace IS NOT NULL ORDER BY came_at').all(pid).map(r => r.run) }
 
-  /** Runs that came after the deadline with nothing to prove when they started, waiting for a person to decide. */
+  /** Runs that came after the deadline without clear proof of when they started, waiting for a person to decide. */
   held() {
-    return this.db.query<{ run: string; nick: string; mode: string; ms: number; score: number; issuedAt: number; cameAt: number }, []>(`SELECT run, nick, mode, result->>'ms' ms, result->>'score' score, issued_at issuedAt, came_at cameAt
+    return this.db.query<{ run: string; nick: string; mode: string; ms: number; score: number; issuedAt: number; goAt: number | null; cameAt: number }, []>(`SELECT run, nick, mode, result->>'ms' ms, result->>'score' score, issued_at issuedAt, go_at goAt, came_at cameAt
       FROM tickets JOIN players USING(pid) WHERE result->>'held' = 1 ORDER BY came_at`).all()
   }
 

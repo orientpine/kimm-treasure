@@ -14,7 +14,7 @@ import { Ghost, loadRobot, myRobot } from './robots'
 import { sounds, soundOn, toggleSound, wake } from './sound'
 import { StopRing, Treasures } from './treasure'
 import { clearance, forest, lawn, time } from './trees'
-import { $, big, courseLine, due, mmss, modeName, sense, secs, setMe, showBoards, showModes, showResult, toast } from './ui'
+import { $, big, closed, courseLine, due, mmss, modeName, sense, secs, setMe, showBoards, showModes, showResult, toast } from './ui'
 
 const canvas = $<HTMLCanvasElement>('view')
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
@@ -81,7 +81,12 @@ manager.onProgress = (_, n, all) => { if (button.disabled) button.textContent = 
 const [mask, foliage, sky, hdr, bot] = await Promise.all([
   loader.loadAsync('tex/ground.webp'), loader.loadAsync('tex/foliage.webp'), loader.loadAsync('tex/sky.webp'),
   new HDRLoader(manager).loadAsync('tex/sky.hdr'), loadRobot(manager),
-])
+]).catch(e => {
+  $('why').textContent = '게임을 다 받지 못했어요. 신호를 확인하고 다시 받아 주세요.'
+  button.type = 'button'; button.disabled = false; button.textContent = '다시 받기'
+  button.onclick = () => location.reload()
+  throw e
+})
 sky.mapping = hdr.mapping = THREE.EquirectangularReflectionMapping
 sky.colorSpace = THREE.SRGBColorSpace
 scene.background = sky
@@ -159,6 +164,7 @@ const begin = async (mode: string) => {
     goal('연습', '자유롭게 둘러보세요'); $('clock').textContent = ''; $('extra').textContent = ''; $('sense').hidden = true
     return
   }
+  if (closed()) { openMenu(); toast('대회가 끝났어요. 이제 기록은 받지 않아요.', 'bad', 5000); return }
   const ready = tickets.get(mode)
   if (ready) { tickets.delete(mode); return open(ready) }
   toast('출발선으로 가는 중이에요.', '', 9000)

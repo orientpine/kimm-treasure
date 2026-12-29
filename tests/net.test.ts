@@ -2,10 +2,10 @@ import { afterAll, expect, test } from 'bun:test'
 import { MAX_TRACE, type Ask } from '../shared/rules'
 
 const heard: Ask[] = []
-let deaf = 0
+let deaf = 0, slow = 0
 const server = Bun.serve({
   port: 0,
-  fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response('', { status: 400 })),
+  async fetch(req, srv) { await Bun.sleep(slow); return srv.upgrade(req) ? undefined : new Response('', { status: 400 }) },
   websocket: {
     message(ws, raw) {
       const m = JSON.parse(String(raw)) as Ask
@@ -62,3 +62,11 @@ test('the start signal is repeated until the server hears it, dated from the rea
   expect(heard[0]).toMatchObject({ t: 'go', run: 'r1' })
   expect((heard[0] as Extract<Ask, { t: 'go' }>).ago).toBeGreaterThan(7000)
 }, 15_000)
+
+test('time spent opening the connection counts towards how long ago the run began', async () => {
+  heard.length = 0
+  slow = 400
+  await net.signalStart('r2', performance.now() - 1000)
+  slow = 0
+  expect((heard[0] as Extract<Ask, { t: 'go' }>).ago).toBeGreaterThanOrEqual(1390)
+})

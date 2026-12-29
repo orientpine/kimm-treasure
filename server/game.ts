@@ -7,6 +7,8 @@ import type { Store } from './store'
 const CLOCK_SLACK_MS = 300
 /** The start signal is dated by its arrival, so a slow network makes the start look later than it was. */
 const SIGNAL_SLACK_MS = 3000
+/** The longest a phone waits for an answer: a signal this slow still counts as unproven, not as too late. */
+const SIGNAL_DOUBT_MS = 9000
 const MAX_SAMPLES = 9000
 /** Held runs are approved by another process, so the boards are read again this often. */
 const BOARDS_MS = 5000
@@ -99,7 +101,8 @@ export class Game {
     }
     if (!run.done) return refuse('끝까지 달린 기록이 아니에요.')
     const inTime = now <= this.deadline, inGrace = !inTime && now <= this.deadline + GRACE_MS, endsInTime = (from: number) => from + run.ms <= this.deadline + SIGNAL_SLACK_MS
-    const result = { ms: run.ms, score: t.mode === 'hunt' ? run.score : coursePoints(t.mode, run.ms), found: run.found, saved: inTime || (inGrace && t.goAt !== null && endsInTime(t.goAt)), held: inGrace && t.goAt === null && endsInTime(t.issuedAt) }
+    const proven = t.goAt !== null && endsInTime(t.goAt), possible = endsInTime(Math.max(t.issuedAt, t.goAt === null ? 0 : t.goAt - SIGNAL_DOUBT_MS))
+    const result = { ms: run.ms, score: t.mode === 'hunt' ? run.score : coursePoints(t.mode, run.ms), found: run.found, saved: inTime || (inGrace && proven), held: inGrace && !proven && possible }
     this.store.close(t, result.ms, result.score, now, t.goAt === null ? null : now - t.goAt - run.ms, result.saved, JSON.stringify(result), m.trace)
     if (result.saved) { this.boards = this.store.boards(); this.readAt = now }
     return reply(result)

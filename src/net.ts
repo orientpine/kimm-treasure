@@ -17,10 +17,11 @@ export const token = slot('token'), nick = slot('nick'), bestTrace = (mode: stri
 /** A crowded tunnel may leave a new connection hanging instead of refusing it. */
 const OPEN_MS = 7000
 const ANSWER_MS = 9000
-const once = (ask: Ask) => new Promise<Answer>((resolve, reject) => {
+type Question = Ask | (() => Ask)
+const once = (ask: Question) => new Promise<Answer>((resolve, reject) => {
   const ws = new WebSocket(`${base.replace(/^http/, 'ws')}/ws`)
   let timer = setTimeout(() => { ws.close(); reject(new Error('busy')) }, OPEN_MS)
-  ws.onopen = () => { clearTimeout(timer); timer = setTimeout(() => { ws.close(); reject(new Error('timeout')) }, ANSWER_MS); ws.send(JSON.stringify(ask)) }
+  ws.onopen = () => { clearTimeout(timer); timer = setTimeout(() => { ws.close(); reject(new Error('timeout')) }, ANSWER_MS); ws.send(JSON.stringify(typeof ask === 'function' ? ask() : ask)) }
   ws.onmessage = e => { clearTimeout(timer); resolve(JSON.parse(e.data)) }
   ws.onclose = () => { clearTimeout(timer); reject(new Error('closed')) }
 })
@@ -29,7 +30,7 @@ const once = (ask: Ask) => new Promise<Answer>((resolve, reject) => {
  * Asks over a socket that lives for one answer. The public tunnel admits about twenty connections per address at a time,
  * so an office full of players must never hold one open; a refused try waits a random moment and goes again.
  */
-export const ask = async (m: Ask, patience = 45_000): Promise<Answer> => {
+export const ask = async (m: Question, patience = 45_000): Promise<Answer> => {
   const until = Date.now() + patience
   for (let i = 0; ; i++) {
     try {
@@ -43,8 +44,9 @@ export const ask = async (m: Ask, patience = 45_000): Promise<Answer> => {
 
 /** Tells the server when a run began, again and again until it hears, because this is what proves a run that arrives after the deadline. */
 export const signalStart = async (run: string, startedAt: number) => {
-  for (let ago; (ago = performance.now() - startedAt) <= MAX_AGO_MS;) {
-    try { await ask({ t: 'go', run, ago }, 0); return } catch { /* no signal yet: the loop tries again */ }
+  const ago = () => performance.now() - startedAt
+  while (ago() <= MAX_AGO_MS) {
+    try { await ask(() => ({ t: 'go', run, ago: ago() }), 0); return } catch { /* no signal yet: the loop tries again */ }
     await new Promise(r => setTimeout(r, 2000 + Math.random() * 3000))
   }
 }
