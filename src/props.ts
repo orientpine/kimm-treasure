@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { campus, edgeDist, heightAt, inPoly, type Pt } from '../shared/campus'
 import { solarCells } from './buildings'
 import { gate } from './gate'
@@ -42,8 +43,8 @@ const cars = () => {
   const ms = campus.cars.map(([x, z, a]) => mat4(x, heightAt(x, z), z, a + Math.PI / 2))
   const paint = new THREE.MeshPhysicalMaterial({ roughness: 0.32, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 })
   const colors = ['#e9eaea', '#d6d8da', '#1b1d20', '#6b7075', '#23344f', '#8f1d1d'].map(c => new THREE.Color(c))
-  const out = [instanced(body, paint, ms), instanced(roof, paint, ms), instanced(cabin, new THREE.MeshStandardMaterial({ color: 0x39454d, roughness: 0.05, metalness: 0.85, envMapIntensity: 1.4 }), ms), instanced(wheels.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), ms, false)]
-  campus.cars.forEach((c, i) => { out[0].setColorAt(i, colors[c[3]]); out[1].setColorAt(i, colors[c[3]]) })
+  const out = [instanced(mergeGeometries([body, roof]), paint, ms), instanced(cabin, new THREE.MeshStandardMaterial({ color: 0x39454d, roughness: 0.05, metalness: 0.85, envMapIntensity: 1.4 }), ms), instanced(wheels.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), ms, false)]
+  campus.cars.forEach((c, i) => out[0].setColorAt(i, colors[c[3]]))
   return out
 }
 
@@ -113,12 +114,13 @@ const street = (tex: Textures) => {
     const n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.05)
     for (let i = 0; i <= n; i++) { const x = a[0] + ((b[0] - a[0]) * i) / n, z = a[1] + ((b[1] - a[1]) * i) / n; cl.push(mat4(x, heightAt(x, z) + 0.3, z, i * 2.1, 0.8 + (i % 3) * 0.06)) }
   }
+  const { o, u } = campus.yard, onDrive = (x: number, z: number) => { const s = (x - o[0]) * u[0] + (z - o[1]) * u[1], t = (x - o[0]) * u[1] - (z - o[1]) * u[0]; return s > -46 && s < 0 && t > -9 && t < -0.5 }
   for (const r of campus.roads) if (r.kind === 'main') for (let i = 1; i < r.pts.length; i++) {
     const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az)
     if ((i * 7) % 5 > 1) continue
     for (let s = 0; s < L; s += 1.15) {
       const nx = -(bz - az) / L, nz = (bx - ax) / L, x = ax + ((bx - ax) * s) / L + nx * (r.w / 2 + 2.6), z = az + ((bz - az) * s) / L + nz * (r.w / 2 + 2.6)
-      const clear = Math.hypot(x - campus.gate[0], z - campus.gate[1]) > 62 && !campus.buildings.some(b => inPoly(x, z, b.poly) || (b.door && Math.hypot(b.door[0] - x, b.door[1] - z) < 9)) && !campus.roads.some(o => o !== r && o.pts.some(p => Math.hypot(p[0] - x, p[1] - z) < o.w / 2 + 2.5))
+      const clear = Math.hypot(x - campus.gate[0], z - campus.gate[1]) > 62 && !onDrive(x, z) && !campus.buildings.some(b => inPoly(x, z, b.poly) || (b.door && Math.hypot(b.door[0] - x, b.door[1] - z) < 9)) && !campus.roads.some(o => o !== r && o.pts.some(p => Math.hypot(p[0] - x, p[1] - z) < o.w / 2 + 2.5))
       if (clear) cl.push(mat4(x, heightAt(x, z) + 0.35, z, s * 3 + i, 0.85 + ((s * 13) % 5) / 18))
     }
   }

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { campus, heightAt, yardAt } from '../shared/campus'
-import { board, FONT } from './gate'
+import { FONT } from './gate'
 import type { Textures } from './ground'
 import { Mesher, rng, type RGB, type V3 } from './mesher'
 
@@ -63,7 +63,14 @@ export const testBed = (tex: Textures) => {
   const group = new THREE.Group(), flat = new Mesher(), sheet = new Mesher(), dots = new Mesher(), y0 = heightAt(...yardAt(24, 7))
   const P = (s: number, y: number, t: number): V3 => { const p = yardAt(s, t); return [p[0], y0 + y, p[1]] }
   const box = (m: Mesher, s0: number, s1: number, t0: number, t1: number, lo: number, hi: number, c: RGB) => { const p = P((s0 + s1) / 2, lo, (t0 + t1) / 2); m.box(...p, s1 - s0, hi - lo, t1 - t0, YAW, c) }
-  const hang = (m: THREE.Mesh, s: number, y: number, t: number, n: V3) => { m.position.set(...P(s, y, t)); m.rotation.y = Math.atan2(n[0], n[2]); group.add(m) }
+  // hoarding print, name sign and shed print share one sheet of 2048 x 256
+  const prints = new Mesher(), sheetOf = document.createElement('canvas'), ink = sheetOf.getContext('2d')!
+  sheetOf.width = 2048; sheetOf.height = 256
+  const hang = (s: number, y: number, t: number, n: V3, w: number, h: number, [px, py, pw, ph]: [number, number, number, number], draw: (g: CanvasRenderingContext2D, W: number, H: number) => void) => {
+    ink.save(); ink.translate(px, py); ink.beginPath(); ink.rect(0, 0, pw, ph); ink.clip(); draw(ink, pw, ph); ink.restore()
+    const o = P(s, y, t), q = (a: number, b: number): V3 => [o[0] + n[2] * a * w / 2, o[1] + (b * h) / 2, o[2] - n[0] * a * w / 2], u0 = (px + 1) / 2048, u1 = (px + pw - 1) / 2048, v0 = 1 - (py + ph - 1) / 256, v1 = 1 - (py + 1) / 256
+    prints.quad([q(-1, -1), q(1, -1), q(1, 1), q(-1, 1)], n, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [1, 1, 1])
+  }
   const face = (m: Mesher, s0: number, t0: number, s1: number, t1: number, lo: number, hi: number, n: V3, c: RGB) => { const L = Math.hypot(s1 - s0, t1 - t0); m.quad([P(s0, lo, t0), P(s1, lo, t1), P(s1, hi, t1), P(s0, hi, t0)], n, [[0, lo], [L, lo], [L, hi], [0, hi]], c) }
 
   // earth: a fine sheet over the terrain, rutted along the yard
@@ -86,13 +93,13 @@ export const testBed = (tex: Textures) => {
   box(flat, -0.1, 0.1, 0, 14.4, -1, 2.5, [0.7, 0.72, 0.74]); box(flat, 0, 52.2, 14.3, 14.5, -1, 2.5, [0.7, 0.72, 0.74]); box(flat, 52, 52.2, -3.8, 14.5, -1, 2.5, [0.7, 0.72, 0.74])
   for (let s = 1.4; s < 52; s += 2.75) { if (s < LONG) box(flat, s - 0.13, s + 0.13, 0.1, 0.36, -0.2, 2.6, BLACK); if (s < 39) box(flat, s - 0.13, s + 0.13, 14.02, 14.28, -0.2, 2.6, BLACK) }
   for (let t = 2.4; t < 14; t += 2.4) box(flat, 0.1, 0.36, t - 0.13, t + 0.13, -0.2, 2.6, BLACK)
-  hang(board(LONG, 2.25, mural), LONG / 2, 0.7 + 1.125, -0.13, neg(V))
+  hang(LONG / 2, 0.7 + 1.125, -0.13, neg(V), LONG, 2.25, [0, 0, 2048, 120], mural)
   box(flat, 0.9, 14.1, -0.1, 0.1, 3.5, 5.3, BLACK)
   for (const s of [2.4, 7.5, 12.6]) box(flat, s - 0.09, s + 0.09, 0.1, 0.28, 0, 5.1, BLACK)
-  hang(board(13.2, 1.8, (g, W, H) => {
+  hang(7.5, 4.4, -0.12, neg(V), 13.2, 1.8, [0, 124, 960, 130], (g, W, H) => {
     g.fillStyle = '#08090b'; g.fillRect(0, 0, W, H); g.fillStyle = '#f6f6f6'; g.textBaseline = 'middle'; g.font = `900 ${H * 0.34}px Arial`; g.fillText('KIMM', H * 0.35, H * 0.52)
     g.font = `800 ${H * 0.5}px ${FONT}`; g.fillText('산업기계 자율화 실증 테스트베드', H * 1.6, H * 0.52, W - H * 1.95)
-  }), 7.5, 4.4, -0.12, neg(V))
+  })
 
   // container office: the upper box sits back and leaves a balcony over the yard
   const [c0, c1, d0, d1] = parts.cabin
@@ -113,10 +120,20 @@ export const testBed = (tex: Textures) => {
     sheet.quad(ring(0.12), n, [[0, 0], [0, 10], [5, 10], [5, 0]], tint); flat.quad(ring(0), neg(n), [[0, 0], [1, 0], [1, 1], [0, 1]], [0.3, 0.3, 0.3])
     flat.quad([P(g0 - 0.7, 3.6, t0), P(g0 - 0.7, 3.8, t0), P(g0 - 0.7, 5.3, mid), P(g0 - 0.7, 5.1, mid)], neg(U), [[0, 0], [1, 0], [1, 1], [0, 1]], tint)
   }
-  { const [, , c, d] = parts.shedFront, w = d - c; hang(board(w, 2.3, (g, W, H) => {
+  { const [, , c, d] = parts.shedFront, w = d - c; hang(g0 - 0.02, 1.2, (c + d) / 2, neg(U), w, 2.3, [970, 124, 226, 130], (g, W, H) => {
     g.fillStyle = ORANGE; g.fillRect(0, 0, W, H); g.lineWidth = H * 0.17
     for (const [x, y, r, c2] of [[0.45, 0.75, 0.3, '#2444a8'], [1.15, 0.55, 0.42, '#3d9b3a'], [1.6, 1, 0.4, '#e0c52a']] as const) { g.strokeStyle = c2; g.beginPath(); g.arc(x * H, y * H, r * H, 0, 7); g.stroke() }
-  }), g0 - 0.02, 1.2, (c + d) / 2, neg(U)) }
+  }) }
+  // two greenhouses further along the drive: backdrop only, solid to walk into
+  for (const [a, b, c, d] of [parts.glassA, parts.glassB]) {
+    const m = (c + d) / 2, pane: RGB = [0.36, 0.47, 0.47], bar: RGB = [0.86, 0.88, 0.88], l = Math.hypot((d - c) / 2, 0.8)
+    box(flat, a, b, c, d, -0.3, 0.45, [0.7, 0.69, 0.66]); box(flat, a + 0.03, b - 0.03, c + 0.03, d - 0.03, 0.45, 2.3, pane)
+    for (const [e, side] of [[c, -1], [d, 1]]) flat.quad([P(a, 2.3, e), P(b, 2.3, e), P(b, 3.1, m), P(a, 3.1, m)], [(V[0] * side * 0.8) / l, (d - c) / 2 / l, (V[2] * side * 0.8) / l], [[0, 0], [1, 0], [1, 1], [0, 1]], [0.5, 0.6, 0.6])
+    for (const [s, n] of [[a, neg(U)], [b, U]] as [number, V3][]) flat.quad([P(s, 2.3, c), P(s, 2.3, d), P(s, 3.1, m), P(s, 3.1, m)], n, [[0, 0], [1, 0], [1, 1], [0, 1]], pane)
+    for (let k = 0; k <= 5; k++) { const s = a + ((b - a) * k) / 5; box(flat, s - 0.04, s + 0.04, c - 0.02, d + 0.02, 0.45, 2.34, bar) }
+    for (const k of [0, 1, 2, 3]) { const e = c + ((d - c) * k) / 3; box(flat, a - 0.02, b + 0.02, e - 0.04, e + 0.04, 0.45, k % 3 ? 2.8 : 2.34, bar) }
+    box(flat, a - 0.02, b + 0.02, c - 0.03, d + 0.03, 2.28, 2.36, bar)
+  }
   { const [a, b, c, d] = parts.store; box(sheet, a, b, c, d, 0, 2.6, [0.24, 0.34, 0.24]) }
 
   // the digger: white, tracked, no maker's name
@@ -134,6 +151,9 @@ export const testBed = (tex: Textures) => {
   beam([-0.7, 1.5], [-2, 3.5], 0.42, 0.34, white); beam([-1.9, 3.5], [-3.3, 3.75], 0.36, 0.34, white); beam([-3.15, 3.95], [-3.95, 1.75], 0.3, 0.3, white); beam([-1.1, 1.5], [-2.05, 2.95], 0.13, 0.13, steel); beam([-3.7, 1.75], [-3.95, 0.95], 0.66, 0.85, [0.42, 0.4, 0.37])
 
   const add = (m: Mesher, mat: THREE.Material, shadow = true) => { const x = new THREE.Mesh(m.geometry(), mat); x.castShadow = shadow; x.receiveShadow = true; group.add(x) }
+  const print = new THREE.CanvasTexture(sheetOf)
+  print.colorSpace = THREE.SRGBColorSpace; print.anisotropy = 8
+  add(prints, new THREE.MeshStandardMaterial({ map: print, roughness: 0.55 }), false)
   add(flat, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }))
   add(sheet, new THREE.MeshStandardMaterial({ map: tex('metal_c', 1.6), normalMap: tex('metal_n', 1.6, false), vertexColors: true, roughness: 0.6 }))
   add(dots, new THREE.MeshStandardMaterial({ map: canvas(128, 128, g => {
