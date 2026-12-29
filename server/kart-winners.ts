@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { FEEL, spawn, speedOf, step, TICK } from '../shared/kart'
+import { pilot } from '../shared/pilot'
 import { readTape, RULES } from '../shared/tape'
 import { track } from '../shared/tracks'
 import { desk } from './desk'
@@ -13,8 +14,10 @@ const look = (id: string) => {
   if (!t || !tape) return console.log('그 판의 기록이 없어요.')
   if (t.map !== RULES) return console.log('이 폴더의 규칙이 그 판을 달린 규칙과 달라서 다시 달려 볼 수 없어요. 서버와 같은 판을 받은 뒤 해 주세요.')
   const c = track(t.mode), k = spawn(c, 0), at = (n: number) => `${(n * TICK).toFixed(2).padStart(7)}초`
-  let lap = 0, hits = 0, drift = 0, top = 0, changes = 0, jumps = 0, boosts = 0
+  let lap = 0, hits = 0, drift = 0, top = 0, changes = 0, jumps = 0, boosts = 0, alike = 0, turning = 0
   tape.forEach((i, n) => {
+    const p0 = pilot(c, FEEL, k, { line: 0, skill: 1 })
+    if (p0.steer || i.steer) { turning++; if (Math.abs(p0.steer - i.steer) <= 1 && p0.drift === i.drift) alike++ }
     step(c, FEEL, k, i)
     if (k.lap > lap) { lap = k.lap; console.log(at(n + 1), `${lap}바퀴`) }
     if (k.hit > 3) hits++
@@ -24,6 +27,6 @@ const look = (id: string) => {
     const p = tape[n - 1]
     if (p && (p.steer !== i.steer || p.drift !== i.drift)) { changes++; if (Math.abs(p.steer - i.steer) > 20) jumps++ }
   })
-  console.log(`${c.name}: 부스터 ${boosts}번, 미끄러진 시간 ${at(drift).trim()}, 벽에 닿음 ${hits}번, 최고 ${(top * 3.6).toFixed(0)}km/h, 손놀림 초당 ${(changes / tape.length / TICK).toFixed(1)}번(한 번에 끝에서 끝까지 ${jumps}번), 출발 신호 ${t.goAt === null || t.heardAt === null ? '없음' : `출발 ${((t.heardAt - t.goAt) / 1000).toFixed(1)}초 뒤 도착`}`)
+  console.log(`${c.name}: 부스터 ${boosts}번, 미끄러진 시간 ${at(drift).trim()}, 벽에 닿음 ${hits}번, 최고 ${(top * 3.6).toFixed(0)}km/h, 손놀림 초당 ${(changes / tape.length / TICK).toFixed(1)}번(한 번에 끝에서 끝까지 ${jumps}번), 게임 속 컴퓨터 운전과 같은 조작 ${((alike / Math.max(1, turning)) * 100).toFixed(0)}%, 출발 신호 ${t.goAt === null || t.heardAt === null ? '없음' : `출발 ${((t.heardAt - t.goAt) / 1000).toFixed(1)}초 뒤 도착`}`)
 }
 desk(store, 'bun server/kart-winners.ts', look, h => `${(h.ms / 1000).toFixed(2)}초`)

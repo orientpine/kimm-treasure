@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 root="$HOME/.local/share/kimm-kart-test"; units="$HOME/.config/systemd/user"
 mkdir -p "$root"/{app,data,run,dist} "$units"; chmod 700 "$root/data" "$root/run"
 bun run check; bun test tests
-rm -rf dist-kart; bun build ./kart.html --outdir dist-kart --minify; cp -r public/tex dist-kart/tex
+rm -rf dist-kart; bun build ./kart.html --outdir dist-kart --minify --define __LAB__=true; cp -r public/tex dist-kart/tex
 cp "$(readlink -f "$(command -v bun)")" "$root/bun.new"; mv "$root/bun.new" "$root/bun"
 bun build server/kart.ts --target=bun --outfile="$root/app/kart.js"
 rm -rf "$root/dist.new"; cp -r dist-kart "$root/dist.new"; rm -rf "$root/dist"; mv "$root/dist.new" "$root/dist"

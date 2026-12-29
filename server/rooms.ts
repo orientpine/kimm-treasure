@@ -14,6 +14,8 @@ export const KEEP_MS = 3500
 const MISSED = 80
 /** Traps one player may have lying about; the game itself never gets near this. */
 const TRAPS = 12
+/** Metres before the line at which a claim to have finished is believed; the server's view of a kart lags a little. */
+const NEARLY = 80
 const MS = TICK * 1000
 
 export type Seat = { send: (m: string | Uint8Array) => void; close: () => void; room: Room | null; id: number; nick: string; kind: number; last: Uint8Array | null; heard: number; window: number
@@ -57,6 +59,8 @@ export class Room {
     for (let n = 0; race.tick < due && n < 240; n++) {
       for (const r of race.racers) if (!human(r.id)) drive(race, r, human)
       const did = race.advance().filter(e => e.t !== 'got')
+      // someone whose word of finishing got lost has still finished
+      for (const r of race.racers) if (!r.done && human(r.id) && r.k.lap >= race.track.laps && r.k.gone > race.track.length * race.track.laps + NEARLY) { r.done = race.tick; did.push({ t: 'done', who: r.id, tick: race.tick }) }
       if (did.length) this.tell({ t: 'did', list: did })
       if (race.tick % SEND_EVERY === 0) {
         const all = race.racers.map(r => this.seats.find(s => s.id === r.id)?.last ?? pack(r.id, race.tick, r.k, r.input)), b = new Uint8Array(all.length * SIZE)
@@ -78,7 +82,7 @@ export class Room {
     if (e.t === 'used') return e.who === id && Object.hasOwn(ITEMS, e.item) ? { t: 'used', who: id, item: e.item, prey: whole(e.prey, SEATS) && e.prey !== id ? e.prey : -1 } : null
     if (e.t === 'hit') return e.who === id && whole(e.trap, SEATS * 1000) && whole(e.by, SEATS) ? { t: 'hit', who: id, trap: e.trap, by: e.by, saved: e.saved === true } : null
     // a finish is dated by its arrival, give or take a slow line
-    if (e.t === 'done') return e.who === id ? { t: 'done', who: id, tick: Math.max(race.tick - 90, Math.min(race.tick, Number(e.tick) || race.tick)) } : null
+    if (e.t === 'done') return e.who === id && !race.find(id)!.done && race.find(id)!.k.gone > race.track.length * race.track.laps - NEARLY ? { t: 'done', who: id, tick: Math.max(race.tick - 90, Math.min(race.tick, Number(e.tick) || race.tick)) } : null
     if (e.t !== 'laid' || typeof e.trap !== 'object' || !e.trap) return null
     const { kind, at, x, z, born, id: trap } = e.trap, me = race.find(id)!.k, mine = race.traps.filter(t => t.by === id).length
     if ((kind !== 'dirt' && kind !== 'cone') || mine >= TRAPS || !whole(at, race.track.line.length) || !whole(trap, SEATS * 1000) || Math.floor(trap / 1000) !== id || !whole(born, race.tick + 90) || born < race.tick - 240) return null

@@ -114,3 +114,16 @@ test('nonsense from a phone neither stops the server nor reaches the others', ()
   expect(race.traps.filter(t => t.by === me).length).toBeLessThanOrEqual(12)
   skip(500)
 })
+
+test('nobody finishes without driving, and a lost word of finishing does not keep the others waiting', () => {
+  const { player, skip, rooms } = setup(), a = player('성급이')
+  skip(GATHER_MS + LIGHTS_MS + 1000)
+  const { you } = started(a), race = rooms.rooms[0].race!, t = tracks[0]
+  rooms.message(a.seat, JSON.stringify({ t: 'did', list: [{ t: 'done', who: you, tick: race.tick }] }))
+  expect(race.find(you)!.done).toBe(0)
+  const k = spawn(t, 0)
+  k.lap = t.laps; k.at = 60; k.x = t.line[60].x; k.z = t.line[60].z
+  rooms.message(a.seat, pack(you, race.tick, k, IDLE))
+  skip(200)
+  expect(race.find(you)!.done).toBeGreaterThan(0)
+})

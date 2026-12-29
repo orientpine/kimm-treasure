@@ -1,0 +1,53 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const box = mkdtempSync(join(tmpdir(), 'kart-')), port = 20_000 + Math.floor(Math.random() * 20_000), at = `127.0.0.1:${port}/kimm-kart-test`, origin = `http://127.0.0.1:${port}`
+let server: ReturnType<typeof Bun.spawn>
+beforeAll(async () => {
+  mkdirSync(join(box, 'dist')); writeFileSync(join(box, 'dist/kart.html'), '<title>race</title>'); writeFileSync(join(box, 'secret.txt'), 'no')
+  const p = Bun.spawn(['bun', join(import.meta.dir, '../server/kart.ts')], { env: { ...process.env, PORT: String(port), SOCKET: '', DATA_DIR: join(box, 'data'), DIST_DIR: join(box, 'dist') }, stdout: 'pipe', stderr: 'inherit' })
+  server = p
+  for await (const line of p.stdout.pipeThrough(new TextDecoderStream())) if (line.includes('kart on')) break
+})
+afterAll(() => { server.kill(); rmSync(box, { recursive: true }) })
+
+type Line = { ws: WebSocket; first: Promise<string>; closed: Promise<{ code: number; reason: string }> }
+const line = (path: string, from: string, say: object, as = origin): Line => {
+  const ws = new WebSocket(`ws://${at}${path}`, { headers: { origin: as, 'x-forwarded-for': from } } as never)
+  ws.onopen = () => ws.send(JSON.stringify(say))
+  return { ws, first: new Promise(done => { ws.onmessage = e => done(String(e.data)) }), closed: new Promise(done => { ws.onclose = e => done({ code: e.code, reason: e.reason }) }) }
+}
+const enter = (from: string, n = 0) => line('/race', from, { t: 'join', course: 'short', nick: `손님${n}`, kind: 0 })
+
+test('the page is served, kept out of search engines, and nothing beside it', async () => {
+  const page = await fetch(`http://${at}/`)
+  expect(await page.text()).toContain('race')
+  expect(page.headers.get('x-robots-tag')).toContain('noindex')
+  for (const p of ['/../secret.txt', '/%2e%2e/secret.txt', '/data/kart.sqlite', '/kart.sqlite']) expect((await fetch(`http://${at}${p}`)).status).toBe(404)
+})
+
+test('another site cannot open a line', async () => {
+  expect((await enterFrom('https://evil.example').closed).code).not.toBe(1000)
+})
+const enterFrom = (as: string) => line('/race', '5.5.5.5', { t: 'join', course: 'short', nick: '손님', kind: 0 }, as)
+
+test('one address holds twelve race lines, still gets its questions answered, and a freed place can be taken again', async () => {
+  const all = Array.from({ length: 12 }, (_, i) => enter('9.9.9.9', i))
+  expect((await Promise.all(all.map(l => l.first))).every(m => m.includes('lobby'))).toBe(true)
+  expect(await enter('9.9.9.9', 13).closed).toEqual({ code: 4001, reason: 'full' })
+  expect(await enter('8.8.8.8').first).toContain('lobby')
+  const asked = line('/ws', '9.9.9.9', { t: 'boards' })
+  expect(JSON.parse(await asked.first)).toMatchObject({ t: 'boards', phase: 'open' })
+  all[0].ws.close()
+  await all[0].closed
+  expect(await enter('9.9.9.9', 14).first).toContain('lobby')
+})
+
+test('a line that talks too much at once is cut', async () => {
+  const l = enter('7.7.7.7')
+  await l.first
+  l.ws.send('x'.repeat(5000))
+  expect((await l.closed).code).toBe(1009)
+})

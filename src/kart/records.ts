@@ -54,9 +54,11 @@ export class Records {
     this.hear.set(run, told); keep({ run, trace, mode, worth: -ms }); void this.flush()
   }
   private async flush() {
-    const failed = await sendKept(r => { if (this.take(r)) this.hear.get(r.run)?.({ ms: r.ms, rank: r.rank, best: r.saved && r.best === r.ms, held: r.held, saved: r.saved }); for (const t of r.next) if (!this.tickets.has(t.mode)) this.tickets.set(t.mode, t) }, (run, why) => this.hear.get(run)?.(why))
-    if (failed) for (const f of this.hear.values()) f('')
+    const failed = await sendKept(r => { if (this.take(r)) this.tell(r.run, { ms: r.ms, rank: r.rank, best: r.saved && r.best === r.ms, held: r.held, saved: r.saved }); for (const t of r.next) if (!this.tickets.has(t.mode)) this.tickets.set(t.mode, t) }, (run, why) => this.tell(run, why))
+    // whatever is still here has not been answered; saying so once is enough
+    if (failed) for (const run of [...this.hear.keys()]) this.tell(run, '')
   }
+  private tell(run: string, o: Outcome | string) { const f = this.hear.get(run); this.hear.delete(run); f?.(o) }
   async ghost(mode: string, who: 'top' | 'above') { const a = await ask({ t: 'ghost', mode, who, token: token.get() }, 6000).catch(() => null); return a?.t === 'ghost' ? a : null }
 
   private show() {
