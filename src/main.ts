@@ -324,9 +324,14 @@ const frame = (now: number) => {
   renderer.render(scene, cam)
 }
 
+openMenu()
+button.textContent = '거의 다 됐어요'
+sun.position.copy(SUN)
+/** Shaders are built while the button still says so; a lost graphics context must not leave the player waiting for it. */
+await Promise.race([renderer.compileAsync(scene, cam), new Promise(r => setTimeout(r, 4000))])
+frame(performance.now())
 button.disabled = false
 button.textContent = '들어가기'
-openMenu()
 void poll()
 renderer.setAnimationLoop(frame)
 if (new URLSearchParams(location.search).has('diag')) startDiag(() => `시점 ${player.yaw.toFixed(2)} / ${player.pitch.toFixed(2)}  위치 ${player.pos.x.toFixed(0)},${player.pos.z.toFixed(0)}  초당 ${fps.toFixed(0)}장  품질 단계 ${governor.level}`)
