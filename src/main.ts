@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
-import { campus, doorOf, stopName, type Pt } from '../shared/campus'
+import { campus, doorOf, heightAt, stopName, type Pt } from '../shared/campus'
 import { cleanNick, COUNTDOWN_MS, course, HUNT_MS, KINDS, REVEAL_R, SENSE_R, type Sealed, type Ticket } from '../shared/rules'
 import { readTrace, Run, Trace, unseal } from '../shared/run'
 import { buildCampus } from './buildings'
+import { startDiag } from './diag'
 import { grassMask, paint, terrain, type Textures } from './ground'
 import { ask, bestTrace, keep, nick, sendKept, token, unsent } from './net'
 import { Player, Walls } from './player'
@@ -63,6 +64,15 @@ const resize = () => {
   cam.updateProjectionMatrix()
 }
 addEventListener('resize', resize)
+/** The on-screen keyboard covers the page instead of shrinking it, so the menu sits on top of the keyboard. */
+const vv = window.visualViewport
+vv?.addEventListener('resize', () => {
+  const covered = Math.max(0, innerHeight - vv.height - vv.offsetTop), up = covered > 80
+  $('menu').classList.toggle('typing', up)
+  $('menu').style.setProperty('--kb', `${up ? covered : 0}px`)
+  $('menu').style.setProperty('--room', `${vv.height}px`)
+  if (up) $('nick').scrollIntoView({ block: 'center' })
+})
 resize()
 
 const button = $<HTMLButtonElement>('go')
@@ -295,15 +305,16 @@ const frame = (now: number) => {
   let fx = player.pos.x, fz = player.pos.z
   if (menuOpen) {
     const a = 3.02 + Math.sin(now / 16000) * 0.16
-    cam.position.set(orbit[0] + Math.cos(a) * 33, 9.5, orbit[1] + Math.sin(a) * 33)
-    cam.lookAt(orbit[0] + (innerWidth > 800 ? 4 : 12), innerWidth > innerHeight ? 8 : 2, orbit[1] + (innerWidth > 800 ? -9 : 0))
+    const cx = orbit[0] + Math.cos(a) * 33, cz = orbit[1] + Math.sin(a) * 33, ground = heightAt(...orbit)
+    cam.position.set(cx, Math.max(ground + 7, heightAt(cx, cz) + 2.5), cz)
+    cam.lookAt(orbit[0] + (innerWidth > 800 ? 4 : 12), ground + (innerWidth > innerHeight ? 5.5 : -0.5), orbit[1] + (innerWidth > 800 ? -9 : 0))
     fx = orbit[0] - 14; fz = orbit[1]
     clearance.value = 0
   } else { player.camera(cam); clearance.value = player.firstPerson ? 1.5 : cam.position.distanceTo(player.pos) + 2.5 }
   trees.update(fx, fz); grass.update(cam.position.x - Math.sin(player.yaw) * 6, cam.position.z - Math.cos(player.yaw) * 6)
   const texel = (settings.reach * 2) / settings.shadow
   const sx = Math.round((fx - Math.sin(player.yaw) * settings.reach * 0.35) / texel) * texel, sz = Math.round((fz - Math.cos(player.yaw) * settings.reach * 0.35) / texel) * texel
-  sun.target.position.set(sx, 0, sz); sun.position.copy(SUN).multiplyScalar(200).add(sun.target.position)
+  sun.target.position.set(sx, heightAt(sx, sz), sz); sun.position.copy(SUN).multiplyScalar(200).add(sun.target.position)
   renderer.render(scene, cam)
 }
 
@@ -312,4 +323,5 @@ button.textContent = '들어가기'
 openMenu()
 void poll()
 renderer.setAnimationLoop(frame)
+if (new URLSearchParams(location.search).has('diag')) startDiag(() => `시점 ${player.yaw.toFixed(2)} / ${player.pitch.toFixed(2)}  위치 ${player.pos.x.toFixed(0)},${player.pos.z.toFixed(0)}  초당 ${fps.toFixed(0)}장  품질 단계 ${governor.level}`)
 if (new URLSearchParams(location.search).has('qa')) Object.assign(window, { qa: { player, renderer, cam, scene, state: () => ({ play, fps, ratio: renderer.getPixelRatio(), level: governor.level, menuOpen, info: renderer.info.render }) } })

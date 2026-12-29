@@ -61,6 +61,7 @@ export class Player {
   private stick = { x: 0, y: 0 }
   private zoom = 5.4
   private turned = 0
+  private letGo = () => {}
   /** True while the player is in the world rather than in a menu. */
   live = false
   onTurned: () => void = () => {}
@@ -69,6 +70,7 @@ export class Player {
     window.addEventListener('keydown', e => { if (!(e.target instanceof HTMLInputElement)) this.keys.add(e.code) })
     window.addEventListener('keyup', e => this.keys.delete(e.code))
     window.addEventListener('blur', () => this.keys.clear())
+    document.addEventListener('visibilitychange', () => { this.keys.clear(); this.letGo() })
     this.mouse(canvas)
     this.touch(stickEl)
   }
@@ -104,6 +106,7 @@ export class Player {
   private touch(stick: HTMLElement) {
     const nub = stick.firstElementChild as HTMLElement, fingers = new Map<number, { run: boolean; x: number; y: number }>()
     const reset = () => { this.stick = { x: 0, y: 0 }; nub.style.transform = ''; stick.style.left = stick.style.top = stick.style.bottom = '' }
+    this.letGo = () => { fingers.clear(); reset() }
     const drop = (id: number) => { if (fingers.get(id)?.run) reset(); fingers.delete(id) }
     const push = (f: { x: number; y: number }, t: Touch) => {
       const R = stick.clientWidth * 0.31, dx = t.clientX - f.x, dy = t.clientY - f.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / R)
@@ -120,6 +123,7 @@ export class Player {
       const down = new Set([...e.touches].map(t => t.identifier))
       for (const id of [...fingers.keys()]) if (!down.has(id)) drop(id)
       for (const t of e.changedTouches) {
+        if (fingers.has(t.identifier)) continue
         const run = t.clientX < innerWidth * 0.42 && ![...fingers.values()].some(f => f.run)
         fingers.set(t.identifier, { run, x: t.clientX, y: t.clientY })
         if (!run) continue
