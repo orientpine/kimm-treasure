@@ -11,7 +11,7 @@ export type Campus = {
   roads: { w: number; kind: string; pts: Pt[] }[]
   city: { w: number; pts: Pt[] }[]
   parks: { poly: Pt[]; rows: [number, number, number, number][] }[]
-  yard: { o: Pt; u: Pt; mound: Pt; parts: Record<'south' | 'west' | 'north' | 'east' | 'cabin' | 'shedNorth' | 'shedBack' | 'shedSouth' | 'shedFront' | 'store' | 'digger', [number, number, number, number]> }
+  yard: { o: Pt; u: Pt; mound: Pt; parts: Record<'south' | 'west' | 'north' | 'east' | 'cabin' | 'shedNorth' | 'shedBack' | 'shedSouth' | 'shedFront' | 'store' | 'digger' | 'glassA' | 'glassB', [number, number, number, number]> }
   gatehouse: [number, number, number, number]
   bound: Pt[]
   spawn: Pt
