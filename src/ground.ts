@@ -51,7 +51,7 @@ export const terrain = (tex: Textures, mask: THREE.Texture) => {
         float inMap = step(0., muv.x) * step(muv.x, 1.) * step(0., muv.y) * step(muv.y, 1.);
         vec3 m = mix(vec3(0., 0., 1.), texture2D(tMask, muv).rgb, inMap);
         float wob = (vn(p * 1.7) - .5) * .22 + (vn(p * .45) - .5) * .12;
-        float road = smoothstep(.44, .56, m.r), pav = smoothstep(.42, .58, m.g + wob * .5) * (1. - road);
+        float e = max(fwidth(m.r), .006); float road = smoothstep(.5 - e, .5 + e, m.r), pav = smoothstep(.42, .58, m.g + wob * .5) * (1. - road);
         float forest = smoothstep(.3, .75, m.b + wob * 1.6) * (1. - road) * (1. - pav);
         float grass = max(0., 1. - road - pav - forest);
         float big = vn(p * .035) * .6 + vn(p * .11) * .4;
@@ -59,7 +59,7 @@ export const terrain = (tex: Textures, mask: THREE.Texture) => {
         vec3 cG = mix(texture2D(tG, p / 2.6).rgb, texture2D(tG, p.yx / 9.7).rgb, .4); cG = pow(cG, vec3(.92)) * vec3(.78, 1.12, .5) * mix(.72, 1.15, big);
         vec3 cP = texture2D(tP, p / 2.4).rgb; cP = mix(vec3(dot(cP, vec3(.33))), cP, .45) * mix(1.5, 1.8, big);
         vec3 cF = mix(texture2D(tF, p / 3.4).rgb, texture2D(tF, p.yx / 11.).rgb, .4) * vec3(.62, .72, .46) * mix(.6, 1., big);
-        float curb = smoothstep(.35, .4, m.r) * (1. - smoothstep(.44, .5, m.r)) * smoothstep(.2, .5, m.g + m.r * .4);
+        float curb = smoothstep(.42 - e, .42 + e, m.r);
         diffuseColor.rgb = cA * road + cP * pav + cG * grass + cF * forest;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .61, .58), curb * .75 * (1. - road));
         gN = (texture2D(nA, p / 5.).xyz * road + texture2D(nP, p / 2.4).xyz * pav + texture2D(nG, p / 2.6).xyz * (grass + forest)) * 2. - 1.;`)

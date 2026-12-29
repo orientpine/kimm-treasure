@@ -11,7 +11,7 @@ import { Governor, quality, settings } from './quality'
 import { Crowd, loadRobot, myRobot } from './robots'
 import { sounds, soundOn, toggleSound, wake } from './sound'
 import { StopRing, Treasures } from './treasure'
-import { forest, lawn, time } from './trees'
+import { clearance, forest, lawn, time } from './trees'
 import { $, big, courseLine, due, modeName, sense, secs, setMe, showBoards, showModes, showResult, toast } from './ui'
 
 const canvas = $<HTMLCanvasElement>('view')
@@ -248,7 +248,8 @@ const frame = (now: number) => {
     cam.position.set(orbit[0] + Math.cos(a) * 33, 9.5, orbit[1] + Math.sin(a) * 33)
     cam.lookAt(orbit[0] + (innerWidth > 800 ? 4 : 12), innerWidth > innerHeight ? 8 : 2, orbit[1] + (innerWidth > 800 ? -9 : 0))
     fx = orbit[0] - 14; fz = orbit[1]
-  } else player.camera(cam)
+    clearance.value = 0
+  } else { player.camera(cam); clearance.value = player.firstPerson ? 1.5 : cam.position.distanceTo(player.pos) + 2.5 }
   trees.update(fx, fz); grass.update(cam.position.x - Math.sin(player.yaw) * 6, cam.position.z - Math.cos(player.yaw) * 6)
   const texel = (settings.reach * 2) / settings.shadow
   const sx = Math.round((fx - Math.sin(player.yaw) * settings.reach * 0.35) / texel) * texel, sz = Math.round((fz - Math.cos(player.yaw) * settings.reach * 0.35) / texel) * texel

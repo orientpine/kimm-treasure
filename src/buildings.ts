@@ -230,11 +230,11 @@ export const buildCampus = (tex: Textures, sky: THREE.Texture, turn: number) => 
     label(b, south.poly, south.ground, -1, 0)
   }
 
-  const map = (name: string, metres: number) => ({ map: tex(`${name}_c`, metres), normalMap: tex(`${name}_n`, metres, false) })
+  const map = (name: string, metres: number, bump = 1) => ({ map: tex(`${name}_c`, metres), normalMap: tex(`${name}_n`, metres, false), normalScale: new THREE.Vector2(bump, bump) })
   const mats: Record<Mat, THREE.Material> = {
     tile: new THREE.MeshStandardMaterial({ ...map('tile', 4.8), vertexColors: true, roughness: 0.72 }),
-    render: new THREE.MeshStandardMaterial({ ...map('render', 6), vertexColors: true, roughness: 0.88 }),
-    metal: new THREE.MeshStandardMaterial({ ...map('metal', 2.2), vertexColors: true, roughness: 0.55, metalness: 0.15 }),
+    render: new THREE.MeshStandardMaterial({ ...map('render', 6, 0.35), vertexColors: true, roughness: 0.88 }),
+    metal: new THREE.MeshStandardMaterial({ ...map('metal', 2.4, 0.55), vertexColors: true, roughness: 0.55, metalness: 0.15 }),
     glass: new THREE.MeshStandardMaterial({ color: 0x66787b, vertexColors: true, roughness: 0.04, metalness: 0.92, envMap: sky, envMapIntensity: 0.95, envMapRotation: new THREE.Euler(0, turn, 0) }),
     frame: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 }),
     roof: new THREE.MeshStandardMaterial({ ...map('render', 6), vertexColors: true, roughness: 0.9 }),

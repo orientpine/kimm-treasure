@@ -88,17 +88,17 @@ ROADS = [ # width m, kind, centreline
  (10,'main',[(500,1240),(465,1190),(400,1102),(355,1045),(306,985)]),
  (6,'lane',[(306,985),(290,957),(272,951)]),
  (6,'lane',[(306,985),(326,950),(318,915),(296,872)]),
- (6,'lane',[(400,1098),(450,1050),(486,990),(592,872),(640,830),(676,785),(700,735),(716,690)]),
+ (6,'lane',[(400,1098),(446,1050),(474,988),(580,868),(640,832),(676,785),(700,735),(716,690)]),
  (5,'lane',[(400,1098),(345,1145),(290,1180)]),
- (7,'lane',[(592,872),(545,826),(508,792)]),
- (5,'lane',[(508,792),(480,745),(430,775)]),
+ (7,'lane',[(580,868),(545,826),(508,792)]),
+ (5,'lane',[(508,792),(482,748),(452,762)]),
  (8,'main',[(822,1022),(800,960),(775,884)]),
  (7,'lane',[(702,908),(775,884),(860,852),(1008,798)]),
  (8,'main',[(1050,917),(1020,830),(1000,768),(938,608),(910,540),(870,480),(853,452)]),
- (7,'lane',[(1000,768),(1190,709)]),
+ (7,'lane',[(991,742),(1090,721),(1190,702)]),
  (7,'lane',[(938,608),(1130,552)]),
  (8,'main',[(1240,894),(1215,800),(1190,705),(1130,552),(1100,455),(1076,380),(1070,330)]),
- (6,'lane',[(980,712),(880,742),(800,768)]),
+ (6,'lane',[(974,694),(862,722),(800,742)]),
  (6,'lane',[(1090,838),(1215,802)]),
  (7,'main',[(822,1022),(850,1070),(888,1128),(922,1166),(910,1210),(906,1250),(922,1288),(1000,1298),(1080,1276),(1112,1268)]),
  (6,'main',[(580,1190),(622,1242),(700,1330),(730,1392),(752,1440),(780,1464),(815,1466),(850,1440),(890,1400),(915,1386),(950,1396),(990,1430),(1008,1460),(1012,1490)]),
@@ -106,7 +106,7 @@ ROADS = [ # width m, kind, centreline
  (5,'lane',[(622,1242),(640,1300),(655,1330),(664,1372),(600,1412),(480,1470),(440,1484)]),
  (5,'lane',[(465,1190),(490,1160)]),
  (5,'lane',[(790,955),(770,1000),(768,1036)]),
- (5,'lane',[(850,1440),(858,1500)]),
+ (5,'lane',[(850,1440),(836,1466)]),
 ]
 CITY = [ # surrounding public roads
  (24,[(-160,1080),(60,952),(200,860),(400,736),(620,590),(850,440),(1000,360),(1200,236),(1420,40),(1500,-60)]),
@@ -157,6 +157,18 @@ def smooth(pts, it=3):
             q += [(a[0]*.75+b[0]*.25, a[1]*.75+b[1]*.25), (a[0]*.25+b[0]*.75, a[1]*.25+b[1]*.75)]
         pts = q + [pts[-1]]
     return pts
+def band(lines):
+    """Exact distance to each centreline, stored so that 0.5 is the road edge and one metre is 0.4."""
+    v = np.zeros((H, W), np.float32)
+    for w, pts in lines:
+        for a, b in zip(pts, pts[1:]):
+            r = (w/2 + 1.5)/S; x0, x1 = int(max(0, min(a[0], b[0])-r)), int(min(W, max(a[0], b[0])+r+2)); y0, y1 = int(max(0, min(a[1], b[1])-r)), int(min(H, max(a[1], b[1])+r+2))
+            if x0 >= x1 or y0 >= y1: continue
+            yy, xx = np.mgrid[y0:y1, x0:x1] + .5; dx, dy = b[0]-a[0], b[1]-a[1]
+            t = np.clip(((xx-a[0])*dx + (yy-a[1])*dy)/(dx*dx + dy*dy + 1e-9), 0, 1)
+            d = np.hypot(xx-a[0]-dx*t, yy-a[1]-dy*t)*S
+            v[y0:y1, x0:x1] = np.maximum(v[y0:y1, x0:x1], np.clip(.5 + (w/2 - d)*.4, 0, 1))
+    return v
 def stroke(d, pts, w):
     d.line(sc(pts), fill=255, width=max(1, round(w/S*SS)), joint='curve')
     r = w/S*SS/2
@@ -166,10 +178,10 @@ roads = [(w, k, smooth(p)) for w, k, p in ROADS]
 city = [(w, smooth(p)) for w, p in CITY]
 bpoly = lambda d: [d.polygon(sc(b[2]), fill=255) for b in B] + [d.polygon(sc(F(n[0])), fill=255) for n in NEIGH]
 bm = mask(bpoly)
-road_m = mask(lambda d: [stroke(d, p, w) for w, _, p in roads] + [stroke(d, p, w) for w, p in city])
-park_m = mask(lambda d: [d.polygon(sc(p), fill=255) for p, _ in PARK])
+road_m = band([(w, p) for w, _, p in roads] + city)
+park_m = mask(lambda d: [d.polygon(sc(p), fill=255) for p, _ in PARK], 1.3)
 plaza_m = mask(lambda d: [d.polygon(sc(p), fill=255) for p in PLAZA])
-kerb = mask(lambda d: [stroke(d, p, w + 3.6) for w, k, p in roads if k == 'main'] + [stroke(d, p, w + 5) for w, p in city[:3]])
+kerb = band([(w + 3.6, p) for w, k, p in roads if k == 'main'] + [(w + 5, p) for w, p in city[:3]])
 lawn = mask(lambda d: [d.polygon(sc(p), fill=255) for p in LAWN] + [d.ellipse([(c[0]-r)*SS, (c[1]-r)*SS, (c[0]+r)*SS, (c[1]+r)*SS], fill=255) for c, r in ISLAND])
 # grey, unsaturated ground that is neither road nor roof: yards and aprons
 sm = nd.uniform_filter(sat, (5, 5, 1)); mx, mn = sm.max(2), sm.min(2); lum = sm.mean(2)
@@ -182,7 +194,6 @@ tree = green & (lum < 84)
 tree = nd.binary_opening(tree, iterations=1)
 R = np.clip(np.maximum(road_m, park_m), 0, 1) * (1 - lawn)
 G = np.clip(np.maximum.reduce([plaza_m, kerb, nd.gaussian_filter((grey | apron).astype(np.float32), 1.2)]), 0, 1) * (1 - lawn)
-R = nd.gaussian_filter(R, 1.1); G = nd.gaussian_filter(G, 1.1)
 hard = np.maximum(R, G) > .45
 FB = nd.gaussian_filter((nd.uniform_filter(tree.astype(np.float32), 25) > .5).astype(np.float32), 3) * ~hard
 ground = np.stack([R, G, FB], 2)
@@ -229,6 +240,10 @@ def lengths(src):
             if ok[Y, X] and d+c < D[Y, X]: D[Y, X] = d+c; heapq.heappush(q, (d+c, (Y, X)))
     return D
 
+for w, _, p in roads:
+    for q in p:
+        i, j = int(q[1]*S), int(q[0]*S)
+        if solid[i, j]: print('road inside a building near px', round(q[0]), round(q[1]))
 buildings, doors = [], {}
 for code, old, poly, h, fl, st, roof, door in B:
     e = dict(code=code, old=old, poly=[m(p) for p in poly], h=h, floors=fl, style=st, roof=roof)

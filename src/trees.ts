@@ -62,11 +62,14 @@ const crown = (k: number, near: boolean) => {
 }
 
 export const time = { value: 0 }
+/** Metres from the lens inside which crowns dissolve, so a tree behind the runner never blocks the view. */
+export const clearance = { value: 0 }
 
 /** Leaves are lit by the crown's round normal on both faces, so cards never flash dark when seen from behind. */
-export const leafy = (mat: THREE.MeshLambertMaterial, sway: string) => {
+export const leafy = (mat: THREE.MeshLambertMaterial, sway: string, dissolve = false) => {
   mat.onBeforeCompile = sh => {
     sh.uniforms.uT = time
+    sh.uniforms.uClear = clearance
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
         vec3 iw = vec3(instanceMatrix[3].x, 0., instanceMatrix[3].z);
@@ -74,10 +77,11 @@ export const leafy = (mat: THREE.MeshLambertMaterial, sway: string) => {
         vec3 iw = vec3(0.);
       #endif
       ${sway}`)
+    if (dissolve) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uClear;').replace('#include <map_fragment>', '#include <map_fragment>\nfloat far = length(vViewPosition); if (far < uClear && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(uClear * .62, uClear, far)) discard;')
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
       .replace('#include <alphatest_fragment>', `diffuseColor.a *= 1. + clamp(.35 * log2(max(length(dFdx(vMapUv * 2048.)), length(dFdy(vMapUv * 2048.)))), 0., 1.4);\n#include <alphatest_fragment>`)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(.1, .12, .04);')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(.15, .18, .07);')
   }
   return mat
 }
@@ -87,7 +91,7 @@ export const forest = (tex: Textures, foliage: THREE.Texture) => {
   foliage.colorSpace = THREE.SRGBColorSpace
   foliage.anisotropy = 4
   const leaf = leafy(new THREE.MeshLambertMaterial({ map: foliage, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true }),
-    'transformed += normal * .05 * sin(uT * 1.9 + iw.x * .7 + position.y * 1.3) + vec3(.05, 0., .03) * sin(uT * .9 + iw.x * .3 + iw.z * .2) * position.y * .12;')
+    'transformed += normal * .05 * sin(uT * 1.9 + iw.x * .7 + position.y * 1.3) + vec3(.05, 0., .03) * sin(uT * .9 + iw.x * .3 + iw.z * .2) * position.y * .12;', true)
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: foliage, alphaTest: 0.4, side: THREE.DoubleSide })
   const group = new THREE.Group()
   const kinds = SHAPES.map((_, k) => {

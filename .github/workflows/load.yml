@@ -1,0 +1,29 @@
+name: load
+# Push any commit to the load-test branch to send 100 bots from ten different public addresses.
+on:
+  push:
+    branches: [load-test]
+permissions:
+  contents: read
+concurrency:
+  group: load
+jobs:
+  bots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - name: Run bots until the same wall-clock moment on every runner
+        run: |
+          curl -sS -m 10 https://api.ipify.org; echo
+          now=$(date +%s); start=$(( (now / 60 + 1) * 60 )); [ $((start - now)) -lt 8 ] && start=$((start + 60)); sleep $((start - now))
+          bun tools/load.ts "$(cat tools/load-target.txt)" 10 75
