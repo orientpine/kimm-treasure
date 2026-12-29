@@ -1,8 +1,8 @@
 import { cos, sin, type Feel, type Input, type Kart, speedOf } from './kart'
 import { STEP, type Track } from './tracks'
 
-/** How well a computer rival drives. line: metres off the centre it likes; skill: 0 to 1. */
-export type Nature = { line: number; skill: number }
+/** How well a computer rival drives. line: metres off the centre it likes; skill: 0 to 1; aside: metres it moves over just now, to pass someone. */
+export type Nature = { line: number; skill: number; aside?: number }
 
 /** Steers for a computer rival: looks ahead along the road and drifts where it bends for long enough to pay. */
 export const pilot = (t: Track, f: Feel, k: Kart, who: Nature): Input => {
@@ -11,7 +11,7 @@ export const pilot = (t: Track, f: Feel, k: Kart, who: Nature): Input => {
   for (let j = 2; j < 2 + Math.round(26 / STEP); j++) bend += t.line[(k.at + j) % n].bend
   bend *= STEP
   // cut towards the inside of the coming corner, else keep to the own line
-  const want = Math.max(-s.w * 0.62, Math.min(s.w * 0.62, Math.abs(bend) > 0.35 ? (bend > 0 ? -1 : 1) * s.w * 0.55 : who.line))
+  const best = Math.max(-s.w * 0.62, Math.min(s.w * 0.62, Math.abs(bend) > 0.35 ? (bend > 0 ? -1 : 1) * s.w * 0.55 : who.line)), want = who.aside ? Math.max(-s.w * 0.85, Math.min(s.w * 0.85, best + who.aside)) : best
   const tx = s.x - s.dz * want - k.x, tz = s.z + s.dx * want - k.z, l = Math.sqrt(tx * tx + tz * tz) + 1e-6
   // sine of the angle to the target; positive means it lies to the right of the nose
   const cross = (cos(k.a) * tz + sin(k.a) * tx) / l, front = (cos(k.a) * tx - sin(k.a) * tz) / l

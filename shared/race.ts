@@ -11,7 +11,8 @@ const KINDS = Object.keys(ITEMS) as Item[]
 
 const secs = (s: number) => Math.round(s / TICK)
 const JET = 1.3, SHIELD = secs(7), PULL = secs(1.7), ROLL = secs(0.9), SPIN = 0.85, SAFE = secs(1.6), BOX_BACK = secs(4), DIRT_LAST = secs(20), CONE_LAST = secs(5), CONE_SPEED = 46
-const BODY = 1.05
+/** Where the two circles of a body sit, and how big they are, in metres. */
+const LONG = 0.5, ROUND = 0.76, ENDS = [-1, 1]
 const TRUST = 21, COAST = { line: 0, skill: 0 }
 
 export type Racer = {
@@ -193,10 +194,21 @@ export class Race {
   /** Karts push each other apart; a machine only moves its own. */
   private bump() {
     const rs = this.racers
-    for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
-      const a = rs[i].k, b = rs[j].k, dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz, near = BODY * 2
-      if (d2 >= near * near || d2 < 1e-9 || Math.abs(a.y - b.y) > 1.5) continue
-      const d = Math.sqrt(d2), nx = dx / d, nz = dz / d, push = (near - d) / 2, into = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz
+    // a second round settles whoever the first one pushed into a third
+    for (let round = 0; round < 2; round++) for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
+      const a = rs[i].k, b = rs[j].k, reach = 2 * (LONG + ROUND), ox = b.x - a.x, oz = b.z - a.z
+      if (ox * ox + oz * oz >= reach * reach || Math.abs(a.y - b.y) > 1.5) continue
+      // each body is two circles, one at the front and one at the back; the pair that is deepest in decides
+      const ax = cos(a.a) * LONG, az = -sin(a.a) * LONG, bx = cos(b.a) * LONG, bz = -sin(b.a) * LONG
+      let least = 4 * ROUND * ROUND, nx = 0, nz = 0
+      for (const p of ENDS) for (const q of ENDS) {
+        const dx = ox + bx * q - ax * p, dz = oz + bz * q - az * p, d2 = dx * dx + dz * dz
+        if (d2 < least && d2 > 1e-9) { least = d2; nx = dx; nz = dz }
+      }
+      const d = Math.sqrt(nx * nx + nz * nz)
+      if (!d) continue
+      nx /= d; nz /= d
+      const push = ROUND - d / 2, into = round ? 0 : (a.vx - b.vx) * nx + (a.vz - b.vz) * nz
       for (const [r, k, s] of [[rs[i], a, -1], [rs[j], b, 1]] as const) {
         if (!this.owns(r.id)) continue
         k.x += nx * push * s; k.z += nz * push * s

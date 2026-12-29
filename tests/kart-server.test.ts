@@ -6,7 +6,7 @@ import { join } from 'node:path'
 const box = mkdtempSync(join(tmpdir(), 'kart-'))
 let at = '', origin = '', server: ReturnType<typeof Bun.spawn>
 beforeAll(async () => {
-  mkdirSync(join(box, 'dist')); writeFileSync(join(box, 'dist/kart.html'), '<title>race</title>'); writeFileSync(join(box, 'secret.txt'), 'no')
+  mkdirSync(join(box, 'dist')); writeFileSync(join(box, 'dist/kart.html'), '<title>race</title>'); writeFileSync(join(box, 'dist/og-kart.jpg'), 'x'); writeFileSync(join(box, 'secret.txt'), 'no')
   const p = Bun.spawn(['bun', join(import.meta.dir, '../server/kart.ts')], { env: { ...process.env, PORT: '0', SOCKET: '', DEADLINE_MS: String(Date.now() + 3_600_000), DATA_DIR: join(box, 'data'), DIST_DIR: join(box, 'dist') }, stdout: 'pipe', stderr: 'inherit' })
   server = p
   for await (const line of p.stdout.pipeThrough(new TextDecoderStream())) { const m = line.match(/kart on (127\.0\.0\.1:\d+)/); if (m) { origin = `http://${m[1]}`; at = `${m[1]}/kimm-kart-test`; break } }
@@ -25,6 +25,8 @@ test('the page is served, kept out of search engines, and nothing beside it', as
   const page = await fetch(`http://${at}/`)
   expect(await page.text()).toContain('race')
   expect(page.headers.get('x-robots-tag')).toContain('noindex')
+  // link previews only show what is served as a picture
+  expect((await fetch(`http://${at}/og-kart.jpg`)).headers.get('content-type')).toBe('image/jpeg')
   for (const p of ['/', '/index.html', '/kart.html']) expect((await fetch(`${origin}/kimm-kart${p}`)).status).toBe(404)
   expect((await fetch(`${origin}/kimm-kart/health`)).status).toBe(200)
   for (const p of ['/../secret.txt', '/%2e%2e/secret.txt', '/data/kart.sqlite', '/kart.sqlite']) expect((await fetch(`http://${at}${p}`)).status).toBe(404)

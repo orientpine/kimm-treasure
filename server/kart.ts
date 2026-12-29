@@ -14,7 +14,7 @@ const TRIAL = '/kimm-kart-test'
 /** Where the public page asks. It answers questions and carries races but hands out no pages: the only one here is the trial build. */
 const REAL = '/kimm-kart'
 const DIST = process.env.DIST_DIR ?? join(import.meta.dir, '../dist-kart')
-const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', webp: 'image/webp', hdr: 'application/octet-stream', glb: 'model/gltf-binary' }
+const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', webp: 'image/webp', jpg: 'image/jpeg', hdr: 'application/octet-stream', glb: 'model/gltf-binary' }
 
 const DATA = process.env.DATA_DIR ?? join(import.meta.dir, '../data-kart')
 mkdirSync(DATA, { recursive: true })
@@ -26,7 +26,7 @@ const door = new Door(new Game(store, laps, Number(process.env.DEADLINE_MS ?? DE
 type Page = { body: Uint8Array<ArrayBuffer>; packed: Uint8Array<ArrayBuffer> | null; type: string; keep: boolean }
 /** Every file is read once at the start; an address that is not in this table does not exist. */
 const pages = new Map<string, Page>()
-const walk = (dir: string) => { for (const f of readdirSync(dir)) { const p = join(dir, f); if (statSync(p).isDirectory()) walk(p); else { const body = new Uint8Array(readFileSync(p)), ext = f.split('.').pop()!; pages.set('/' + relative(DIST, p), { body, packed: ext === 'webp' ? null : new Uint8Array(gzipSync(body)), type: TYPES[ext] ?? 'application/octet-stream', keep: /-[a-z0-9]{8}\.(js|css)$/.test(f) || ext !== 'html' }) } } }
+const walk = (dir: string) => { for (const f of readdirSync(dir)) { const p = join(dir, f); if (statSync(p).isDirectory()) walk(p); else { const body = new Uint8Array(readFileSync(p)), ext = f.split('.').pop()!; pages.set('/' + relative(DIST, p), { body, packed: ext === 'webp' || ext === 'jpg' ? null : new Uint8Array(gzipSync(body)), type: TYPES[ext] ?? 'application/octet-stream', keep: /-[a-z0-9]{8}\.(js|css)$/.test(f) || ext !== 'html' }) } } }
 walk(DIST)
 pages.set('/', pages.get('/kart.html')!)
 

@@ -7,7 +7,7 @@ root="$HOME/.local/share/kimm-kart-test"; units="$HOME/.config/systemd/user"
 if [ -e "$root/opened" ] && [ -z "${OPENING:-}" ]; then echo "정식으로 열려 있어요. 고친 판은 bash deploy/open.sh --update 로 올려 주세요."; exit 1; fi
 mkdir -p "$root"/{app,data,run,dist} "$units"; chmod 700 "$root/data" "$root/run"
 bun run check; bun test tests
-rm -rf dist-kart; bun build ./kart.html --outdir dist-kart --minify --define __LAB__=true --define '__HOME__=""'; cp -r public/tex dist-kart/tex
+rm -rf dist-kart; bun build ./kart.html --outdir dist-kart --minify --define __LAB__=true --define '__HOME__=""'; cp -r public/tex public/og-kart.jpg dist-kart/
 cp "$(readlink -f "$(command -v bun)")" "$root/bun.new"; mv "$root/bun.new" "$root/bun"
 bun build server/kart.ts --target=bun --outfile="$root/app/kart.js"
 bun -e 'import { RULES } from "./shared/tape"; console.log(RULES)' > "$root/rules"

@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { FEEL, IDLE, spawn, step, TICK } from '../shared/kart'
 import { pilot } from '../shared/pilot'
 import { Race, type Happening } from '../shared/race'
+import { drive } from '../shared/rival'
 import { tracks } from '../shared/tracks'
 import { pack, unpack, type Hear } from '../shared/wire'
 import { GATHER_MS, KEEP_MS, LIGHTS_MS, Rooms } from '../server/rooms'
@@ -190,4 +191,22 @@ test('a finish counts once, whether the server or the phone says it first', () =
   const at = late.me.done
   late.race.told({ t: 'done', who: 0, tick: 4000 })
   expect(late.me.done).toBe(at)
+})
+
+test('computer rivals run close without driving through each other', () => {
+  for (const t of tracks) {
+    const race = new Race(t, 3), long = 1.1, wide = 0.7
+    for (let i = 0; i < 8; i++) race.join(i, String(i), i % 4, i)
+    let deep = 0
+    for (let n = 0; n < 60 * 60; n++) {
+      for (const r of race.racers) drive(race, r, () => false)
+      race.advance()
+      for (const [i, p] of race.racers.entries()) for (const q of race.racers.slice(i + 1)) {
+        const a = p.k, b = q.k, axes = [a, b].flatMap(k => [[Math.cos(k.a), -Math.sin(k.a)], [Math.sin(k.a), Math.cos(k.a)]])
+        const half = (k: typeof a, x: number, z: number) => long * Math.abs(Math.cos(k.a) * x - Math.sin(k.a) * z) + wide * Math.abs(Math.sin(k.a) * x + Math.cos(k.a) * z)
+        if (Math.abs(a.y - b.y) < 1.2 && axes.every(([x, z]) => half(a, x, z) + half(b, x, z) - Math.abs((b.x - a.x) * x + (b.z - a.z) * z) > 0.25)) deep++
+      }
+    }
+    expect(deep).toBe(0)
+  }
 })

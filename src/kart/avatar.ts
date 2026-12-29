@@ -10,6 +10,17 @@ const bubble = new THREE.MeshPhysicalMaterial({ color: 0x7fe0ff, transparent: tr
 const mist = new THREE.MeshLambertMaterial({ color: 0xbfe6ff, emissive: 0x3a9bd8, emissiveIntensity: 0.5, transparent: true, opacity: 0.42, depthWrite: false })
 const ball = new THREE.SphereGeometry(1.45, 20, 14)
 
+/** The dark patch where a machine meets the road; real shadows are soft there, and slow phones have none. */
+const contact = new THREE.PlaneGeometry(3.1, 2.1).rotateX(-Math.PI / 2).translate(-0.05, 0.035, 0)
+let dark: THREE.MeshBasicMaterial | null = null
+const darkness = () => {
+  if (dark) return dark
+  const c = document.createElement('canvas'); c.width = c.height = 64
+  const g = c.getContext('2d')!, r = g.createRadialGradient(32, 32, 6, 32, 32, 32); r.addColorStop(0, 'rgba(0,0,0,.62)'); r.addColorStop(0.55, 'rgba(0,0,0,.4)'); r.addColorStop(1, 'rgba(0,0,0,0)')
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64)
+  return dark = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+}
+
 const label = (text: string) => {
   const c = document.createElement('canvas'); c.width = 256; c.height = 56
   const g = c.getContext('2d')!; g.font = `800 32px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 7; g.lineJoin = 'round'
@@ -26,11 +37,13 @@ export class Avatar {
   squash = 0
   private ox = 0; private oy = 0; private oz = 0; private oa = 0
   private lean = 0; private dive = 0; private wobble = Math.random() * 9; private spin = 0
+  private under: THREE.Mesh | null = null
   private shield = new THREE.Mesh(ball, bubble); private tag: THREE.Sprite | null
 
   constructor(readonly racer: Racer, scene: THREE.Scene, named: boolean, private pale = false) {
     this.machine = build(racer.kind, racer.id)
     if (pale) this.machine.root.traverse(o => { if (o instanceof THREE.Mesh) { o.material = mist; o.castShadow = false } })
+    else this.machine.root.add(this.under = new THREE.Mesh(contact, darkness()))
     this.was = { ...racer.k }
     this.tag = named ? label(racer.nick) : null
     this.shield.position.y = 0.95; this.machine.root.add(this.shield)
@@ -61,6 +74,7 @@ export class Avatar {
     m.root.position.set(x, y, z); m.root.rotation.set(0, a + this.spin, 0); m.root.rotateZ(this.dive)
     m.body.rotation.x = -this.lean; m.body.position.y = Math.sin(this.wobble) * 0.006 * Math.min(1, pace) - this.squash * 0.14
     m.pose({ go: moving ? v * dt : 0, pace, steer, drift: k.drift, air, boost, squash: this.squash, time, dt })
+    if (this.under) this.under.visible = !air
     this.shield.visible = racer.shield > 0; this.shield.scale.setScalar(1 + Math.sin(time * 9) * 0.03)
     const far = Math.hypot(x - eye.x, z - eye.z)
     // one that sits right behind the camera would only fill the screen
