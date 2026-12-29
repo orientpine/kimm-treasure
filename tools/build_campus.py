@@ -148,6 +148,7 @@ PLAZA += [[mpx(*q) for q in [(-22.5,64),(-6,60),(-4,94),(-19,112),(-23,109),(-21
 LAWN = []
 # paving that cuts into asphalt: the entrance apron of R1
 BEDS = [[mpx(*q) for q in [(-22.5,64),(-6,60),(-4,94),(-19,112),(-23,109),(-21.4,99),(-20.6,88),(-21.4,77)]]]
+WALKS = {'L2D','L5-2','R3','L1','L5','L5-1','R1-1','R1-2','S2','S3','S5','S6','S7','L2A','L3-1'}
 ISLAND = [(mpx(-29,88.5),14),((265,977),14)]
 # brick footpaths of the gate park, 2.6 m wide
 PATHS = [[mpx(*q) for q in w] for w in [
@@ -231,9 +232,6 @@ R = np.minimum(hard_m, paint(lots(BEDS))*-1 + 1) * (1 - lawn)
 G = np.clip(np.maximum.reduce([plaza_m, kerb, apron, yards]), 0, 1) * (1 - lawn)
 hard = np.maximum(R, G) > .45
 FB = nd.gaussian_filter(woods, 5) * ~hard
-ground = np.stack([R, G, FB], 2)
-Image.fromarray((ground*255).astype(np.uint8)).save(f'{out}/public/tex/ground.webp', lossless=True, method=6)
-
 # --- walkable grid (1 m) for reachability, course lengths and server checks
 gw, gh = int(W*S), int(H*S); gx0, gz0 = (0-OX)*S, (0-OY)*S
 def grid(fn):
@@ -320,6 +318,35 @@ for y, x in cand[:2600]:
     if free(x, y, 26): plant(x, y, 13, 0 if rng.random() < .5 else 1, .6 + .35*rng.random())
 door_px = list(doors.values())
 trees = [t for t in trees if math.hypot(t[0]+22, t[1]-88.5) > 26 and all(math.hypot(t[0]-m(d)[0], t[1]-m(d)[1]) > 4.5 for d in door_px)]
+# paved walks from the doors that would otherwise open onto lawn, painted last so that nothing above moves
+def door_foot(poly, x, z):
+    best = None
+    for (ax, az), (bx, bz) in zip(poly, poly[1:] + poly[:1]):
+        l2 = (bx-ax)**2 + (bz-az)**2
+        if l2 < 25: continue
+        k = min(.95, max(.05, ((x-ax)*(bx-ax) + (z-az)*(bz-az))/l2)); q = (ax + (bx-ax)*k, az + (bz-az)*k); d = math.hypot(x-q[0], z-q[1])
+        if not best or d < best[0]: best = (d, q)
+    return best[1]
+roofs = nd.binary_dilation(bm > .3, iterations=8); ys, xs = np.nonzero((R > .6) | ((G > .6) & ~roofs)); far_x, far_z = (xs + .5 - OX)*S, (ys + .5 - OY)*S
+walks = []
+for b in buildings:
+    if b['code'] not in WALKS: continue
+    x, z = b['door']; near_cells = np.argsort((far_x-x)**2 + (far_z-z)**2)[:4000:5]
+    clear_way = lambda q: not any(terrain.inside(np.linspace(x, q[0], 40), np.linspace(z, q[1], 40), o['poly']).any() for o in buildings)
+    end = next(q for q in ((far_x[i], far_z[i]) for i in near_cells) if clear_way(q)); L = math.hypot(end[0]-x, end[1]-z) or 1
+    walks.append((b['code'], [door_foot(b['poly'], x, z), (x, z), (end[0] + (end[0]-x)/L*.8, end[1] + (end[1]-z)/L*.8)]))
+G = np.maximum(G, band([(3, [mpx(*q) for q in w]) for _, w in walks])*(1 - lawn)); FB = FB*(G < .45)
+ground = np.stack([R, G, FB], 2)
+Image.fromarray((ground*255).astype(np.uint8)).save(f'{out}/public/tex/ground.webp', lossless=True, method=6)
+# trees step aside from a walk, further at L1 where two stood in front of the door
+def off(x, z, w): return float(terrain.seg(np.array([x]), np.array([z]), [(*q, 0) for q in w])[0][0])
+busy = (R > .2) | (G > .3) | (lawn > .5) | roofs; kept = [t for t in trees if all(off(t[0], t[1], w) > (7 if c == 'L1' else 2.6) for c, w in walks)]
+for t in [t for t in trees if t not in kept]:
+    spots = [(t[0] + r*math.cos(a), t[1] + r*math.sin(a)) for r in range(2, 16) for a in np.arange(0, 6.28, .4)]
+    ok = lambda x, z: not busy[int(z/S+OY), int(x/S+OX)] and all(off(x, z, w) > (7 if c == 'L1' else 2.8) for c, w in walks) and all(math.hypot(x-o[0], z-o[1]) > 5 for o in kept)
+    to = next((q for q in spots if ok(*q)), None); print('tree', t[:2], '->', to and [round(float(v), 1) for v in to])
+    if to: kept.append([round(float(to[0]), 2), round(float(to[1]), 2), *t[2:]])
+trees = kept
 cars = []
 for _, rows in PARK:
     for x1, y1, x2, y2 in rows:
