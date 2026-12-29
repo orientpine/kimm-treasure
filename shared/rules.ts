@@ -10,6 +10,12 @@ export const HUNT_MS = 180_000
 /** Runs that ended in time may still arrive this long after the deadline from a phone that had no signal. */
 export const GRACE_MS = 10 * 60_000
 export const COUNTDOWN_MS = 3_000
+/** A course run ends here, so its trace always fits in one upload. */
+export const MAX_RUN_MS = 10 * 60_000
+export const MAX_TRACE = 100_000
+/** A start signal may be this late and still count as proof; it must also arrive before the deadline. */
+export const MAX_AGO_MS = 60_000
+export const DEADLINE_RULE = '1월 3일 23:59까지 골인한 기록만 순위에 들어가요. 신호가 약해 늦게 온 기록은 0시 9분까지 받고, 출발이 확인되지 않으면 운영자가 확인한 뒤 넣어요.'
 export const DEADLINE = Date.parse('2027-01-03T23:59:00+09:00')
 
 export const KINDS = [
@@ -18,6 +24,14 @@ export const KINDS = [
   { name: '금 톱니', points: 60, count: 5 },
   { name: '황금 로봇', points: 200, count: 1 },
 ] as const
+
+export const digest = (s: string) => {
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193)
+  return (h >>> 0).toString(36)
+}
+/** Names this exact campus. A page and a server that disagree on it would judge the same run differently. */
+export const MAP = digest(JSON.stringify(campus))
 
 export type Mode = 'hunt' | string
 export const course = (id: string) => campus.courses.find(c => c.id === id)
@@ -53,7 +67,8 @@ export const cleanNick = (raw: unknown): { ok: true; nick: string } | { ok: fals
 export type Row = { nick: string; score: number; ms?: number; at: number }
 export type Boards = Record<string, Row[]>
 export type Phase = 'open' | 'settling' | 'final'
-export type Standing = { boards: Boards; phase: Phase; now: number }
+/** waiting: runs a person still has to decide on, which may change the order. */
+export type Standing = { map: string; waiting: number; boards: Boards; phase: Phase; now: number }
 
 /**
  * Every exchange is one question and one answer on a connection that closes right away.
@@ -65,9 +80,10 @@ export type Ask =
   | { t: 'start'; token: string; mode: Mode }
   | { t: 'go'; run: string; ago: number }
   | { t: 'finish'; token: string; run: string; trace: string }
+  | { t: 'ghost'; token?: string; mode: Mode; who: 'top' | 'above' }
 export type Welcome = Standing & { t: 'welcome'; nick: string; token: string; code: string; best: Record<string, number>; next: Ticket[] }
 export type Ticket = { t: 'ticket'; run: string; mode: Mode; hidden: Sealed }
-export type Result = Standing & { t: 'result'; run: string; mode: Mode; ms: number; score: number; found: number; best: number; rank: number; saved: boolean; next: Ticket[] }
-export type Answer = Welcome | Ticket | Result | (Standing & { t: 'boards' }) | { t: 'ok' } | { t: 'nope'; why: string }
-/** Treasure positions keyed by the map cell they lie in, unreadable without standing near enough to try that cell. */
+export type Result = Standing & { t: 'result'; run: string; mode: Mode; ms: number; score: number; found: number; best: number; rank: number; saved: boolean; held: boolean; next: Ticket[] }
+export type Answer = Welcome | Ticket | Result | (Standing & { t: 'boards' }) | { t: 'ghost'; nick: string; ms: number; trace: string } | { t: 'ok' } | { t: 'nope'; why: string }
+/** Treasure positions keyed by map cell. This only keeps them out of plain sight: anyone willing to read the code can try every cell. */
 export type Sealed = Record<string, number>

@@ -1,4 +1,5 @@
 import type { WebGLRenderer } from 'three'
+import { slot } from './net'
 
 export type Tier = 'low' | 'mid' | 'high'
 
@@ -15,7 +16,7 @@ export const settings = {
   high: { ratio: 2, shadow: 3072, reach: 95, nearTrees: 90, grass: 9000 },
 }[quality.tier]
 
-const KEY = 'kimm-treasure-level'
+const reached = slot('level', () => sessionStorage)
 
 /** Below 30 fps for three seconds in a row the picture gets cheaper, one step at a time, and stays that way for this visit. */
 export class Governor {
@@ -33,7 +34,7 @@ export class Governor {
       () => { renderer.shadowMap.enabled = false },
       scale(0.5),
     ]
-    const known = asked ? 0 : Number(sessionStorage.getItem(KEY) ?? 0)
+    const known = asked ? 0 : Number(reached.get())
     while (this.level < Math.min(known, this.steps.length)) this.steps[this.level++]()
   }
 
@@ -43,7 +44,7 @@ export class Governor {
     if (this.slow < 3 || this.level >= this.steps.length) return false
     this.slow = 0
     this.steps[this.level++]()
-    sessionStorage.setItem(KEY, String(this.level))
+    reached.set(String(this.level))
     return true
   }
 }

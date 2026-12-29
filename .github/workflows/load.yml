@@ -26,4 +26,4 @@ jobs:
         run: |
           curl -sS -m 10 https://api.ipify.org; echo
           now=$(date +%s); start=$(( (now / 60 + 1) * 60 )); [ $((start - now)) -lt 8 ] && start=$((start + 60)); sleep $((start - now))
-          bun tools/bot_runs.ts > runs.json; python3 tools/load.py runs.json ori0a83.taila51692.ts.net "$(cat tools/load-players.txt)" 45 0
+          bun tools/crowd.ts wss://ori0a83.taila51692.ts.net/kimm-kart-test/race 10 https://ori0a83.taila51692.ts.net 150

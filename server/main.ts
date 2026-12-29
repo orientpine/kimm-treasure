@@ -1,68 +1,54 @@
 import { mkdirSync } from 'node:fs'
-import { join, normalize } from 'node:path'
-import { DEADLINE, type Ask } from '../shared/rules'
+import { join, resolve, sep } from 'node:path'
+import { DEADLINE } from '../shared/rules'
+import { Door, MAX_BYTES, type Asker } from './door'
 import { Game } from './game'
+import { Hunt } from './hunt'
 import { loadSpots } from './spots'
 import { Store } from './store'
 
 const PORT = Number(process.env.PORT ?? 8830)
 const BASE = '/kimm-treasure'
 const DATA = process.env.DATA_DIR ?? join(import.meta.dir, '../data')
-const DIST = process.env.DIST_DIR ?? join(import.meta.dir, '../dist')
+const DIST = resolve(import.meta.dir, '../dist')
 const LOCAL = process.env.ALLOW_LOCAL === '1'
 const ORIGINS = new Set(['https://orientpine.github.io', 'https://ori0a83.taila51692.ts.net'])
 const MAX_SOCKETS = 300
-/** A phone that vanished mid-goodbye must not keep one of the tunnel's few places. */
-const LINGER_MS = 1000
-const MAX_BYTES = 192 * 1024
-/** Requests one address may make: a whole lecture hall can sit behind one, so the burst is generous. */
-const BURST = 400
-const PER_SECOND = 40
 
 mkdirSync(DATA, { recursive: true })
-const game = new Game(new Store(join(DATA, 'game.sqlite')), loadSpots(join(DATA, 'spots.json')), Number(process.env.DEADLINE_MS ?? DEADLINE))
+const game = new Game(new Store(join(DATA, 'game.sqlite')), new Hunt(loadSpots(join(DATA, 'spots.json'))), Number(process.env.DEADLINE_MS ?? DEADLINE))
 
-type Sock = { from: string; asked: number }
+const door = new Door(game)
 let sockets = 0
-const buckets = new Map<string, { left: number; at: number }>()
-const allow = (from: string) => {
-  const now = Date.now(), b = buckets.get(from) ?? { left: BURST, at: now }
-  b.left = Math.min(BURST, b.left + ((now - b.at) / 1000) * PER_SECOND) - 1
-  b.at = now
-  buckets.set(from, b)
-  return b.left >= 0
+/** The public page lives on GitHub Pages, so only a developer's own server hands out files, and only from dist. */
+const page = async (path: string) => {
+  const file = resolve(DIST, `.${path === '/' ? '/index.html' : path}`)
+  return LOCAL && file.startsWith(DIST + sep) && (await Bun.file(file).exists()) ? new Response(Bun.file(file)) : new Response('not found', { status: 404 })
 }
-setInterval(() => { for (const [k, b] of buckets) if (Date.now() - b.at > 60_000) buckets.delete(k) }, 60_000)
 
 const listen = process.env.SOCKET ? { unix: process.env.SOCKET } : { hostname: '127.0.0.1', port: PORT }
-Bun.serve<Sock>({
+const server = Bun.serve<Asker>({
   ...listen,
   async fetch(req, srv) {
-    const path = new URL(req.url).pathname.replace(BASE, '') || '/'
+    const { pathname } = new URL(req.url)
+    if (pathname !== BASE && !pathname.startsWith(`${BASE}/`)) return new Response('not found', { status: 404 })
+    const path = pathname.slice(BASE.length) || '/'
     if (path === '/ws') {
       const origin = req.headers.get('origin') ?? '', from = req.headers.get('x-forwarded-for') ?? 'local'
       if (!ORIGINS.has(origin) && !(LOCAL && /^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(origin))) return new Response('origin', { status: 403 })
-      if (sockets >= MAX_SOCKETS || !allow(from)) return new Response('busy', { status: 503 })
+      if (sockets >= MAX_SOCKETS || !door.allow(from)) return new Response('busy', { status: 503 })
       return srv.upgrade(req, { data: { from, asked: 0 } }) ? undefined : new Response('upgrade', { status: 400 })
     }
     if (path === '/health') return Response.json({ ok: true, phase: game.standing().phase })
-    const file = Bun.file(join(DIST, normalize(path === '/' ? '/index.html' : decodeURIComponent(path))))
-    return (await file.exists()) ? new Response(file) : new Response('not found', { status: 404 })
+    return page(path)
   },
   websocket: {
     maxPayloadLength: MAX_BYTES,
-    idleTimeout: 8,
+    idleTimeout: 12,
     perMessageDeflate: true,
-    open() { sockets++ },
-    message(ws, raw) {
-      if (++ws.data.asked > 1) return ws.close(1008, 'one question')
-      let ask: Ask
-      try { ask = JSON.parse(String(raw)) } catch { return ws.close(1007, 'json') }
-      ws.send(JSON.stringify(game.answer(ask)), true)
-      ws.close(1000)
-      setTimeout(() => ws.terminate(), LINGER_MS)
-    },
-    close() { sockets-- },
+    open(ws) { sockets++; door.open(ws) },
+    message(ws, raw) { door.message(ws, raw) },
+    close(ws) { sockets--; door.close(ws) },
   },
 })
-console.log(`kimm-treasure on ${process.env.SOCKET ?? `127.0.0.1:${PORT}`}${BASE}/ until ${new Date(game.deadline).toISOString()}`)
+console.log(`kimm-treasure on ${process.env.SOCKET ?? `127.0.0.1:${server.port}`}${BASE}/ until ${new Date(game.deadline).toISOString()}`)

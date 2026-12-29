@@ -1,22 +1,29 @@
-import type { Answer, Ask, Result } from '../shared/rules'
+import { MAX_AGO_MS, MAX_TRACE, type Answer, type Ask, type Result } from '../shared/rules'
 
 const REMOTE = 'https://ori0a83.taila51692.ts.net/kimm-treasure'
-const base = location.hostname.endsWith('github.io') ? REMOTE : `${location.origin}/kimm-treasure`
-const KEY = 'kimm-treasure'
+/** Two games share this file; each has its own server path and its own drawer in the phone. */
+const KART = /kart/.test(location.pathname)
+const base = location.hostname.endsWith('github.io') ? REMOTE : `${location.origin}/${KART ? 'kimm-kart-test' : 'kimm-treasure'}`
 
-const slot = (name: string) => ({
-  get: () => localStorage.getItem(`${KEY}-${name}`) ?? '',
-  set: (v: string) => localStorage.setItem(`${KEY}-${name}`, v),
+const KEY = KART ? 'kimm-kart' : 'kimm-treasure'
+
+/** What the phone's storage would not take, because it is full or blocked, lives here until the page closes. */
+const memory = new Map<string, string>()
+export const slot = (name: string, box: () => Storage = () => localStorage) => ({
+  get: () => { try { return memory.get(name) ?? box().getItem(`${KEY}-${name}`) ?? '' } catch { return '' } },
+  set: (v: string) => { try { box().setItem(`${KEY}-${name}`, v); memory.delete(name) } catch { memory.set(name, v) } },
 })
+export const newToken = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18)))).replaceAll('+', '-').replaceAll('/', '_')
 export const token = slot('token'), nick = slot('nick'), bestTrace = (mode: string) => slot(`trace-${mode}`)
 
 /** A crowded tunnel may leave a new connection hanging instead of refusing it. */
 const OPEN_MS = 7000
 const ANSWER_MS = 9000
-const once = (ask: Ask) => new Promise<Answer>((resolve, reject) => {
+type Question = Ask | (() => Ask)
+const once = (ask: Question) => new Promise<Answer>((resolve, reject) => {
   const ws = new WebSocket(`${base.replace(/^http/, 'ws')}/ws`)
   let timer = setTimeout(() => { ws.close(); reject(new Error('busy')) }, OPEN_MS)
-  ws.onopen = () => { clearTimeout(timer); timer = setTimeout(() => { ws.close(); reject(new Error('timeout')) }, ANSWER_MS); ws.send(JSON.stringify(ask)) }
+  ws.onopen = () => { clearTimeout(timer); timer = setTimeout(() => { ws.close(); reject(new Error('timeout')) }, ANSWER_MS); ws.send(JSON.stringify(typeof ask === 'function' ? ask() : ask)) }
   ws.onmessage = e => { clearTimeout(timer); resolve(JSON.parse(e.data)) }
   ws.onclose = () => { clearTimeout(timer); reject(new Error('closed')) }
 })
@@ -25,37 +32,57 @@ const once = (ask: Ask) => new Promise<Answer>((resolve, reject) => {
  * Asks over a socket that lives for one answer. The public tunnel admits about twenty connections per address at a time,
  * so an office full of players must never hold one open; a refused try waits a random moment and goes again.
  */
-export const ask = async (m: Ask, patience = 45_000): Promise<Answer> => {
+export const ask = async (m: Question, patience = 45_000): Promise<Answer> => {
   const until = Date.now() + patience
   for (let i = 0; ; i++) {
     try {
       return await once(m)
     } catch (e) {
-      if (Date.now() > until) throw e
+      if (Date.now() >= until) throw e
     }
     await new Promise(r => setTimeout(r, Math.min(4000, 400 * 1.5 ** i) * (0.3 + 1.4 * Math.random())))
   }
 }
 
-type Kept = { run: string; trace: string }
+/** Tells the server when a run began, again and again until it hears, because this is what proves a run that arrives after the deadline. */
+export const signalStart = async (run: string, startedAt: number) => {
+  const ago = () => performance.now() - startedAt
+  while (ago() <= MAX_AGO_MS) {
+    try { await ask(() => ({ t: 'go', run, ago: ago() }), 0); return } catch { /* no signal yet: the loop tries again */ }
+    await new Promise(r => setTimeout(r, 2000 + Math.random() * 3000))
+  }
+}
+
+/** worth says which of two runs of one mode is better: only a player's best counts, so a beaten one can be let go. */
+type Kept = { run: string; trace: string; mode: string; worth: number }
+const KEEP = 12
 const kept = slot('unsent')
 const readKept = (): Kept[] => JSON.parse(kept.get() || '[]')
 
-/** Finished runs stay on the phone until the server has answered for them. */
-export const keep = (k: Kept) => kept.set(JSON.stringify([...readKept(), k].slice(-12)))
-let sending = false
-export const sendKept = async (onResult: (r: Result) => void, onRefused: (run: string, why: string) => void) => {
-  if (sending || !token.get()) return
+/** Finished runs stay on the phone until the server has answered for them; one that gets no answer never holds up the rest. */
+export const keep = (k: Kept) => {
+  const all = [...readKept(), k], beaten = all.length > KEEP ? all.find(a => all.some(b => b !== a && b.mode === a.mode && b.worth >= a.worth)) : undefined
+  kept.set(JSON.stringify(all.filter(a => a !== beaten)))
+}
+let sending = false, again = false
+/** True when some run got no answer. A call during another one makes that one go round again. */
+export const sendKept = async (onResult: (r: Result) => void, onRefused: (run: string, why: string) => void, patience = 20_000) => {
+  again = true
+  if (sending || !token.get()) return false
   sending = true
+  let failed = false
   try {
-    for (const k of readKept()) {
-      const a = await ask({ t: 'finish', token: token.get(), ...k }, 20_000)
-      kept.set(JSON.stringify(readKept().filter(o => o.run !== k.run)))
-      if (a.t === 'result') onResult(a)
-      else if (a.t === 'nope') onRefused(k.run, a.why)
+    while (again) {
+      again = failed = false
+      for (const k of readKept()) {
+        const a: Answer | null = k.trace.length > MAX_TRACE ? { t: 'nope', why: '기록이 너무 길어서 보낼 수 없어요.' } : await ask({ t: 'finish', token: token.get(), run: k.run, trace: k.trace }, patience).catch(() => null)
+        if (!a) { patience = 0; failed = true; continue }
+        kept.set(JSON.stringify(readKept().filter(o => o.run !== k.run)))
+        if (a.t === 'result') onResult(a)
+        else if (a.t === 'nope') onRefused(k.run, a.why)
+      }
     }
-  } catch {
-    // no signal: the run is still in storage and the caller tries again on its timer
+    return failed
   } finally {
     sending = false
   }

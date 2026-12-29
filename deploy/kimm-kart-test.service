@@ -1,0 +1,24 @@
+[Unit]
+Description=KIMM machine race, trial version (bubblewrap: no home, no network, unix socket only)
+StartLimitIntervalSec=0
+
+# ProtectHome= and friends are silently skipped for user services on this host, so bubblewrap does the isolation.
+[Service]
+ExecStartPre=/bin/rm -f %h/.local/share/kimm-kart-test/run/game.sock
+ExecStart=/usr/bin/bwrap --unshare-all --die-with-parent --new-session --clearenv --cap-drop ALL \
+  --ro-bind /usr/lib /usr/lib --symlink usr/lib /lib --proc /proc --dev /dev --tmpfs /tmp \
+  --ro-bind %h/.local/share/kimm-kart-test/bun /bun --ro-bind %h/.local/share/kimm-kart-test/app /app \
+  --bind %h/.local/share/kimm-kart-test/data /data --bind %h/.local/share/kimm-kart-test/run /sock \
+  --setenv DATA_DIR /data --setenv SOCKET /sock/game.sock --ro-bind %h/.local/share/kimm-kart-test/dist /dist --setenv DIST_DIR /dist --setenv HOME /tmp --chdir / /bun /app/kart.js
+Restart=always
+RestartSec=2
+UMask=0077
+MemoryHigh=384M
+MemoryMax=512M
+MemorySwapMax=0
+CPUQuota=150%
+TasksMax=64
+LimitNOFILE=2048
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,72 @@
+import { afterAll, expect, test } from 'bun:test'
+import { MAX_TRACE, type Ask } from '../shared/rules'
+
+const heard: Ask[] = []
+let deaf = 0, slow = 0
+const server = Bun.serve({
+  port: 0,
+  async fetch(req, srv) { await Bun.sleep(slow); return srv.upgrade(req) ? undefined : new Response('', { status: 400 }) },
+  websocket: {
+    message(ws, raw) {
+      const m = JSON.parse(String(raw)) as Ask
+      if ((m.t === 'finish' && m.run === 'stuck') || (m.t === 'go' && deaf-- > 0)) return ws.close()
+      heard.push(m)
+      ws.send(JSON.stringify(m.t === 'finish' ? { t: 'result', run: m.run } : { t: 'ok' }))
+      ws.close()
+    },
+  },
+})
+afterAll(() => server.stop(true))
+const box = new Map<string, string>()
+Object.assign(globalThis, { location: { hostname: '127.0.0.1', origin: `http://127.0.0.1:${server.port}` }, localStorage: { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => box.set(k, v) } })
+const net = await import('../src/net')
+
+test('a run that gets no answer stays on the phone and the ones behind it still go out', async () => {
+  net.token.set('me')
+  for (const run of ['stuck', 'huge', 'second', 'third']) net.keep({ run, trace: run === 'huge' ? '0'.repeat(MAX_TRACE + 1) : '1,0,0;', mode: 'c1', worth: 0 })
+  const done: string[] = [], refused: string[] = []
+  await net.sendKept(r => done.push(r.run), run => refused.push(run), 0)
+  expect([done, refused, net.unsent()]).toEqual([['second', 'third'], ['huge'], 1])
+})
+
+test('a run finished while another is on its way goes out right after it, even when the phone cannot store it', async () => {
+  const done: string[] = [], first = net.sendKept(r => done.push(r.run), () => {}, 0), full = localStorage.setItem
+  localStorage.setItem = () => { throw new Error('quota') }
+  net.keep({ run: 'next', trace: '1,0,0;', mode: 'c1', worth: 0 })
+  expect(await net.sendKept(() => {}, () => {}, 0)).toBe(false)
+  expect(await first).toBe(true)
+  localStorage.setItem = full
+  expect([done, net.unsent()]).toEqual([['next'], 1])
+})
+
+test('a long stretch without signal never costs the best run of any mode', () => {
+  net.slot('unsent').set('[]')
+  net.keep({ run: 'best-hunt', trace: '', mode: 'hunt', worth: 500 })
+  net.keep({ run: 'best-c1', trace: '', mode: 'c1', worth: -28_000 })
+  for (let i = 0; i < 40; i++) net.keep({ run: `r${i}`, trace: '', mode: i % 2 ? 'c1' : 'hunt', worth: i % 2 ? -40_000 - i : i })
+  const left = JSON.parse(box.get('kimm-treasure-unsent')!).map((k: { run: string }) => k.run)
+  expect(left).toHaveLength(12)
+  expect(left).toEqual(expect.arrayContaining(['best-hunt', 'best-c1']))
+})
+
+test('a device token is one the server accepts as its own', () => {
+  expect(net.newToken()).toMatch(/^[\w-]{24}$/)
+})
+
+test('the start signal is repeated until the server hears it, dated from the real start', async () => {
+  deaf = 1
+  heard.length = 0
+  const startedAt = performance.now() - 5000
+  await net.signalStart('r1', startedAt)
+  expect(heard).toHaveLength(1)
+  expect(heard[0]).toMatchObject({ t: 'go', run: 'r1' })
+  expect((heard[0] as Extract<Ask, { t: 'go' }>).ago).toBeGreaterThan(7000)
+}, 15_000)
+
+test('time spent opening the connection counts towards how long ago the run began', async () => {
+  heard.length = 0
+  slow = 400
+  await net.signalStart('r2', performance.now() - 1000)
+  slow = 0
+  expect((heard[0] as Extract<Ask, { t: 'go' }>).ago).toBeGreaterThanOrEqual(1390)
+})

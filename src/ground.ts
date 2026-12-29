@@ -1,10 +1,9 @@
 import * as THREE from 'three'
-import { campus, heightAt, type Pt } from '../shared/campus'
+import { campus, far, heightAt, near, onGrid, type Pt } from '../shared/campus'
 import { Mesher, type RGB } from './mesher'
 
 export type Textures = (name: string, metres: number, color?: boolean) => THREE.Texture
 
-const MASK_METRES = 1792 * campus.px[2]
 const [OX, OY, S] = campus.px
 
 export const smooth = (pts: Pt[], times = 2): Pt[] => {
@@ -20,17 +19,21 @@ export const smooth = (pts: Pt[], times = 2): Pt[] => {
 }
 
 export const terrain = (tex: Textures, mask: THREE.Texture) => {
-  const { x0, z0, step, nx, nz, data } = campus.height
-  const pos = new Float32Array(nx * nz * 3), idx: number[] = []
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    const o = j * nx + i
-    pos.set([x0 + i * step, data[o], z0 + j * step], o * 3)
-    if (i < nx - 1 && j < nz - 1) idx.push(o, o + nx, o + 1, o + nx, o + nx + 1, o + 1)
+  const pos: number[] = [], nor: number[] = [], idx: number[] = [], n = new THREE.Vector3()
+  for (const g of [far, near]) {
+    const { x0, z0, step, nx, nz } = g, base = pos.length / 3
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const o = base + j * nx + i, x = x0 + i * step, z = z0 + j * step
+      pos.push(x, g.y[j * nx + i], z)
+      n.set(heightAt(x - step, z) - heightAt(x + step, z), step * 2, heightAt(x, z - step) - heightAt(x, z + step)).normalize()
+      nor.push(n.x, n.y, n.z)
+      if (i < nx - 1 && j < nz - 1 && !(g === far && onGrid(near, x + step / 2, z + step / 2))) idx.push(o, o + nx, o + 1, o + nx, o + nx + 1, o + 1)
+    }
   }
   const geo = new THREE.BufferGeometry()
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
   geo.setIndex(idx)
-  geo.computeVertexNormals()
   const mat = new THREE.MeshStandardMaterial({ roughness: 1 })
   mask.colorSpace = THREE.NoColorSpace
   mask.flipY = false
@@ -55,10 +58,11 @@ export const terrain = (tex: Textures, mask: THREE.Texture) => {
         float forest = smoothstep(.3, .75, m.b + wob * 1.6) * (1. - road) * (1. - pav);
         float grass = max(0., 1. - road - pav - forest);
         float big = vn(p * .035) * .6 + vn(p * .11) * .4;
-        vec3 cA = texture2D(tA, p / 5.).rgb; cA = mix(cA, texture2D(tA, p.yx / 17.).rgb, .45) * mix(.62, .82, big);
+        vec3 cA = texture2D(tA, p / 5.).rgb; cA = mix(cA, texture2D(tA, p.yx / 17.).rgb, .45) * mix(.5, .64, big) * vec3(.97, 1., 1.05);
         vec3 cG = mix(texture2D(tG, p / 2.6).rgb, texture2D(tG, p.yx / 9.7).rgb, .4); cG = pow(cG, vec3(.92)) * vec3(.78, 1.12, .5) * mix(.72, 1.15, big);
-        vec3 cP = texture2D(tP, p / 2.4).rgb; cP = mix(vec3(dot(cP, vec3(.33))), cP, .45) * mix(1.5, 1.8, big);
+        vec3 cP = texture2D(tP, p / 2.4).rgb; cP = mix(vec3(dot(cP, vec3(.33))), cP, .12) * vec3(.97, .99, 1.02) * mix(1.5, 1.75, big);
         vec3 cF = mix(texture2D(tF, p / 3.4).rgb, texture2D(tF, p.yx / 11.).rgb, .4) * vec3(.62, .72, .46) * mix(.6, 1., big);
+        cF = mix(cF, mix(vec3(.035, .06, .018), vec3(.085, .12, .035), vn(p * .09) * .6 + vn(p * .31) * .4), max(1. - inMap, smoothstep(140., 320., length(vViewPosition))));
         float curb = smoothstep(.42 - e, .42 + e, m.r);
         diffuseColor.rgb = cA * road + cP * pav + cG * grass + cF * forest;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .61, .58), curb * .75 * (1. - road));
@@ -130,10 +134,13 @@ export const paint = () => {
       run += L
     }
   }
-  for (const r of campus.roads) {
+  for (const [i, r] of campus.roads.entries()) {
     if (r.kind !== 'main') continue
     const L = length(r.pts)
-    along(r.pts, 0, 3, 3, 0.14, YELLOW, 12, L - 10)
+    if (i === 0) {
+      for (const o of [-0.16, 0.16]) along(r.pts, o, 6, 0, 0.12, YELLOW, 22, L - 14)
+      for (const o of [-1, 1]) { along(r.pts, o * 2.75, 3, 5, 0.12, WHITE, 24, 300); along(r.pts, o * (r.w / 2 - 0.35), 6, 0, 0.12, YELLOW, 22, L - 14) }
+    } else along(r.pts, 0, 3, 3, 0.14, YELLOW, 12, L - 10)
     for (const at of [16, L * 0.5, L - 14]) if (L > 60) zebra(r.pts, at, r.w)
   }
   for (const [i, r] of campus.city.entries()) {
@@ -154,4 +161,3 @@ export const paint = () => {
   return mesh
 }
 
-export const MASK_SPAN = MASK_METRES

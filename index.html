@@ -22,10 +22,11 @@
   <button id="quit" type="button">그만하기</button>
 </div>
 <div id="tools" hidden>
-  <button id="eye" type="button">1인칭</button>
-  <button id="mute" type="button">소리 끔</button>
+  <button id="eye" type="button"></button>
+  <button id="mute" type="button"></button>
 </div>
 <div id="stick" hidden><b></b></div>
+<div id="hint" hidden><p><b>↔</b>왼쪽을 밀면<br>달려요</p><p><b>↔</b>오른쪽을 밀면<br>둘러봐요</p></div>
 <div id="big" aria-live="assertive"></div>
 <div id="toast" role="status"></div>
 <main id="menu">
@@ -38,14 +39,15 @@
     <label for="nick">닉네임</label>
     <div class="row"><input id="nick" maxlength="10" autocomplete="off" enterkeyhint="go" placeholder="2~10글자"><button id="go" type="submit" disabled>준비 중</button></div>
     <p id="why" role="alert"></p>
-    <p class="fine">실명 말고 별명을 적어 주세요. 별명과 기록만 저장해요.</p>
+    <p class="fine">실명 말고 별명을 적어 주세요. 별명, 기록, 달린 길만 저장해요.</p>
   </form>
   <section id="modes" hidden></section>
   <section id="ranks">
     <nav id="tabs" role="tablist"></nav>
     <ol id="board"></ol>
+    <p class="fine" id="rule"></p>
   </section>
-  <footer><b>한국기계연구원 공식 서비스가 아니라 개인이 만든 비공식 게임이에요.</b><span id="keys"></span><span>지도 자료 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 기여자</a> · 건물 외관은 실제와 다를 수 있어요.</span></footer>
+  <footer><b>한국기계연구원 공식 서비스가 아니라 개인이 만든 비공식 게임이에요.</b><span id="keys"></span><span>지도 자료 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 기여자</a> · 높이 자료 Copernicus DEM GLO-30 © DLR e.V. 2010-2014, © Airbus Defence and Space GmbH 2014-2018, 유럽연합·ESA의 COPERNICUS 제공 · 건물 외관은 실제와 다를 수 있어요.</span></footer>
 </main>
 <div id="result" hidden></div>
 <script type="module" src="./src/main.ts"></script>

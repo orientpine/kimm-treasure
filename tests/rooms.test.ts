@@ -1,0 +1,100 @@
+import { expect, test } from 'bun:test'
+import { FEEL, IDLE, spawn, step, TICK } from '../shared/kart'
+import { pilot } from '../shared/pilot'
+import { Race, type Happening } from '../shared/race'
+import { tracks } from '../shared/tracks'
+import { pack, unpack, type Hear } from '../shared/wire'
+import { GATHER_MS, KEEP_MS, LIGHTS_MS, Rooms } from '../server/rooms'
+
+const setup = () => {
+  let now = 1000, n = 0
+  const rooms = new Rooms(() => now, () => ((n = (n * 16807 + 11) % 2147483647) / 2147483647))
+  const player = (nick: string, course = 'short') => {
+    const heard: Hear[] = [], bytes: Uint8Array[] = [], me = { heard, bytes, closed: false, seat: rooms.seat(m => { if (typeof m === 'string') heard.push(JSON.parse(m)); else bytes.push(m) }, () => { me.closed = true }) }
+    rooms.message(me.seat, JSON.stringify({ t: 'join', course, nick, kind: 1 }))
+    return me
+  }
+  const skip = (ms: number) => { for (const end = now + ms; now < end; ) { now += 1000 / 60; rooms.step() } }
+  return { rooms, player, skip, time: () => now }
+}
+const started = (p: { heard: Hear[] }) => p.heard.find(m => m.t === 'start') as Extract<Hear, { t: 'start' }>
+
+test('people who come together share one race and computers fill the other places', () => {
+  const { player, skip, rooms } = setup(), a = player('하나'), b = player('둘째'), far = player('셋째', 'long')
+  skip(GATHER_MS + 50)
+  const s = started(a), q = started(b)
+  expect(s.list).toHaveLength(8)
+  expect(s.list.filter(e => e.human).map(e => e.nick)).toEqual(['하나', '둘째'])
+  expect(q.seed).toBe(s.seed)
+  expect(s.you).not.toBe(q.you)
+  expect(new Set(s.list.map(e => e.slot)).size).toBe(8)
+  expect(started(far).list.filter(e => e.human)).toHaveLength(1)
+  expect(rooms.rooms).toHaveLength(2)
+})
+
+test('eight people start at once without waiting', () => {
+  const { player, skip } = setup(), all = Array.from({ length: 8 }, (_, i) => player(`사람${i}`))
+  skip(40)
+  expect(all.every(p => started(p))).toBe(true)
+})
+
+test('a race goes on to the end for whoever stays, and a computer takes over for whoever left', () => {
+  const { player, skip, rooms, time } = setup(), a = player('남는이'), b = player('떠난이')
+  skip(GATHER_MS + 50)
+  const s = started(a), race = new Race(tracks[0], 5, false), k = race.join(s.you, '남는이', 1, 7).k
+  skip(LIGHTS_MS + 200)
+  rooms.leave(b.seat)
+  expect(a.heard.some(m => m.t === 'left')).toBe(false)
+  skip(KEEP_MS + 100)
+  expect(a.heard.some(m => m.t === 'left')).toBe(true)
+  for (let i = 0; i < 60 * 140 && !a.closed; i++) {
+    if (k.lap < tracks[0].laps) { step(tracks[0], FEEL, k, pilot(tracks[0], FEEL, k, { line: 0, skill: 1 })); if (i % 3 === 0) rooms.message(a.seat, pack(s.you, rooms.rooms[0].race!.tick, k, IDLE)) }
+    else if (!a.heard.some(m => m.t === 'end')) rooms.message(a.seat, JSON.stringify({ t: 'did', list: [{ t: 'done', who: s.you, tick: rooms.rooms[0].race!.tick }] }))
+    skip(1000 / 60)
+  }
+  expect(a.heard.at(-1)).toEqual({ t: 'end' })
+  expect(rooms.rooms).toHaveLength(0)
+  expect(time()).toBeGreaterThan(60_000)
+})
+
+test('nobody can speak for another player', () => {
+  const { player, skip, rooms } = setup(), a = player('정직이'), b = player('거짓이')
+  skip(GATHER_MS + LIGHTS_MS + 500)
+  const before = a.heard.length, forged: Happening = { t: 'done', who: started(a).you, tick: 10 }
+  rooms.message(b.seat, JSON.stringify({ t: 'did', list: [forged] }))
+  expect(a.heard).toHaveLength(before)
+  expect(rooms.rooms[0].race!.find(started(a).you)!.done).toBe(0)
+})
+
+test('a kart survives the trip over the wire closely enough to be carried forward', () => {
+  const t = tracks[1], k = spawn(t, 3)
+  for (let i = 0; i < 900; i++) step(t, FEEL, k, pilot(t, FEEL, k, { line: 1, skill: 1 }))
+  const input = pilot(t, FEEL, k, { line: 1, skill: 1 }), [p] = unpack(pack(3, 900, k, input))
+  expect(p).toMatchObject({ id: 3, tick: 900, input: { ...input, use: false } })
+  for (let i = 0; i < 12; i++) { step(t, FEEL, k, input); step(t, FEEL, p.k, input) }
+  expect(Math.hypot(p.k.x - k.x, p.k.z - k.z)).toBeLessThan(0.1)
+  expect(900 * TICK).toBe(15)
+})
+
+test('a phone whose line breaks for a moment gets its own place back and hears what it missed', () => {
+  const { player, skip, rooms } = setup(), a = player('한결이'), b = player('끊긴이')
+  skip(GATHER_MS + LIGHTS_MS + 1000)
+  const { you, key } = started(b)
+  rooms.leave(b.seat)
+  skip(1500)
+  rooms.message(a.seat, JSON.stringify({ t: 'did', list: [{ t: 'used', who: started(a).you, item: 'shield', prey: -1 }] }))
+  const heard: Hear[] = [], again = rooms.seat(m => { if (typeof m === 'string') heard.push(JSON.parse(m)) }, () => {})
+  expect(rooms.message(again, JSON.stringify({ t: 'back', key, why: '1006' }))).toBe(true)
+  expect(heard[0]).toEqual({ t: 'back' })
+  expect(heard.some(m => m.t === 'did' && m.list.some(e => e.t === 'used'))).toBe(true)
+  const k = spawn(tracks[0], 0)
+  k.x += 1
+  rooms.message(again, pack(you, rooms.rooms[0].race!.tick, k, IDLE))
+  expect(rooms.rooms[0].race!.find(you)!.k.x).toBeCloseTo(k.x, 1)
+  // the old line's late goodbye must not throw the player out again
+  rooms.leave(b.seat)
+  skip(KEEP_MS + 500)
+  expect(a.heard.some(m => m.t === 'left')).toBe(false)
+  const thief = rooms.seat(() => {}, () => {})
+  expect(rooms.message(thief, JSON.stringify({ t: 'back', key: 'guess', why: '' }))).toBe(false)
+})
