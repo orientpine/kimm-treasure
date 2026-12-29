@@ -3,3 +3,6 @@ dist
 data
 .pages
 tools/raw
+dist-kart/
+data-kart/
+dist-open/

@@ -6,6 +6,7 @@ import { campus, doorOf } from '../shared/campus'
 import { GRACE_MS, SPEED, type Welcome } from '../shared/rules'
 import { record, Run, Trace } from '../shared/run'
 import { Game } from '../server/game'
+import { Hunt } from '../server/hunt'
 import { loadSpots } from '../server/spots'
 import { Store } from '../server/store'
 import { route } from '../tools/route'
@@ -31,7 +32,7 @@ const ask = async (endedAgo: number) => {
 
 test('the winner is called final only after the grace period and once nothing is waiting', async () => {
   let now = 1000
-  const store = new Store(join(data, 'game.sqlite')), game = new Game(store, loadSpots(join(data, 'spots.json')), DEADLINE, () => now)
+  const store = new Store(join(data, 'game.sqlite')), game = new Game(store, new Hunt(loadSpots(join(data, 'spots.json'))), DEADLINE, () => now)
   const [first, late] = ['일등이', '늦둥이'].map(nick => { const w = game.answer({ t: 'join', nick }) as Welcome; return { token: w.token, run: w.next.find(t => t.mode === 'c1')!.run } })
   now += trace.t
   game.answer({ t: 'finish', ...first, trace: trace.text })

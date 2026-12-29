@@ -1,0 +1,11 @@
+[Unit]
+Description=Carries 127.0.0.1:8841 to the sandboxed race server's unix socket
+Requires=kimm-kart-test-port.socket
+After=kimm-kart-test-port.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --connections-max=500 %h/.local/share/kimm-kart-test/run/game.sock
+NoNewPrivileges=true
+MemoryMax=128M
+CPUQuota=50%
+LimitNOFILE=2048

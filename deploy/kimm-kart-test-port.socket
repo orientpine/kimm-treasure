@@ -1,0 +1,9 @@
+[Unit]
+Description=127.0.0.1:8841 for the KIMM machine race trial
+
+[Socket]
+ListenStream=127.0.0.1:8841
+NoDelay=true
+
+[Install]
+WantedBy=sockets.target

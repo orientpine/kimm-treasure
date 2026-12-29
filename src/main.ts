@@ -1,21 +1,17 @@
-import * as THREE from 'three'
-import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { campus, doorOf, heightAt, stopName, type Pt } from '../shared/campus'
 import { cleanNick, COUNTDOWN_MS, course, HUNT_MS, KINDS, MAP, MAX_RUN_MS, REVEAL_R, SENSE_R, type Sealed, type Standing, type Ticket } from '../shared/rules'
 import { readTrace, record, Run, Trace, unseal } from '../shared/run'
-import { buildCampus } from './buildings'
 import { startDiag } from './diag'
-import { grassMask, paint, terrain, type Textures } from './ground'
+import { aboveKeyboard } from './keyboard'
 import { ask, bestTrace, keep, newToken, nick, sendKept, token, unsent, signalStart, slot } from './net'
 import { Player, Walls } from './player'
-import { props } from './props'
-import { Governor, quality, settings } from './quality'
+import { quality } from './quality'
 import { Ghost, loadRobot, myRobot } from './robots'
 import { sounds, soundOn, toggleSound, wake } from './sound'
-import { Pictures } from './textures'
 import { StopRing, Treasures } from './treasure'
-import { clearance, forest, lawn, time } from './trees'
+import { clearance, time } from './trees'
 import { $, big, closed, courseLine, due, hush, mmss, modeName, sense, secs, setMe, showBoards, showModes, showResult, toast } from './ui'
+import { openWorld } from './world'
 
 const canvas = $<HTMLCanvasElement>('view')
 const button = $<HTMLButtonElement>('go')
@@ -24,48 +20,11 @@ const reload = (why: string) => {
   button.type = 'button'; button.disabled = false; button.textContent = '다시 받기'
   button.onclick = () => location.reload()
 }
-const renderer = (() => {
-  try { return new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }) }
-  catch (e) { reload('이 브라우저에서는 3D 화면을 그릴 수 없어요. 크롬이나 사파리로 열어 주세요.'); throw e }
-})()
-renderer.toneMapping = THREE.ACESFilmicToneMapping
-renderer.toneMappingExposure = 0.78
-renderer.shadowMap.enabled = true
-renderer.shadowMap.type = THREE.PCFShadowMap
-
-const scene = new THREE.Scene()
-const cam = new THREE.PerspectiveCamera(62, 1, 0.12, 2600)
-scene.fog = new THREE.Fog(0xb9cde0, 160, 1500)
-
-const SUN = new THREE.Vector3(-0.52, 0.72, 0.46).normalize()
-const SKY_TURN = 0.6013 - Math.atan2(SUN.z, SUN.x)
-const sun = new THREE.DirectionalLight(0xffedd0, 4.6)
-sun.castShadow = true
-sun.shadow.mapSize.setScalar(settings.shadow)
-const sc = sun.shadow.camera
-sc.left = sc.bottom = -settings.reach; sc.right = sc.top = settings.reach; sc.near = 1; sc.far = 420
-sun.shadow.bias = -0.0004
-sun.shadow.normalBias = 0.06
-scene.add(sun, sun.target)
-
-const manager = new THREE.LoadingManager()
-const governor = new Governor(renderer)
-const loader = new THREE.TextureLoader(manager)
-const pictures = new Pictures(loader), cache = new Map<string, THREE.Texture>()
-const tex: Textures = (name, metres, color = true) => {
-  const key = `${name}@${metres}`
-  let t = cache.get(key)
-  if (!t) {
-    t = pictures.get(name)
-    t.wrapS = t.wrapT = THREE.RepeatWrapping
-    t.repeat.setScalar(1 / metres)
-    t.anisotropy = quality.tier === 'low' ? 2 : 8
-    if (color) t.colorSpace = THREE.SRGBColorSpace
-    cache.set(key, t)
-  }
-  return t
-}
-
+const { renderer, scene, cam, governor, piers, extra: bot, attend, ready, sharpen } = await openWorld(canvas, {
+  progress: p => { if (button.disabled) button.textContent = `${Math.round(p * 100)}%` },
+  failed: reload,
+  extra: loadRobot,
+})
 const resize = () => {
   const w = innerWidth, h = innerHeight
   renderer.setSize(w, h, false)
@@ -74,43 +33,13 @@ const resize = () => {
   cam.updateProjectionMatrix()
 }
 addEventListener('resize', resize)
-/** The on-screen keyboard covers the page instead of shrinking it, so the menu sits on top of the keyboard. */
-const vv = window.visualViewport
-vv?.addEventListener('resize', () => {
-  const covered = Math.max(0, innerHeight - vv.height - vv.offsetTop), up = covered > 80
-  $('menu').classList.toggle('typing', up)
-  $('menu').style.setProperty('--kb', `${up ? covered : 0}px`)
-  $('menu').style.setProperty('--room', `${vv.height}px`)
-  if (up) $('nick').scrollIntoView({ block: 'center' })
-})
+aboveKeyboard()
 resize()
 
-/** Downloads come in two rounds, and the second is only known once the first has arrived. */
-let round = 0
-manager.onProgress = (_, n, all) => { if (button.disabled) button.textContent = `${Math.round((round + n / all) * 50)}%` }
-const failed = (e: unknown): never => { reload('게임을 다 받지 못했어요. 신호를 확인하고 다시 받아 주세요.'); throw e }
-
-const foliage = pictures.get('foliage'), sky = pictures.get('sky')
-const [mask, hdr, bot] = await Promise.all([
-  loader.loadAsync('tex/ground.webp'),
-  new HDRLoader(manager).loadAsync('tex/sky.hdr'), loadRobot(manager),
-]).catch(failed)
-round = 1
-sky.mapping = hdr.mapping = THREE.EquirectangularReflectionMapping
-sky.colorSpace = THREE.SRGBColorSpace
-scene.background = sky
-scene.backgroundIntensity = 1.25
-scene.environment = hdr
-scene.environmentIntensity = 0.42
-scene.add(new THREE.HemisphereLight(0xcfdcec, 0x857d63, 1.25))
-scene.backgroundRotation.y = scene.environmentRotation.y = SKY_TURN
-
-const trees = forest(tex, foliage), grass = lawn(grassMask(mask.image)), things = props(tex)
-scene.add(terrain(tex, mask), paint(), buildCampus(tex, hdr, SKY_TURN), trees.group, grass.mesh, things.group)
 const treasures = new Treasures(bot.scene), ring = new StopRing(), mine = myRobot(bot), ghost = new Ghost(bot, scene)
 scene.add(treasures.group, ring.mesh, mine.root)
 
-const walls = new Walls(things.piers)
+const walls = new Walls(piers)
 const player = new Player(canvas, $('stick'), walls)
 
 type Play = { id: string; run: Run; trace: Trace; hidden: Sealed; goAt: number; counted: number; stepAt: number; sense: number; warned: boolean }
@@ -344,23 +273,17 @@ const frame = (now: number) => {
     fx = campus.gate[0]; fz = campus.gate[1]
     clearance.value = 0
   } else { player.camera(cam); clearance.value = player.firstPerson ? 1.5 : cam.position.distanceTo(player.pos) + 2.5 }
-  trees.update(fx, fz); grass.update(cam.position.x - Math.sin(player.yaw) * 6, cam.position.z - Math.cos(player.yaw) * 6)
-  const texel = (settings.reach * 2) / settings.shadow
-  const sx = Math.round((fx - Math.sin(player.yaw) * settings.reach * 0.35) / texel) * texel, sz = Math.round((fz - Math.cos(player.yaw) * settings.reach * 0.35) / texel) * texel
-  sun.target.position.set(sx, heightAt(sx, sz), sz); sun.position.copy(SUN).multiplyScalar(200).add(sun.target.position)
+  attend(fx, fz, player.yaw)
   renderer.render(scene, cam)
 }
 
 openMenu()
-sun.position.copy(SUN)
-/** Shaders are built while the button still says so; a lost graphics context must not leave the player waiting for it. */
-await Promise.race([renderer.compileAsync(scene, cam), new Promise(r => setTimeout(r, 4000))])
-await pictures.ready().catch(failed)
+await ready()
 frame(performance.now())
 button.disabled = false
 button.textContent = '들어가기'
 void poll()
 renderer.setAnimationLoop(frame)
-void pictures.sharpen(['asphalt_c', 'tile_c', 'foliage', 'grass_c', 'sky'], () => !play)
+void sharpen(() => !play)
 if (new URLSearchParams(location.search).has('diag')) startDiag(() => `시점 ${player.yaw.toFixed(2)} / ${player.pitch.toFixed(2)}  위치 ${player.pos.x.toFixed(0)},${player.pos.z.toFixed(0)}  초당 ${fps.toFixed(0)}장  품질 단계 ${governor.level}`)
 if (new URLSearchParams(location.search).has('qa')) Object.assign(window, { qa: { heightAt, player, renderer, cam, scene, state: () => ({ play, fps, ratio: renderer.getPixelRatio(), level: governor.level, menuOpen, info: renderer.info.render }) } })

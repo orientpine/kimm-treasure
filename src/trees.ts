@@ -123,7 +123,7 @@ export const forest = (tex: Textures, foliage: THREE.Texture) => {
         if (near) a++; else b++
       }
       k.near.forEach(im => { im.count = a }); k.far.forEach(im => { im.count = b })
-      for (const im of [...k.near, ...k.far]) { im.instanceMatrix.needsUpdate = true; im.instanceColor!.needsUpdate = true }
+      for (const im of [...k.near, ...k.far]) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true }
     }
   }
   return { group, update }

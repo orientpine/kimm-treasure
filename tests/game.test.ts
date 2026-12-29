@@ -6,6 +6,7 @@ import { campus, doorOf, yardAt, type Pt } from '../shared/campus'
 import { blocked, cleanNick, GRACE_MS, HUNT_MS, KINDS, MAP, MAX_AGO_MS, MAX_RUN_MS, MAX_TRACE, SPEED, type Answer, type Result, type Ticket, type Welcome } from '../shared/rules'
 import { readTrace, record, Run, seal, Trace, unseal } from '../shared/run'
 import { Game } from '../server/game'
+import { Hunt } from '../server/hunt'
 import { loadSpots, readSpots, rollSpots } from '../server/spots'
 import { Store } from '../server/store'
 import { throughThinWall } from '../server/thin'
@@ -16,7 +17,7 @@ const spots = rollSpots(seeded(7))
 
 const setup = (deadline = 1e9) => {
   let now = 1000
-  const store = new Store(':memory:'), game = new Game(store, spots, deadline, () => now)
+  const store = new Store(':memory:'), game = new Game(store, new Hunt(spots), deadline, () => now)
   return { store, game, skip: (ms: number) => { now += ms }, join: (nick: string, token?: string) => game.answer({ t: 'join', nick, token }) as Welcome }
 }
 const start = (game: Game, token: string, mode: string) => game.answer({ t: 'start', token, mode }) as Ticket
@@ -204,11 +205,11 @@ test('a start signal that crawled in never makes an in-time run worse off than n
 
 test('a ticket from another map or another set of spots is turned away instead of being judged wrongly', () => {
   let now = 1000
-  const store = new Store(':memory:'), before = new Game(store, spots, 1e9, () => now), me = before.answer({ t: 'join', nick: '옛지도' }) as Welcome, stops = campus.courses[0].stops
+  const store = new Store(':memory:'), before = new Game(store, new Hunt(spots), 1e9, () => now), me = before.answer({ t: 'join', nick: '옛지도' }) as Welcome, stops = campus.courses[0].stops
   const { run } = me.next.find(t => t.mode === 'c1')!, d = drive(doorOf(stops[0]), legsOf(stops))
   now += d.t
   const finish = { t: 'finish', token: me.token, run, trace: d.text } as const
-  expect(why(new Game(store, rollSpots(seeded(8)), 1e9, () => now).answer(finish))).toContain('지도가 새로')
+  expect(why(new Game(store, new Hunt(rollSpots(seeded(8))), 1e9, () => now).answer(finish))).toContain('지도가 새로')
   expect(before.answer(finish)).toMatchObject({ t: 'result', saved: true, map: MAP })
 })
 
@@ -281,9 +282,9 @@ test('after a rejection the run that moves up still has its footprints', () => {
 })
 
 test('the phone places every treasure exactly where the server scores it', () => {
-  const { game } = setup()
+  const hunt = new Hunt(spots)
   for (let seed = 0; seed < 40; seed++) {
-    const mine = game.items(`r${seed}`, seed).toSorted((a, b) => a.id - b.id), seen = unseal(`r${seed}`, seal(`r${seed}`, mine), 0, 0, 700).toSorted((a, b) => a.id - b.id)
+    const mine = hunt.items(`r${seed}`, seed).toSorted((a, b) => a.id - b.id), seen = unseal(`r${seed}`, seal(`r${seed}`, mine), 0, 0, 700).toSorted((a, b) => a.id - b.id)
     expect(seen).toHaveLength(36)
     seen.forEach((s, i) => expect(Math.hypot(s.x - mine[i].x, s.z - mine[i].z)).toBeLessThan(1e-6))
   }
