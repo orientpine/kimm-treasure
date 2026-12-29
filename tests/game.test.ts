@@ -137,6 +137,12 @@ test('a nickname belongs to the device that took it', () => {
   expect(join('도리도리', a.token).token).toBe(a.token)
 })
 
+test('a phone that remembers a login from before a reset simply registers again', () => {
+  const old = setup().join('돌아온형').token, again = setup().join('돌아온형', old)
+  expect(again).toMatchObject({ t: 'welcome', nick: '돌아온형', best: {} })
+  expect(again.token).not.toBe(old)
+})
+
 test('the prize code proves the nickname and is not kept in the clear', () => {
   const store = new Store(':memory:'), a = store.enter('일등', '', 1)!, b = store.enter('이등', '', 2)!
   expect(a.code).toMatch(/^[A-Z2-9]{8}$/)

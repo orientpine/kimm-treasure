@@ -20,6 +20,7 @@ bun install
 bun run dev        # http://127.0.0.1:8830/kimm-treasure/
 bun run check && bun run test
 bash deploy/install.sh          # 점수 서버 설치·갱신
+bash deploy/reset.sh --yes      # 지금까지 기록을 백업으로 옮기고 순위 비우기
 bun server/winners.ts [확인코드]  # 종합 상위 5명, 확인 코드 주인 찾기
 ```
 
