@@ -11,7 +11,7 @@ export type Campus = {
   roads: { w: number; kind: string; pts: Pt[] }[]
   city: { w: number; pts: Pt[] }[]
   parks: { poly: Pt[]; rows: [number, number, number, number][] }[]
-  track: Pt[]
+  tracks: Pt[][]
   station: Pt[]
   bound: Pt[]
   spawn: Pt
@@ -19,10 +19,19 @@ export type Campus = {
   courses: Course[]
   trees: [number, number, number, number][]
   cars: [number, number, number, number][]
-  height: { x0: number; z0: number; step: number; nx: number; nz: number; data: number[] }
+  stream: Pt[]
+  /** surroundings first, then the finer play area; heights in cm, each relative to the one before */
+  heights: { x0: number; z0: number; step: number; nx: number; nz: number; delta: number[] }[]
 }
+export type Grid = { x0: number; z0: number; step: number; nx: number; nz: number; y: Float32Array }
 
 export const campus = raw as unknown as Campus
+
+export const [far, near] = campus.heights.map(({ delta, ...g }): Grid => {
+  let cm = 0
+  return { ...g, y: Float32Array.from(delta, d => (cm += d) / 100) }
+})
+export const onGrid = (g: Grid, x: number, z: number) => x >= g.x0 && z >= g.z0 && x <= g.x0 + (g.nx - 1) * g.step && z <= g.z0 + (g.nz - 1) * g.step
 
 export const inPoly = (x: number, z: number, poly: Pt[]) => {
   let hit = false
@@ -45,7 +54,7 @@ export const edgeDist = (x: number, z: number, poly: Pt[]) => {
 }
 
 export const heightAt = (x: number, z: number) => {
-  const { x0, z0, step, nx, nz, data } = campus.height
+  const { x0, z0, step, nx, nz, y: data } = onGrid(near, x, z) ? near : far
   const fx = Math.max(0, Math.min(nx - 1.001, (x - x0) / step)), fz = Math.max(0, Math.min(nz - 1.001, (z - z0) / step))
   const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, o = j * nx + i
   const b = data[o + nx], d = data[o + 1]

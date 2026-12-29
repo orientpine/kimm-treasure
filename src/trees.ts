@@ -8,7 +8,7 @@ import { settings } from './quality'
 const SHAPES = [
   { h: 10.5, crown: 6.6, rx: 3.0, ry: 2.6, tiles: [3], cards: 78, size: 2.3, bark: [1.25, 0.78, 0.58] },
   { h: 9.5, crown: 6.1, rx: 3.5, ry: 3.3, tiles: [0, 1], cards: 92, size: 2.3, bark: [0.85, 0.8, 0.74] },
-  { h: 12.5, crown: 6.9, rx: 2.3, ry: 5.6, tiles: [2], cards: 96, size: 1.9, bark: [1.0, 0.72, 0.58] },
+  { h: 14.6, crown: 8.7, rx: 2.9, ry: 6.1, tiles: [2], cards: 104, size: 1.75, bark: [1.0, 0.72, 0.58] },
 ] as const
 
 const trunk = (k: number, near: boolean) => {
@@ -40,11 +40,11 @@ const crown = (k: number, near: boolean) => {
   const q = new THREE.Quaternion(), e = new THREE.Euler(), a = new THREE.Vector3()
   for (let i = 0; i < n; i++) {
     const v = 1 - (2 * (i + 0.5)) / n, t = i * 2.39996 + r() * 0.5, flat = Math.sqrt(1 - v * v), depth = near ? 0.55 + 0.45 * Math.sqrt(r()) : 0.62
-    const cone = k === 2 ? 1.05 - 0.8 * ((v + 1) / 2) : k === 0 ? 0.75 + 0.35 * Math.cos(v * 3) : 1
+    const cone = k === 2 ? 1.25 * ((1.04 - v) / 2) ** 0.8 / Math.max(0.35, flat) : k === 0 ? 0.75 + 0.35 * Math.cos(v * 3) : 1
     const x = Math.cos(t) * flat * s.rx * cone * depth, y = s.crown + v * s.ry * (k === 2 ? 1 : depth), z = Math.sin(t) * flat * s.rx * cone * depth
     e.set((r() - 0.5) * 1.3, r() * Math.PI * 2, (r() - 0.5) * 0.9)
     q.setFromEuler(e)
-    const tile = s.tiles[Math.floor(r() * s.tiles.length)], w = size * (0.8 + 0.4 * r()) * (k === 2 ? 0.7 + 0.45 * cone : 1), o = pos.length / 3
+    const tile = s.tiles[Math.floor(r() * s.tiles.length)], w = size * (0.8 + 0.4 * r()) * (k === 2 ? 0.55 + 0.55 * ((1 - v) / 2) : 1), o = pos.length / 3
     const light = 0.55 + 0.45 * ((v + 1) / 2) * depth + 0.12 * r()
     for (const [cx, cy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       a.set((cx * w) / 2, (cy * w) / 2, 0).applyQuaternion(q)
