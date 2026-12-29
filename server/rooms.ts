@@ -25,6 +25,8 @@ const MS = TICK * 1000
 export type Seat = { send: (m: string | Uint8Array) => void; close: () => void; room: Room | null; id: number; nick: string; kind: number; last: Uint8Array | null; heard: number; window: number
   /** Lets a phone whose line broke take its own place again. */
   key: string
+  /** Boxes taken and not yet used, as far as the server knows. */
+  items: number
   /** When the line broke, or 0; what was said meanwhile waits here. */
   gone: number; missed: string[]
   /** The line this player speaks through now. A new one stands in for the old one and points at it. */
@@ -79,11 +81,18 @@ export class Room {
   }
 
   /** What a phone claims, rebuilt from parts that make sense; null for anything else. */
-  private checked(race: Race, id: number, e: Happening): Happening | null {
+  private checked(race: Race, seat: Seat, e: Happening): Happening | null {
+    const id = seat.id
     const whole = (v: unknown, to: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < to
     if (typeof e !== 'object' || !e) return null
-    if (e.t === 'took') return e.who === id && whole(e.box, race.boxes.length) ? { t: 'took', who: id, box: e.box } : null
-    if (e.t === 'used') return e.who === id && typeof e.item === 'string' && Object.hasOwn(ITEMS, e.item) ? { t: 'used', who: id, item: e.item, prey: whole(e.prey, SEATS) && e.prey !== id ? e.prey : -1 } : null
+    if (e.t === 'took') {
+      if (e.who !== id || !whole(e.box, race.boxes.length)) return null
+      const b = race.boxes[e.box], k = race.find(id)!.k
+      if (Math.hypot(b.x - k.x, b.z - k.z) > 160) return null
+      seat.items = Math.min(2, seat.items + 1)
+      return { t: 'took', who: id, box: e.box }
+    }
+    if (e.t === 'used') return e.who === id && typeof e.item === 'string' && Object.hasOwn(ITEMS, e.item) && seat.items > 0 && seat.items-- ? { t: 'used', who: id, item: e.item, prey: whole(e.prey, SEATS) && e.prey !== id ? e.prey : -1 } : null
     if (e.t === 'hit') return e.who === id && whole(e.trap, SEATS * 1000) && whole(e.by, SEATS) ? { t: 'hit', who: id, trap: e.trap, by: e.by, saved: e.saved === true } : null
     // a finish is dated by its arrival, give or take a slow line
     if (e.t === 'done') return e.who === id && !race.find(id)!.done && race.find(id)!.k.gone > race.track.length * race.track.laps - NEARLY ? { t: 'done', who: id, tick: Math.max(race.tick - 90, Math.min(race.tick, Number.isFinite(e.tick) ? e.tick : race.tick)) } : null
@@ -99,7 +108,7 @@ export class Room {
   hear(s: Seat, list: Happening[]) {
     const race = this.race
     if (!race) return
-    const fair = list.slice(0, 12).map(e => this.checked(race, s.id, e)).filter(e => e !== null)
+    const fair = list.slice(0, 12).map(e => this.checked(race, s, e)).filter(e => e !== null)
     for (const e of fair) race.told(e)
     if (fair.length) this.tell({ t: 'did', list: fair }, s)
   }
@@ -110,7 +119,7 @@ export class Rooms {
   rooms: Room[] = []
   constructor(private now: () => number = () => performance.now(), private luck: () => number = Math.random, private log: (what: string, more: object) => void = () => {}) {}
 
-  seat(send: Seat['send'], close: Seat['close']): Seat { return { send, close, room: null, id: -1, nick: '', kind: 0, last: null, heard: 0, window: 0, key: crypto.randomUUID(), gone: 0, missed: [], line: null, stands: null } }
+  seat(send: Seat['send'], close: Seat['close']): Seat { return { send, close, room: null, id: -1, nick: '', kind: 0, last: null, heard: 0, window: 0, key: crypto.randomUUID(), items: 0, gone: 0, missed: [], line: null, stands: null } }
 
   /** False when the sender should be let go. */
   message(line: Seat, raw: string | Uint8Array) {

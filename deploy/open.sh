@@ -37,7 +37,9 @@ case "${1:-}" in
   echo "$b" > "$mark"
   trap 'systemctl --user start kimm-kart-test.service' EXIT
   systemctl --user stop kimm-kart-test.service
-  if [ -e "$root/data/kart.sqlite" ]; then mv "$root"/data/kart.sqlite* "$b/"; fi
+  if [ -e "$root/data/kart.sqlite" ]; then mv "$root"/data/kart.sqlite* "$b/"; fi; touch "$b/emptied"
+  # opening again after --undo goes on with the contest records of before
+  if [ -e "$root/contest/kart.sqlite" ]; then mv "$root"/contest/kart.sqlite* "$root/data/"; echo "지난번에 열었을 때의 기록을 이어 갑니다."; fi
   systemctl --user start kimm-kart-test.service
   way --bg --https=443 --set-path=/kimm-kart http://127.0.0.1:8841/kimm-kart
   for _ in $(seq 40); do curl -fsS -m 3 https://ori0a83.taila51692.ts.net/kimm-kart/health >/dev/null 2>&1 && break; sleep .5; done
@@ -55,6 +57,11 @@ case "${1:-}" in
     git rm -rq .; git checkout -q "$sha" -- .
     if git diff --cached --quiet; then echo "화면은 이미 옛것이에요."; else git commit -qm 'undo: previous page'; git push -q origin gh-pages; fi )
   shut /kimm-kart
-  rm -f "$mark"; echo "되돌렸어요. 화면은 1~2분 안에 옛것으로 바뀝니다. 그동안의 경주 기록은 $root/data 에 그대로 있습니다." ;;
+  # contest records are set aside, so that trial runs do not mix with them
+  trap 'systemctl --user start kimm-kart-test.service' EXIT
+  systemctl --user stop kimm-kart-test.service
+  mkdir -p "$root/contest"; chmod 700 "$root/contest"
+  if [ -e "$b/emptied" ] && [ -e "$root/data/kart.sqlite" ]; then mv "$root"/data/kart.sqlite* "$root/contest/"; fi
+  rm -f "$mark"; echo "되돌렸어요. 화면은 1~2분 안에 옛것으로 바뀝니다. 그동안의 경주 기록은 $root/contest 에 있고, 다시 --yes 하면 이어 갑니다." ;;
 *) sed -n 2,7p "$0"; exit 2 ;;
 esac

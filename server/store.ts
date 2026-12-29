@@ -16,6 +16,7 @@ const OPEN_TICKETS = 60
 const KEPT_TRACES = 5
 const better = (mode: string) => (mode === 'hunt' ? "result->>'score' DESC" : "result->>'ms' ASC")
 
+export type Kept = { run: string; trace: () => string }
 export type Ticket = { run: string; pid: string; mode: string; issuedAt: number; goAt: number | null; heardAt: number | null; seed: number; map: string | null; result: string | null }
 
 export class Store {
@@ -133,8 +134,8 @@ export class Store {
     return Object.fromEntries([['total', strip(this.total())], ...this.modes.map(m => [m, strip(this.full(m))])])
   }
 
-  /** The kept runs of everyone else in this mode. */
-  others(mode: string, pid: string) { return this.db.query<{ run: string; trace: string }, [string, string]>('SELECT run, trace FROM tickets WHERE mode=? AND pid<>? AND trace IS NOT NULL ORDER BY came_at DESC LIMIT 400').all(mode, pid) }
+  /** The kept runs of everyone else in this mode, fastest first. A trace is only read when asked for. */
+  others(mode: string, pid: string): Kept[] { return this.db.query<{ run: string }, [string, string]>("SELECT run FROM tickets WHERE mode=? AND pid<>? AND trace IS NOT NULL ORDER BY result->>'ms' LIMIT 1500").all(mode, pid).map(({ run }) => ({ run, trace: () => this.trace(run) ?? '' })) }
 
   /** A record to race against: the best one, or the next one above this player's own. */
   ghost(mode: string, pid: string | null, who: 'top' | 'above') {

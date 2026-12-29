@@ -133,7 +133,7 @@ const alone = async () => {
   const mine = g && 'tape' in g ? readTape(g.tape, 60 * 600) ?? [] : [], path = g?.path ? readPath(g.path) : []
   if (g && mine.length + path.length) { const r = new Race(course, 1, false), who = r.join(99, g.nick, 3 - (kind % 4), 0); ghost = { race: r, avatar: new Avatar(who, scene, true, true), tape: mine, path } }
   // a run no thumb has driven gets no ticket
-  ticket = auto || replay ? null : records.start(course.id, goAt)
+  ticket = auto || replay ? null : records.start(nick(), course.id, goAt)
   say(ticket ? '기록전! 순위에 올라가요' : records.closed ? '마감 뒤라 연습이에요' : nick() ? '연결이 약해 연습이에요' : '닉네임을 쓰면 순위에 올라가요', 2400)
 }
 const race0 = (list?: Entry[], seed?: number) => {

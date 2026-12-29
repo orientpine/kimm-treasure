@@ -18,7 +18,10 @@ const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 't
 
 const DATA = process.env.DATA_DIR ?? join(import.meta.dir, '../data-kart')
 mkdirSync(DATA, { recursive: true })
-const laps = new Laps(), door = new Door(new Game(new Store(join(DATA, 'kart.sqlite'), laps.modes, true, laps.key), laps, Number(process.env.DEADLINE_MS ?? DEADLINE)))
+const laps = new Laps(), store = new Store(join(DATA, 'kart.sqlite'), laps.modes, true, laps.key)
+// stored runs are read here, before anyone is racing
+for (const mode of laps.modes) laps.copied('', store.others(mode, ''))
+const door = new Door(new Game(store, laps, Number(process.env.DEADLINE_MS ?? DEADLINE)))
 
 type Page = { body: Uint8Array<ArrayBuffer>; packed: Uint8Array<ArrayBuffer> | null; type: string; keep: boolean }
 /** Every file is read once at the start; an address that is not in this table does not exist. */
