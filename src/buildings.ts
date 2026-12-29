@@ -221,7 +221,7 @@ export const buildCampus = (tex: Textures, sky: THREE.Texture, turn: number) => 
     }
     if (di >= 0) put(edges[di], Math.min(0.92, dt + 4.2 / edges[di].L), ground + 2.1, 1.7)
     const w = Math.min(3.4, b.h * 0.3)
-    for (const k of edges.toSorted((p, q) => q.L - p.L).slice(0, 3)) if (k.L > w + 1.5) put(k, k.L > 24 ? 0.12 : 0.5, ground + b.h - w * 0.32, w)
+    for (const k of [...edges].sort((p, q) => q.L - p.L).slice(0, 3)) if (k.L > w + 1.5) put(k, k.L > 24 ? 0.12 : 0.5, ground + b.h - w * 0.32, w)
   }
 
   /** A frame along an edge: s metres from a towards b, out metres in front of the wall. */

@@ -50,12 +50,13 @@ scene.add(sun, sun.target)
 const manager = new THREE.LoadingManager()
 const governor = new Governor(renderer)
 const loader = new THREE.TextureLoader(manager)
-const cache = new Map<string, THREE.Texture>()
+const cache = new Map<string, THREE.Texture>(), arriving: Promise<unknown>[] = []
 const tex: Textures = (name, metres, color = true) => {
   const key = `${name}@${metres}`
   let t = cache.get(key)
   if (!t) {
-    t = loader.load(`tex/${name}.webp`)
+    arriving.push(new Promise((done, fail) => { t = loader.load(`tex/${name}.webp`, done, undefined, fail) }))
+    t = t!
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.repeat.setScalar(1 / metres)
     t.anisotropy = quality.tier === 'low' ? 2 : 8
@@ -84,12 +85,16 @@ vv?.addEventListener('resize', () => {
 })
 resize()
 
-manager.onProgress = (_, n, all) => { if (button.disabled) button.textContent = `${Math.round((n / all) * 100)}%` }
+/** Downloads come in two rounds, and the second is only known once the first has arrived. */
+let round = 0
+manager.onProgress = (_, n, all) => { if (button.disabled) button.textContent = `${Math.round((round + n / all) * 50)}%` }
+const failed = (e: unknown): never => { reload('게임을 다 받지 못했어요. 신호를 확인하고 다시 받아 주세요.'); throw e }
 
 const [mask, foliage, sky, hdr, bot] = await Promise.all([
   loader.loadAsync('tex/ground.webp'), loader.loadAsync('tex/foliage.webp'), loader.loadAsync('tex/sky.webp'),
   new HDRLoader(manager).loadAsync('tex/sky.hdr'), loadRobot(manager),
-]).catch(e => { reload('게임을 다 받지 못했어요. 신호를 확인하고 다시 받아 주세요.'); throw e })
+]).catch(failed)
+round = 1
 sky.mapping = hdr.mapping = THREE.EquirectangularReflectionMapping
 sky.colorSpace = THREE.SRGBColorSpace
 scene.background = sky
@@ -346,10 +351,10 @@ const frame = (now: number) => {
 }
 
 openMenu()
-button.textContent = '거의 다 됐어요'
 sun.position.copy(SUN)
 /** Shaders are built while the button still says so; a lost graphics context must not leave the player waiting for it. */
 await Promise.race([renderer.compileAsync(scene, cam), new Promise(r => setTimeout(r, 4000))])
+await Promise.all(arriving).catch(failed)
 frame(performance.now())
 button.disabled = false
 button.textContent = '들어가기'
