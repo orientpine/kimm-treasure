@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs'
-import { join, normalize } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { DEADLINE, type Ask } from '../shared/rules'
 import { Game } from './game'
 import { loadSpots } from './spots'
@@ -8,7 +8,7 @@ import { Store } from './store'
 const PORT = Number(process.env.PORT ?? 8830)
 const BASE = '/kimm-treasure'
 const DATA = process.env.DATA_DIR ?? join(import.meta.dir, '../data')
-const DIST = process.env.DIST_DIR ?? join(import.meta.dir, '../dist')
+const DIST = resolve(import.meta.dir, '../dist')
 const LOCAL = process.env.ALLOW_LOCAL === '1'
 const ORIGINS = new Set(['https://orientpine.github.io', 'https://ori0a83.taila51692.ts.net'])
 const MAX_SOCKETS = 300
@@ -32,13 +32,20 @@ const allow = (from: string) => {
   buckets.set(from, b)
   return b.left >= 0
 }
+/** The public page lives on GitHub Pages, so only a developer's own server hands out files, and only from dist. */
+const page = async (path: string) => {
+  const file = resolve(DIST, `.${path === '/' ? '/index.html' : path}`)
+  return LOCAL && file.startsWith(DIST + sep) && (await Bun.file(file).exists()) ? new Response(Bun.file(file)) : new Response('not found', { status: 404 })
+}
 setInterval(() => { for (const [k, b] of buckets) if (Date.now() - b.at > 60_000) buckets.delete(k) }, 60_000)
 
 const listen = process.env.SOCKET ? { unix: process.env.SOCKET } : { hostname: '127.0.0.1', port: PORT }
-Bun.serve<Sock>({
+const server = Bun.serve<Sock>({
   ...listen,
   async fetch(req, srv) {
-    const path = new URL(req.url).pathname.replace(BASE, '') || '/'
+    const { pathname } = new URL(req.url)
+    if (pathname !== BASE && !pathname.startsWith(`${BASE}/`)) return new Response('not found', { status: 404 })
+    const path = pathname.slice(BASE.length) || '/'
     if (path === '/ws') {
       const origin = req.headers.get('origin') ?? '', from = req.headers.get('x-forwarded-for') ?? 'local'
       if (!ORIGINS.has(origin) && !(LOCAL && /^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(origin))) return new Response('origin', { status: 403 })
@@ -46,8 +53,7 @@ Bun.serve<Sock>({
       return srv.upgrade(req, { data: { from, asked: 0 } }) ? undefined : new Response('upgrade', { status: 400 })
     }
     if (path === '/health') return Response.json({ ok: true, phase: game.standing().phase })
-    const file = Bun.file(join(DIST, normalize(path === '/' ? '/index.html' : decodeURIComponent(path))))
-    return (await file.exists()) ? new Response(file) : new Response('not found', { status: 404 })
+    return page(path)
   },
   websocket: {
     maxPayloadLength: MAX_BYTES,
@@ -65,4 +71,4 @@ Bun.serve<Sock>({
     close() { sockets-- },
   },
 })
-console.log(`kimm-treasure on ${process.env.SOCKET ?? `127.0.0.1:${PORT}`}${BASE}/ until ${new Date(game.deadline).toISOString()}`)
+console.log(`kimm-treasure on ${process.env.SOCKET ?? `127.0.0.1:${server.port}`}${BASE}/ until ${new Date(game.deadline).toISOString()}`)

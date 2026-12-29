@@ -23,10 +23,34 @@ const net = await import('../src/net')
 
 test('a run that gets no answer stays on the phone and the ones behind it still go out', async () => {
   net.token.set('me')
-  for (const run of ['stuck', 'huge', 'second', 'third']) net.keep({ run, trace: run === 'huge' ? '0'.repeat(MAX_TRACE + 1) : '1,0,0;' })
+  for (const run of ['stuck', 'huge', 'second', 'third']) net.keep({ run, trace: run === 'huge' ? '0'.repeat(MAX_TRACE + 1) : '1,0,0;', mode: 'c1', worth: 0 })
   const done: string[] = [], refused: string[] = []
   await net.sendKept(r => done.push(r.run), run => refused.push(run), 0)
   expect([done, refused, net.unsent()]).toEqual([['second', 'third'], ['huge'], 1])
+})
+
+test('a run finished while another is on its way goes out right after it, even when the phone cannot store it', async () => {
+  const done: string[] = [], first = net.sendKept(r => done.push(r.run), () => {}, 0), full = localStorage.setItem
+  localStorage.setItem = () => { throw new Error('quota') }
+  net.keep({ run: 'next', trace: '1,0,0;', mode: 'c1', worth: 0 })
+  expect(await net.sendKept(() => {}, () => {}, 0)).toBe(false)
+  expect(await first).toBe(true)
+  localStorage.setItem = full
+  expect([done, net.unsent()]).toEqual([['next'], 1])
+})
+
+test('a long stretch without signal never costs the best run of any mode', () => {
+  net.slot('unsent').set('[]')
+  net.keep({ run: 'best-hunt', trace: '', mode: 'hunt', worth: 500 })
+  net.keep({ run: 'best-c1', trace: '', mode: 'c1', worth: -28_000 })
+  for (let i = 0; i < 40; i++) net.keep({ run: `r${i}`, trace: '', mode: i % 2 ? 'c1' : 'hunt', worth: i % 2 ? -40_000 - i : i })
+  const left = JSON.parse(box.get('kimm-treasure-unsent')!).map((k: { run: string }) => k.run)
+  expect(left).toHaveLength(12)
+  expect(left).toEqual(expect.arrayContaining(['best-hunt', 'best-c1']))
+})
+
+test('a device token is one the server accepts as its own', () => {
+  expect(net.newToken()).toMatch(/^[\w-]{24}$/)
 })
 
 test('the start signal is repeated until the server hears it, dated from the real start', async () => {

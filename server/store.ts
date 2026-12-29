@@ -14,7 +14,7 @@ export class Store {
   private db: Database
   constructor(path: string) {
     this.db = new Database(path, { create: true })
-    this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
+    this.db.exec(`PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
       CREATE TABLE IF NOT EXISTS players(pid TEXT PRIMARY KEY, nick TEXT NOT NULL, flat TEXT NOT NULL UNIQUE, code_hash TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY, pid TEXT NOT NULL, mode TEXT NOT NULL, ms INTEGER NOT NULL, score INTEGER NOT NULL, at INTEGER NOT NULL, late INTEGER);
       CREATE TABLE IF NOT EXISTS tickets(run TEXT PRIMARY KEY, pid TEXT NOT NULL, mode TEXT NOT NULL, issued_at INTEGER NOT NULL, go_at INTEGER, seed INTEGER NOT NULL, result TEXT);
@@ -23,7 +23,7 @@ export class Store {
     if (!has.has('trace')) this.db.exec('ALTER TABLE tickets ADD COLUMN trace TEXT; ALTER TABLE tickets ADD COLUMN came_at INTEGER')
   }
 
-  /** A device keeps its own secret token; the token and the prize code derived from it are stored only as hashes. Returns null when someone else holds the nickname. */
+  /** A device makes its own secret token before it first asks, so asking again after a lost answer finds the same player. The token and the prize code derived from it are stored only as hashes. Returns null when someone else holds the nickname. */
   enter(nick: string, token: string, at: number) {
     const flat = nick.toLowerCase().replaceAll(' ', '')
     const holder = this.db.query<{ pid: string }, [string]>('SELECT pid FROM players WHERE flat=?').get(flat)
@@ -33,7 +33,7 @@ export class Store {
       this.db.query('UPDATE players SET nick=?, flat=? WHERE pid=?').run(nick, flat, mine.pid)
       return { pid: mine.pid, token, code: codeOf(token) }
     }
-    const fresh = randomBytes(18).toString('base64url')
+    const fresh = /^[\w-]{24}$/.test(token) ? token : randomBytes(18).toString('base64url')
     this.db.query('INSERT INTO players VALUES(?,?,?,?,?)').run(hash(fresh), nick, flat, hash(codeOf(fresh)), at)
     return { pid: hash(fresh), token: fresh, code: codeOf(fresh) }
   }

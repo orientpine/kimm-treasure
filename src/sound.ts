@@ -1,8 +1,11 @@
 let ctx: AudioContext | null = null
-let on = localStorage.getItem('kimm-treasure-sound') !== 'off'
+import { slot } from './net'
+
+const choice = slot('sound')
+let on = choice.get() !== 'off'
 
 export const soundOn = () => on
-export const toggleSound = () => { on = !on; localStorage.setItem('kimm-treasure-sound', on ? 'on' : 'off'); return on }
+export const toggleSound = () => { on = !on; choice.set(on ? 'on' : 'off'); return on }
 /** Browsers only allow audio after a tap, so this is called from the start button. */
 export const wake = () => { ctx ??= new AudioContext(); void ctx.resume() }
 
