@@ -1,7 +1,7 @@
 import { FloatType } from 'three'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 
-/** Halves a Radiance sky: bun tools/halve_hdr.ts in.hdr out.hdr. The light it gives is blurred anyway. */
+/** Halves a Radiance sky: bun tools/halve_hdr.ts in.hdr out.hdr. Light and window reflections were compared at full and half size and look the same. */
 const [from, to] = process.argv.slice(2), loader = new HDRLoader().setDataType(FloatType)
 const src = loader.parse(await Bun.file(from).arrayBuffer()) as { width: number; height: number; data: Float32Array }
 const w = src.width / 2, h = src.height / 2, out: number[] = [...new TextEncoder().encode(`#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${h} +X ${w}\n`)]

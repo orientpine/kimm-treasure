@@ -36,7 +36,7 @@ if (word === '1등') {
   if (!top) console.log('기록이 없어요.')
   else {
     console.log(`${now < end || waiting ? '지금' : '최종'} 1등: ${top.nick}, ${top.score}점`)
-    for (const r of store.ranked().filter(r => r.nick === top.nick)) { console.log(`\n[${r.mode}] 판 ${r.run}`); if (r.run) look(r.run) }
+    for (const r of store.ranked().filter(r => r.nick === top.nick)) { console.log(`\n[${r.mode}] 판 ${r.run}`); if (r.run) look(r.run); else console.log('이 판은 발자취가 없어 다시 돌려 볼 수 없어요.') }
     console.log('\n달린 자취가 이상하면: bun server/winners.ts 빼기 <판>\n본인 확인: bun server/winners.ts <그 사람이 말한 확인 코드>')
   }
   process.exit()
