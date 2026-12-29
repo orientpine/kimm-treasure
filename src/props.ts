@@ -196,7 +196,7 @@ const street = (tex: Textures) => {
   const sn = shrub.attributes.normal, up = new THREE.Vector3()
   for (let i = 0; i < sp.count; i++) { up.set(sp.getX(i), sp.getY(i) + 0.25, sp.getZ(i)).normalize(); sn.setXYZ(i, up.x, up.y, up.z) }
   // clipped beds in front of R1
-  for (const [a, b] of [[[-21.5, 109.6], [4.5, 96]], [[-22.4, 57.5], [-18, 71.5]], [[-47.5, 104], [-53.5, 92.5]]] as [Pt, Pt][]) {
+  for (const [a, b] of [[[-21.5, 109.6], [4.5, 96]], [[-22.4, 57.5], [-18, 71.5]]] as [Pt, Pt][]) {
     const n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.05)
     for (let i = 0; i <= n; i++) { const x = a[0] + ((b[0] - a[0]) * i) / n, z = a[1] + ((b[1] - a[1]) * i) / n; cl.push(mat4(x, heightAt(x, z) + 0.3, z, i * 2.1, 0.8 + (i % 3) * 0.06)) }
   }

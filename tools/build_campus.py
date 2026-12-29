@@ -176,7 +176,7 @@ BOUND = [(228,1356),(206,1290),(176,1210),(140,1110),(132,1010),(116,955),(220,8
 SPAWN = mpx(-233.6, 162.7)
 
 W = H = 1792
-PARK.append((COURT, [[*mpx(-49.5,85), *mpx(-38,100.5)], [*mpx(-45,75), *mpx(-27,70.8)]]))
+PARK.append((COURT, [[*mpx(-44.5,95), *mpx(-35.5,106.5)], [*mpx(-45,75), *mpx(-27,70.8)]]))
 SS = 2
 def mask(draw_fn, blur=0):
     im = Image.new('L', (W*SS, H*SS)); draw_fn(ImageDraw.Draw(im))

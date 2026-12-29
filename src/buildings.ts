@@ -240,10 +240,11 @@ export const buildCampus = (tex: Textures, sky: THREE.Texture, turn: number) => 
       continue
     }
     if (b.code === 'R3') {
-      const r = solid(p, b.h, 4, 'dorm', 'white', b.door!, [], y)
+      const main = solid(p, b.h, 4, 'dorm', 'white', null, [], y)
       look = { wall: [0.36, 0.09, 0.07], base: [0.3, 0.08, 0.06] }
-      const cx = (p[3][0] + p[12][0]) / 2, cz = (p[3][1] + p[12][1]) / 2, big = (q: Pt, k: number): Pt => [cx + (q[0] - cx) * k, cz + (q[1] - cz) * k]
-      solid([big(p[3], 1.03), big(p[4], 1.03), big([(p[11][0] + p[10][0]) / 2, (p[11][1] + p[10][1]) / 2], 1.03), big(p[12], 1.03)], b.h + 1.6, 4, 'dorm', 'white', null, [], y)
+      const f = along(p[12], p[11]), side = f.n[0] * (p[4][0] - p[12][0]) + f.n[2] * (p[4][1] - p[12][1]) > 0 ? -1 : 1
+      const r = solid([[0.6, 0.5], [f.L - 0.6, 0.5], [f.L - 0.6, -8], [0.6, -8]].map(([s, o]): Pt => { const q = f.at(s, 0, o * side); return [q[0], q[2]] }), b.h + 1.6, 4, 'dorm', 'white', b.door!, [], y)
+      label(b, main.poly, main.ground, -1, 0)
       label(b, r.poly, r.ground, r.di, r.dt)
       continue
     }
