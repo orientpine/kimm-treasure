@@ -21,7 +21,7 @@ export type Judge = {
   /** Turns a stored run into something to race against that cannot be handed in again. Contests without ghosts leave it out. */
   ghost?: (mode: string, trace: string) => string
   /** Whether a run was copied from another player's. */
-  copied?: (trace: string, other: string) => boolean
+  copied?: (trace: string, others: { run: string; trace: string }[]) => boolean
   check: (t: Issued, trace: string, longest: number) => { ms: number; score: number; found: number } | string
 }
 
@@ -99,7 +99,7 @@ export class Game {
     if (this.refused.has(t.run)) return nope('이미 확인이 끝난 판이에요.')
     const run = this.judge.check(t, m.trace, Math.min(MAX_RUN_MS, now - t.issuedAt + CLOCK_SLACK_MS))
     if (typeof run === 'string') return refuse(run)
-    if (this.judge.copied && this.store.others(t.mode, pid).some(o => this.judge.copied!(m.trace, o))) return refuse('다른 사람의 기록과 같아서 넣지 못했어요.')
+    if (this.judge.copied?.(m.trace, this.store.others(t.mode, pid))) return refuse('다른 사람의 기록과 같아서 넣지 못했어요.')
     const inTime = now <= this.deadline, inGrace = !inTime && now <= this.deadline + GRACE_MS, endsInTime = (from: number) => from + run.ms <= this.deadline
     const proven = t.goAt !== null && t.heardAt !== null && t.heardAt - t.goAt <= PROMPT_MS && endsInTime(t.goAt), possible = endsInTime(Math.max(t.issuedAt, t.goAt === null ? 0 : t.goAt - SIGNAL_DOUBT_MS))
     const result = { ...run, saved: inTime || (inGrace && proven), held: inGrace && !proven && possible }

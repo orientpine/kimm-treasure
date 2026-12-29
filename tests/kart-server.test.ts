@@ -7,7 +7,7 @@ const box = mkdtempSync(join(tmpdir(), 'kart-')), port = 20_000 + Math.floor(Mat
 let server: ReturnType<typeof Bun.spawn>
 beforeAll(async () => {
   mkdirSync(join(box, 'dist')); writeFileSync(join(box, 'dist/kart.html'), '<title>race</title>'); writeFileSync(join(box, 'secret.txt'), 'no')
-  const p = Bun.spawn(['bun', join(import.meta.dir, '../server/kart.ts')], { env: { ...process.env, PORT: String(port), SOCKET: '', DATA_DIR: join(box, 'data'), DIST_DIR: join(box, 'dist') }, stdout: 'pipe', stderr: 'inherit' })
+  const p = Bun.spawn(['bun', join(import.meta.dir, '../server/kart.ts')], { env: { ...process.env, PORT: String(port), SOCKET: '', DEADLINE_MS: String(Date.now() + 3_600_000), DATA_DIR: join(box, 'data'), DIST_DIR: join(box, 'dist') }, stdout: 'pipe', stderr: 'inherit' })
   server = p
   for await (const line of p.stdout.pipeThrough(new TextDecoderStream())) if (line.includes('kart on')) break
 })

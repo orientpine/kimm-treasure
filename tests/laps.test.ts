@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { FEEL, spawn, step, type Input } from '../shared/kart'
 import { pilot } from '../shared/pilot'
 import { type Answer, type Result, type Ticket, type Welcome } from '../shared/rules'
-import { msOf, PACE, pathOf, readPath, readTape, rerun, sameHand, writeTape } from '../shared/tape'
+import { movesOf, msOf, PACE, pathOf, readPath, readTape, rerun, sameHand, writeTape } from '../shared/tape'
 import { track, tracks } from '../shared/tracks'
 import { Game } from '../server/game'
 import { Laps } from '../server/laps'
@@ -75,11 +75,22 @@ test('nobody can win with what the ghosts show: no buttons in it, and a copied r
   expect(why(drive(b, 'short', quick.short))).toContain('다른 사람의 기록과 같아서')
   // nudging a few buttons does not make it one's own
   const edited = quick.short.tape.map((i, n) => (n % 40 === 0 ? { ...i, steer: Math.max(-15, i.steer - 1) } : i))
-  expect(sameHand(writeTape(edited), quick.short.text)).toBe(true)
-  expect(sameHand(slow.short.text, quick.short.text)).toBe(false)
+  const like = (a: string, b: string) => sameHand(movesOf(a), movesOf(b))
+  expect(like(writeTape(edited), quick.short.text)).toBe(true)
+  // nor does starting a moment later
+  expect(like(writeTape([...quick.short.tape.slice(0, 5), quick.short.tape[5], quick.short.tape[5], ...quick.short.tape.slice(6)]), quick.short.text)).toBe(true)
+  expect(like(slow.short.text, quick.short.text)).toBe(false)
   expect(drive(b, 'short', slow.short)).toMatchObject({ saved: true })
   const path = readPath(pathOf(t, quick.short.tape))
   expect(path).toHaveLength(Math.ceil(quick.short.ticks / PACE))
+})
+
+test('checking a run against hundreds of others does not hold up live races', () => {
+  const judge = new Laps(), others = Array.from({ length: 400 }, (_, i) => ({ run: `r${i}`, trace: quick.short.text.replace(/(\d)\./g, (_, d) => ((+d + i) % 10) + '.') }))
+  judge.copied(slow.short.text, others)
+  const t0 = performance.now()
+  expect(judge.copied(slow.short.text, others)).toBe(false)
+  expect(performance.now() - t0).toBeLessThan(100)
 })
 
 test('a player may drive the same way twice', () => {

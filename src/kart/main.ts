@@ -125,10 +125,11 @@ const alone = async () => {
   go.disabled = false; go.textContent = '달리기'
   if (why && /닉네임|한글|이미/.test(why)) { $('why').textContent = why; return }
   race0()
+  goAt = performance.now() + LIGHTS * TICK * 1000
   const own = g && 'tape' in g ? readTape(g.tape, 60 * 600) ?? [] : [], path = g?.path ? readPath(g.path) : []
   if (g && own.length + path.length) { const r = new Race(course, 1, false), who = r.join(99, g.nick, 3 - (kind % 4), 0); ghost = { race: r, avatar: new Avatar(who, scene, true, true), tape: own, path } }
   // a run no thumb has driven gets no ticket
-  ticket = auto || replay ? null : records.start(course.id, performance.now() + LIGHTS * TICK * 1000)
+  ticket = auto || replay ? null : records.start(course.id, goAt)
   say(ticket ? '기록전! 순위에 올라가요' : records.closed ? '마감 뒤라 연습이에요' : nick() ? '연결이 약해 연습이에요' : '닉네임을 쓰면 순위에 올라가요', 2400)
 }
 const race0 = (list?: Entry[], seed?: number) => {
@@ -164,7 +165,8 @@ const finish = () => {
     if (record) { save(`best-${course.id}`, String(t)); save(`tape-${course.id}`, writeTape(tape)) }
     $('how').innerHTML = `기록 <b>${clock(t)}</b> · 가장 빠른 바퀴 <b>${clock(best)}</b>${mode === 'party' ? `<br>별 ${gain ? `<b>+${gain}</b> ` : ''}모두 ${stars}개 · <b>${titleOf(stars)}</b> · ${nextTitle(stars)}` : ''}${mode === 'solo' ? (record ? ' · <b>내 최고 기록!</b>' : ` · 내 최고 ${clock(old)}`) : ''}`
     if (mode === 'solo' && ticket) {
-      const add = (s: string) => { $('how').append(document.createElement('br'), s) }
+      const news = Object.assign(document.createElement('span'), { textContent: '기록을 보내는 중이에요…' }), add = (s: string) => { news.textContent = s }
+      $('how').append(document.createElement('br'), news)
       records.finish(ticket, course.id, writeTape(tape), msOf(t), o => add(typeof o === 'string' ? o || '신호가 약해 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.' : o.held ? '늦게 도착해 운영자가 확인한 뒤 넣어요.' : o.saved ? `순위에 올랐어요. 이 코스 ${o.rank}위${o.best ? '' : ' (내 최고 기록 기준)'}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.'))
     }
     results()
@@ -294,9 +296,9 @@ const frame = (now: number) => {
   if (now - fpsAt > 1000) { fps = (frames * 1000) / (now - fpsAt); frames = 0; fpsAt = now; if (governor.second(fps)) resize() }
   if (running) {
     owed += dt
-    if (goAt && link) {
-      // everyone counts from the same moment on the server's clock
-      const since = (link.now(now) - goAt) / 1000, due = since < 0 ? LIGHTS + Math.floor(since / TICK) : LIGHTS + since / TICK, at = waiting > 0 ? LIGHTS - waiting : LIGHTS + race.tick
+    if (goAt && !filming && (link || mode === 'solo')) {
+      // everyone counts from the same moment on the server's clock; a time trial runs on the real clock too, so leaving the page does not stop it
+      const since = ((link ? link.now(now) : now) - goAt) / 1000, due = since < 0 ? LIGHTS + Math.floor(since / TICK) : LIGHTS + since / TICK, at = waiting > 0 ? LIGHTS - waiting : LIGHTS + race.tick
       owed = Math.min(10, Math.max(0, (due - at) * TICK))
     }
     while (owed >= TICK) { owed -= TICK; tick(filming ? Infinity : now - owed * 1000) }

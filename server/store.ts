@@ -131,7 +131,7 @@ export class Store {
   }
 
   /** The kept runs of everyone else in this mode. */
-  others(mode: string, pid: string) { return this.db.query<{ trace: string }, [string, string]>('SELECT trace FROM tickets WHERE mode=? AND pid<>? AND trace IS NOT NULL ORDER BY came_at DESC LIMIT 400').all(mode, pid).map(r => r.trace) }
+  others(mode: string, pid: string) { return this.db.query<{ run: string; trace: string }, [string, string]>('SELECT run, trace FROM tickets WHERE mode=? AND pid<>? AND trace IS NOT NULL ORDER BY came_at DESC LIMIT 400').all(mode, pid) }
 
   /** A record to race against: the best one, or the next one above this player's own. */
   ghost(mode: string, pid: string | null, who: 'top' | 'above') {
