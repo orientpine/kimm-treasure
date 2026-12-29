@@ -4,9 +4,11 @@ const REMOTE = 'https://ori0a83.taila51692.ts.net/kimm-treasure'
 const base = location.hostname.endsWith('github.io') ? REMOTE : `${location.origin}/kimm-treasure`
 const KEY = 'kimm-treasure'
 
-const slot = (name: string) => ({
-  get: () => localStorage.getItem(`${KEY}-${name}`) ?? '',
-  set: (v: string) => localStorage.setItem(`${KEY}-${name}`, v),
+/** What the phone's storage would not take, because it is full or blocked, lives here until the page closes. */
+const memory = new Map<string, string>()
+export const slot = (name: string) => ({
+  get: () => { try { return memory.get(name) ?? localStorage.getItem(`${KEY}-${name}`) ?? '' } catch { return '' } },
+  set: (v: string) => { try { localStorage.setItem(`${KEY}-${name}`, v); memory.delete(name) } catch { memory.set(name, v) } },
 })
 export const token = slot('token'), nick = slot('nick'), bestTrace = (mode: string) => slot(`trace-${mode}`)
 
@@ -51,18 +53,25 @@ const readKept = (): Kept[] => JSON.parse(kept.get() || '[]')
 
 /** Finished runs stay on the phone until the server has answered for them; one that gets no answer never holds up the rest. */
 export const keep = (k: Kept) => kept.set(JSON.stringify([...readKept(), k].slice(-12)))
-let sending = false
+let sending = false, again = false
+/** True when some run got no answer. A call during another one makes that one go round again. */
 export const sendKept = async (onResult: (r: Result) => void, onRefused: (run: string, why: string) => void, patience = 20_000) => {
-  if (sending || !token.get()) return
+  again = true
+  if (sending || !token.get()) return false
   sending = true
+  let failed = false
   try {
-    for (const k of readKept()) {
-      const a: Answer | null = k.trace.length > MAX_TRACE ? { t: 'nope', why: '기록이 너무 길어서 보낼 수 없어요.' } : await ask({ t: 'finish', token: token.get(), ...k }, patience).catch(() => null)
-      if (!a) { patience = 0; continue }
-      kept.set(JSON.stringify(readKept().filter(o => o.run !== k.run)))
-      if (a.t === 'result') onResult(a)
-      else if (a.t === 'nope') onRefused(k.run, a.why)
+    while (again) {
+      again = failed = false
+      for (const k of readKept()) {
+        const a: Answer | null = k.trace.length > MAX_TRACE ? { t: 'nope', why: '기록이 너무 길어서 보낼 수 없어요.' } : await ask({ t: 'finish', token: token.get(), ...k }, patience).catch(() => null)
+        if (!a) { patience = 0; failed = true; continue }
+        kept.set(JSON.stringify(readKept().filter(o => o.run !== k.run)))
+        if (a.t === 'result') onResult(a)
+        else if (a.t === 'nope') onRefused(k.run, a.why)
+      }
     }
+    return failed
   } finally {
     sending = false
   }

@@ -29,6 +29,16 @@ test('a run that gets no answer stays on the phone and the ones behind it still 
   expect([done, refused, net.unsent()]).toEqual([['second', 'third'], ['huge'], 1])
 })
 
+test('a run finished while another is on its way goes out right after it, even when the phone cannot store it', async () => {
+  const done: string[] = [], first = net.sendKept(r => done.push(r.run), () => {}, 0), full = localStorage.setItem
+  localStorage.setItem = () => { throw new Error('quota') }
+  net.keep({ run: 'next', trace: '1,0,0;' })
+  expect(await net.sendKept(() => {}, () => {}, 0)).toBe(false)
+  expect(await first).toBe(true)
+  localStorage.setItem = full
+  expect([done, net.unsent()]).toEqual([['next'], 1])
+})
+
 test('the start signal is repeated until the server hears it, dated from the real start', async () => {
   deaf = 1
   heard.length = 0

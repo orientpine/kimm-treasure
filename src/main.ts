@@ -6,7 +6,7 @@ import { readTrace, record, Run, Trace, unseal } from '../shared/run'
 import { buildCampus } from './buildings'
 import { startDiag } from './diag'
 import { grassMask, paint, terrain, type Textures } from './ground'
-import { ask, bestTrace, keep, nick, sendKept, token, unsent, signalStart } from './net'
+import { ask, bestTrace, keep, nick, sendKept, token, unsent, signalStart, slot } from './net'
 import { Player, Walls } from './player'
 import { props } from './props'
 import { Governor, quality, settings } from './quality'
@@ -113,10 +113,11 @@ const openMenu = () => {
   if (code) { $('enter').hidden = true; $('modes').hidden = false }
   refresh(); showBoards()
 }
+const seenHint = slot('hint')
 let hintTimer = 0
 const enterWorld = () => {
   menuOpen = false; player.live = true
-  $('hint').hidden = !quality.phone || localStorage.getItem('kimm-treasure-hint') === 'done'
+  $('hint').hidden = !quality.phone || seenHint.get() === 'done'
   clearTimeout(hintTimer)
   hintTimer = window.setTimeout(() => { $('hint').hidden = true }, 7000)
   $('menu').hidden = $('result').hidden = true
@@ -137,8 +138,8 @@ const flush = () => sendKept(r => {
   if (result?.id === r.run) result.view.done(r)
   else if (r.held) toast(`보관해 둔 ${modeName(r.mode)} 기록은 운영자가 확인한 뒤 순위에 넣어요.`, '', 5000)
   else if (r.saved) toast(`보관해 둔 ${modeName(r.mode)} 기록을 보냈어요.`)
-}, (id, why) => { if (result?.id === id) result.view.say(why); else toast(why, 'bad', 3500) }).then(() => {
-  if (unsent() && result && !$('result').hidden) result.view.say('신호가 약해서 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.')
+}, (id, why) => { if (result?.id === id) result.view.say(why); else toast(why, 'bad', 3500) }).then(failed => {
+  if (failed && unsent() && result && !$('result').hidden) result.view.say('신호가 약해서 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.')
 })
 
 /** One unused ticket per mode, refilled by every answer that carries new ones. */
@@ -268,8 +269,7 @@ press('quit', () => openMenu())
 press('eye', switchView)
 window.addEventListener('keydown', e => { if (e.code === 'KeyV' && !e.repeat && player.live) switchView() })
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) toast('마우스를 움직여 둘러봐요. V는 시점 바꾸기, Esc는 마우스 풀기', '', 3000) })
-const HINT = 'kimm-treasure-hint'
-player.onTurned = () => { if (!$('hint').hidden) { $('hint').hidden = true; localStorage.setItem(HINT, 'done') } }
+player.onTurned = () => { if (!$('hint').hidden) { $('hint').hidden = true; seenHint.set('done') } }
 const muteLabel = () => { $('mute').textContent = soundOn() ? '소리 끄기' : '소리 켜기' }
 press('mute', () => { toggleSound(); muteLabel() })
 muteLabel()
