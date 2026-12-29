@@ -20,6 +20,7 @@ export const pilot = (t: Track, f: Feel, k: Kart, who: Nature): Input => {
   if (k.drift) {
     // hold it while the road still bends that way and the nose has not swung past the target
     const into = off * k.drift
+    // 0.3 s of patience before a level was the quickest of those tried, although it lets go late on a short bend
     drift = into > -0.3 && (-bend * k.drift > 0.16 || f.charge.some(c => k.charge > c - 0.3 && k.charge < c + 0.05))
     steer = Math.max(-1, Math.min(1, off * 3.4))
   } else if (k.air > 0.2) drift = who.skill > 0.6 && !k.trick

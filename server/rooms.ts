@@ -3,7 +3,7 @@ import { ITEMS, Race, type Happening } from '../shared/race'
 import { drive, RIVALS } from '../shared/rival'
 import { cleanNick } from '../shared/rules'
 import { MACHINES } from '../shared/machines'
-import { track, type Track } from '../shared/tracks'
+import { track, tracks, type Track } from '../shared/tracks'
 import { pack, SIZE, unpack, type Entry, type Hear, type Say } from '../shared/wire'
 
 export const SEATS = 8
@@ -157,7 +157,7 @@ export class Rooms {
     if (m.t === 'ping') { if (!Number.isFinite(m.at)) return false; s.send(JSON.stringify({ t: 'pong', at: m.at, now } satisfies Hear)) }
     else if (m.t === 'did' && Array.isArray(m.list)) s.room?.hear(s, m.list)
     else if (m.t === 'back' && !s.room) return typeof m.key === 'string' && typeof m.why === 'string' && this.back(line, m.key, m.why.slice(0, 120))
-    else if (m.t === 'join' && !s.room) return typeof m.course === 'string' && Number.isInteger(m.kind) && this.join(s, m)
+    else if (m.t === 'join' && !s.room) return tracks.some(t => t.id === m.course) && Number.isInteger(m.kind) && this.join(s, m)
     return true
   }
 

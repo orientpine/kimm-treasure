@@ -148,7 +148,7 @@ const race0 = (list?: Entry[], seed?: number) => {
 let replayAt = 0
 /** The first race on a phone teaches one thing at a time, and waits until it has been done. */
 let learn = 9, learnAt = 0
-const LESSONS: [string, () => boolean][] = [['<b>왼쪽</b>에 엄지를 대고 좌우로 밀어요', () => Math.abs(input.steer) > 5], ['<b>오른쪽을 누른 채</b> 돌아 미끄러져요', () => me.k.drift !== 0 && me.k.charge > 0.5], ['파란 불꽃이 나면 손을 떼요. <b>부스터!</b>', () => me.k.boost > 0]]
+const LESSONS: [string, () => boolean][] = [['<b>왼쪽</b>에 엄지를 대고 좌우로 밀어요', () => Math.abs(input.steer) > 5], ['<b>오른쪽을 누른 채</b> 돌아 미끄러져요', () => me.k.drift !== 0 && me.k.charge > feel.charge[0] * 0.9], ['파란 불꽃이 나면 손을 떼요. <b>부스터!</b>', () => me.k.boost > 0]]
 const teach = () => {
   const l = LESSONS[learn], el = $('teach')
   if (!l || over) { el.hidden = true; return }

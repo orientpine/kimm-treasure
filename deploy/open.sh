@@ -10,6 +10,8 @@ cd "$(dirname "$0")/.."
 root="$HOME/.local/share/kimm-kart-test"; mark="$root/opened"; page=https://github.com/orientpine/kimm-treasure.git
 way() { tailscale funnel "$@" >/dev/null; }
 # closing a path that is already closed is fine; one that stays open is not
+# in the contest the server sends whoever comes this way on to the page
+trial() { way --bg --https=443 --set-path=/kimm-kart-test http://127.0.0.1:8841/kimm-kart-test; }
 shut() { way --https=443 --set-path="$1" off 2>/dev/null || true; local s; s="$(tailscale serve status --json)" || { echo "터널 상태를 읽지 못했어요."; exit 1; }; if grep -q "\"$1\"" <<<"$s"; then echo "$1 길이 닫히지 않았어요."; exit 1; fi; }
 build() {
   rm -rf dist-open
@@ -41,7 +43,7 @@ case "${1:-}" in
   [ -e "$b/done" ] || { echo "열거나 되돌리다가 멈춘 상태예요. 먼저 bash deploy/open.sh --undo"; exit 1; }
   if [ "$(rules)" != "$(cat "$root/data/contest")" ] && [ "${2:-}" != --empty-boards ]; then echo "$emptied"; exit 1; fi
   # the page is ready before the server changes, so only publishing it can still fail in between
-  build; OPENING=1 bash deploy/kart-test.sh; rules > "$root/data/contest"; bash deploy/page.sh dist-open; echo "새 판을 올렸어요." ;;
+  build; OPENING=1 bash deploy/kart-test.sh; rules > "$root/data/contest"; bash deploy/page.sh dist-open; trial; echo "새 판을 올렸어요." ;;
 --yes)
   if [ -n "$b" ]; then if [ -e "$b/done" ]; then echo "이미 열려 있어요. 고친 판을 올리려면 --update, 되돌리려면 --undo"; else echo "열거나 되돌리다가 멈춘 상태예요. 먼저 bash deploy/open.sh --undo"; fi; exit 1; fi
   if [ -d "$root/contest" ] && [ "$(rules)" != "$(cat "$root/contest/contest")" ] && [ "${2:-}" != --empty-boards ]; then echo "$emptied"; exit 1; fi
@@ -57,12 +59,13 @@ case "${1:-}" in
   for _ in $(seq 40); do curl -fsS -m 3 https://ori0a83.taila51692.ts.net/kimm-kart/health >/dev/null 2>&1 && break; sleep .5; done
   curl -fsS -m 3 https://ori0a83.taila51692.ts.net/kimm-kart/health; echo
   bash deploy/page.sh dist-open
+  trial
   touch "$b/done"
   echo "열었어요. 백업 $b"; echo "되돌리기: cd $PWD && bash deploy/open.sh --undo" ;;
 --undo)
   [ -n "$b" ] || { echo "열려 있지 않아요."; exit 1; }
   sha="$(cat "$b/page")"; rm -f "$b/done"
-  way --bg --https=443 --set-path=/kimm-kart-test http://127.0.0.1:8841/kimm-kart-test
+  trial
   rm -rf .pages; git clone -qb gh-pages "$page" .pages
   ( cd .pages; git config user.name orientpine; git config user.email 32758428+orientpine@users.noreply.github.com
     # the old page comes back as a new commit; history is never rewritten

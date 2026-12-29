@@ -3,16 +3,16 @@ import { level, speedOf, wrap, type Feel, type Kart } from '../../shared/kart'
 import type { Racer } from '../../shared/race'
 import type { Track } from '../../shared/tracks'
 import { FONT } from '../gate'
-import { build, type Machine } from './machines'
+import { build, keep, type Machine } from './machines'
 import type { Marks, Sparkle } from './sparkle'
 
 const SPARK = [[0.6, 0.6, 0.62], [0.25, 0.7, 1], [1, 0.6, 0.1], [1, 0.25, 0.65]] as const
 const bubble = new THREE.MeshPhysicalMaterial({ color: 0x7fe0ff, transparent: true, opacity: 0.28, roughness: 0.05, emissive: 0x2299ff, emissiveIntensity: 0.5, depthWrite: false })
 const mist = new THREE.MeshLambertMaterial({ color: 0xbfe6ff, emissive: 0x3a9bd8, emissiveIntensity: 0.5, transparent: true, opacity: 0.42, depthWrite: false })
-const ball = new THREE.SphereGeometry(1.45, 20, 14)
+const ball = keep(new THREE.SphereGeometry(1.45, 20, 14))
 
 /** The dark patch where a machine meets the road; real shadows are soft there, and slow phones have none. */
-const contact = new THREE.PlaneGeometry(3.1, 2.1).rotateX(-Math.PI / 2).translate(-0.05, 0.035, 0)
+const contact = keep(new THREE.PlaneGeometry(3.1, 2.1).rotateX(-Math.PI / 2).translate(-0.05, 0.035, 0))
 let dark: THREE.MeshBasicMaterial | null = null
 const darkness = () => {
   if (dark) return dark
@@ -51,7 +51,11 @@ export class Avatar {
     if (this.tag) scene.add(this.tag)
     scene.add(this.machine.root)
   }
-  remove(scene: THREE.Scene) { scene.remove(this.machine.root); if (this.tag) { scene.remove(this.tag); this.tag.material.map?.dispose(); this.tag.material.dispose() } }
+  remove(scene: THREE.Scene) {
+    scene.remove(this.machine.root)
+    // what only this machine used goes; wheels and the like are kept for the next one
+    this.machine.root.traverse(o => { if (!(o instanceof THREE.Mesh)) return; if (o instanceof THREE.InstancedMesh) o.dispose(); if (!o.geometry.userData.shared) o.geometry.dispose() })
+    if (this.tag) { scene.remove(this.tag); this.tag.material.map?.dispose(); this.tag.material.dispose() } }
   /** Its owner has just said it is somewhere else than drawn: keep the picture where it is and let it glide over. */
   shift(from: Kart) {
     const k = this.racer.k, dx = from.x - k.x, dy = from.y - k.y, dz = from.z - k.z, da = wrap(from.a - k.a)

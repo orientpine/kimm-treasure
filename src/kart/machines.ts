@@ -17,6 +17,8 @@ export type Machine = { root: THREE.Group; body: THREE.Group; pose: (p: Pose) =>
   /** What it leaves behind: tyre marks and dust unless said; a blue magnetic field; clean air in place of dust. */
   trail?: 'field' | 'clean' }
 
+/** Marks a shape as used by more than one machine, so that taking one away leaves it be. */
+export const keep = <T extends THREE.BufferGeometry>(g: T) => { g.userData.shared = true; return g }
 const mesh = (m: Mesher, mat: THREE.Material = paint, shadow = true) => { const o = new THREE.Mesh(m.geometry(), mat); o.castShadow = shadow; o.receiveShadow = true; return o }
 const rod = (m: Mesher, a: V3, b: V3, w: number, c: RGB) => {
   const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = d.clone().normalize(), u = new THREE.Vector3(0, 0, 1).cross(n); if (u.lengthSq() < 1e-4) u.set(0, 1, 0); u.normalize()
@@ -77,7 +79,7 @@ const wheel = (r: number, w: number, hub: RGB, lugs = 0.05) => {
       }
     }
     for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const a = (i / 6) * Math.PI * 2; m.box(Math.cos(a) * r * 0.32, Math.sin(a) * r * 0.32 - r * 0.035, s * w * 0.36, r * 0.07, r * 0.07, w * 0.1, 0, mix(hub, 0.3)) }
-    wheels.set(key, g = m.geometry())
+    wheels.set(key, g = keep(m.geometry()))
   }
   const o = new THREE.Mesh(g, rubber), pivot = new THREE.Group()
   o.castShadow = true; pivot.add(o)
@@ -102,7 +104,7 @@ const crawler = () => {
       const band = (p: number[], q: number[], h: number, col: RGB, wide: number) => { const n: V3 = [(p[2] + q[2]) / 2, (p[3] + q[3]) / 2, 0]; m.quad([[p[0] + p[2] * h, p[1] + p[3] * h, -wide], [q[0] + q[2] * h, q[1] + q[3] * h, -wide], [q[0] + q[2] * h, q[1] + q[3] * h, wide], [p[0] + p[2] * h, p[1] + p[3] * h, wide]], n, UV, col); for (const s of [-1, 1]) m.quad([[p[0] + p[2] * h, p[1] + p[3] * h, s * wide], [q[0] + q[2] * h, q[1] + q[3] * h, s * wide], [q[0] - q[2] * 0.05, q[1] - q[3] * 0.05, s * wide], [p[0] - p[2] * 0.05, p[1] - p[3] * 0.05, s * wide]], [0, 0, s], UV, col) }
       band(a, b, 0.045, [0.16, 0.16, 0.175], w / 2); band(b, c, 0.005, [0.03, 0.03, 0.035], w / 2 - 0.02)
     }
-    return m.geometry()
+    return keep(m.geometry())
   })
   const o = new THREE.Mesh(belts[0], rubber); o.castShadow = true
   let gone = Math.random()
@@ -270,8 +272,8 @@ const humanoid = (c: RGB): Machine => {
 
 /** Two wheels made of a chain of blocks held by spokes. Hard they are round; let loose they ripple and settle over the ground. */
 const BLOCKS = 24
-const blockShape = (() => { let g: THREE.BufferGeometry | null = null; return () => { if (!g) { const m = new Mesher(); slab(m, 0, -0.02, 0, 0.135, 0.06, 0.17, [0.09, 0.09, 0.1], 0.018); slab(m, 0, -0.055, 0, 0.1, 0.04, 0.12, [1, 0.5, 0.04], 0.012); g = m.geometry() } return g } })()
-const spokeShape = (() => { let g: THREE.BufferGeometry | null = null; return () => { if (!g) { const m = new Mesher(); m.box(0.5, -0.5, 0, 1, 1, 1, 0, STEEL); g = m.geometry() } return g } })()
+const blockShape = (() => { let g: THREE.BufferGeometry | null = null; return () => { if (!g) { const m = new Mesher(); slab(m, 0, -0.02, 0, 0.135, 0.06, 0.17, [0.09, 0.09, 0.1], 0.018); slab(m, 0, -0.055, 0, 0.1, 0.04, 0.12, [1, 0.5, 0.04], 0.012); g = keep(m.geometry()) } return g } })()
+const spokeShape = (() => { let g: THREE.BufferGeometry | null = null; return () => { if (!g) { const m = new Mesher(); m.box(0.5, -0.5, 0, 1, 1, 1, 0, STEEL); g = keep(m.geometry()) } return g } })()
 const morphing = (c: RGB): Machine => {
   const root = new THREE.Group(), body = new THREE.Group(), m = new Mesher(), hub = new Mesher(), R = 0.52, Z = 0.6
   slab(m, -0.02, 0.4, 0, 0.62, 0.2, 0.6, [0.12, 0.13, 0.15], 0.05); slab(m, 0, 0.44, 0, 0.5, 0.1, 0.63, c, 0.03); rod(m, [0, 0.52, -Z], [0, 0.52, Z], 0.1, STEEL)
