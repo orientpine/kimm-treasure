@@ -65,7 +65,10 @@ const stretch = (track: Pt[], conc: Mesher, rail: Mesher, piers: Pt[]) => {
       rail.quad([A(o * 0.75, 0), B(o * 0.75, 0), B(o * 0.75, 0.3), A(o * 0.75, 0.3)], o > 0 ? neg : side, uv, BEAM); rail.quad([A(o * 0.75, -0.28), B(o * 0.75, -0.28), B(o * 1.25, -0.28), A(o * 1.25, -0.28)], [0, -1, 0], uv, [0.2, 0.22, 0.3])
     }
     while (nextPier < run + L) {
-      const p = a.clone().lerp(b, (nextPier - run) / L), g = heightAt(p.x, p.z), yaw = Math.atan2(-(b.z - a.z), b.x - a.x)
+      const p = a.clone().lerp(b, (nextPier - run) / L)
+      // no pier in a doorway
+      if (campus.buildings.some(o => o.door && Math.hypot(o.door[0] - p.x, o.door[1] - p.z) < 8)) { nextPier += 2; continue }
+      const g = heightAt(p.x, p.z), yaw = Math.atan2(-(b.z - a.z), b.x - a.x)
       if (!campus.buildings.some(bd => inPoly(p.x, p.z, bd.poly))) {
         piers.push([p.x, p.z])
         const top = p.y - 1.5
