@@ -86,7 +86,7 @@ export class Store {
   /** Runs that came after the deadline without clear proof of when they started, waiting for a person to decide. */
   held() {
     return this.db.query<{ run: string; nick: string; mode: string; ms: number; score: number; issuedAt: number; goAt: number | null; cameAt: number }, []>(`SELECT run, nick, mode, result->>'ms' ms, result->>'score' score, issued_at issuedAt, go_at goAt, came_at cameAt
-      FROM tickets JOIN players USING(pid) WHERE result->>'held' = 1 ORDER BY came_at`).all()
+      FROM tickets JOIN players USING(pid) WHERE result->>'held' = 1 ${this.key ? `AND map='${this.key}'` : ''} ORDER BY came_at`).all()
   }
 
   /** Puts a held run on the board, or turns down a held or ranked one. False when there is no such run. */
