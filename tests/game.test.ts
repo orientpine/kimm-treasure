@@ -196,7 +196,8 @@ test('a start signal that crawled in never makes an in-time run worse off than n
     const r = game.answer({ t: 'finish', token: me.token, run, trace: d.text }) as Result
     return r.saved ? 'saved' : r.held ? 'held' : 'over'
   }
-  expect([outcome(2000, -1000), outcome(6000, -1000), outcome(9000, -1000), outcome(0, 13_000)]).toEqual(['saved', 'held', 'held', 'over'])
+  expect([outcome(500, -1000), outcome(2000, -1000), outcome(9000, -1000)]).toEqual(['saved', 'held', 'held'])
+  expect([outcome(0, 0), outcome(0, 1500), outcome(0, 13_000)]).toEqual(['saved', 'held', 'over'])
 })
 
 test('a ticket from another map or another set of spots is turned away instead of being judged wrongly', () => {

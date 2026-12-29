@@ -75,7 +75,7 @@ self.onmessage = async (e: MessageEvent<{ group: Group; nick: string; port: numb
   net.token.set(net.newToken())
   const me = await net.ask({ t: 'join', nick, token: net.token.get() })
   if (me.t !== 'welcome') return postMessage({ got: `join ${me.t}`, wait: 0 })
-  const run = me.next.find(t => t.mode === 'c1')!.run, finish = group === 'over' ? deadline + rand(13_000, 20_000) : deadline - rand(300, 6000), go = finish - ms, back = deadline + rand(3000, 20_000)
+  const run = me.next.find(t => t.mode === 'c1')!.run, finish = group === 'over' ? deadline + rand(13_000, 20_000) : deadline - rand(1000, 6000), go = finish - ms, back = deadline + rand(3000, 20_000)
   if (group === 'silent') { await until(go - 1000); signal = false }
   await until(go)
   const began = performance.now()
