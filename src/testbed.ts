@@ -130,9 +130,10 @@ export const testBed = (tex: Textures) => {
     box(flat, a, b, c, d, -0.3, 0.45, [0.7, 0.69, 0.66]); box(flat, a + 0.03, b - 0.03, c + 0.03, d - 0.03, 0.45, 2.3, pane)
     for (const [e, side] of [[c, -1], [d, 1]]) flat.quad([P(a, 2.3, e), P(b, 2.3, e), P(b, 3.1, m), P(a, 3.1, m)], [(V[0] * side * 0.8) / l, (d - c) / 2 / l, (V[2] * side * 0.8) / l], [[0, 0], [1, 0], [1, 1], [0, 1]], [0.5, 0.6, 0.6])
     for (const [s, n] of [[a, neg(U)], [b, U]] as [number, V3][]) flat.quad([P(s, 2.3, c), P(s, 2.3, d), P(s, 3.1, m), P(s, 3.1, m)], n, [[0, 0], [1, 0], [1, 1], [0, 1]], pane)
-    for (let k = 0; k <= 5; k++) { const s = a + ((b - a) * k) / 5; box(flat, s - 0.04, s + 0.04, c - 0.02, d + 0.02, 0.45, 2.34, bar) }
-    for (const k of [0, 1, 2, 3]) { const e = c + ((d - c) * k) / 3; box(flat, a - 0.02, b + 0.02, e - 0.04, e + 0.04, 0.45, k % 3 ? 2.8 : 2.34, bar) }
-    box(flat, a - 0.02, b + 0.02, c - 0.03, d + 0.03, 2.28, 2.36, bar)
+    const post = (s: number, t: number, hi: number) => box(flat, s - 0.05, s + 0.05, t - 0.05, t + 0.05, 0.45, hi, bar)
+    for (let k = 0; k <= 5; k++) for (const e of [c, d]) post(a + ((b - a) * k) / 5, e, 2.34)
+    for (const s of [a, b]) { for (const k of [1, 2]) post(s, c + ((d - c) * k) / 3, 2.8); for (const y of [1.3, 2.28]) box(flat, s - 0.05, s + 0.05, c, d, y, y + 0.08, bar) }
+    for (const e of [c, d]) for (const y of [1.3, 2.28]) box(flat, a, b, e - 0.05, e + 0.05, y, y + 0.08, bar)
   }
   { const [a, b, c, d] = parts.store; box(sheet, a, b, c, d, 0, 2.6, [0.24, 0.34, 0.24]) }
 
