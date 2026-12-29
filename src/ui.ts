@@ -4,6 +4,8 @@ import { quality } from './quality'
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 export const secs = (ms: number) => { const s = ms / 1000, m = Math.floor(s / 60); return m ? `${m}분 ${(s - m * 60).toFixed(2)}초` : `${s.toFixed(2)}초` }
+/** Time left, rounded up once so minutes and seconds turn over together. */
+export const mmss = (ms: number) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', cls = '') => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e }
 
 export const modeName = (m: string) => (m === 'hunt' ? '보물찾기' : m === 'total' ? '종합' : campus.courses.find(c => c.id === m)?.name ?? m)

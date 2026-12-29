@@ -9,7 +9,7 @@
     "check": "tsc --noEmit",
     "test": "bun test tests",
     "dev": "bun run build && ALLOW_LOCAL=1 bun server/main.ts",
-    "deploy": "bun run check && bun run build && bash deploy/page.sh"
+    "deploy": "bun run check && bun run test && bun run build && bash deploy/page.sh"
   },
   "dependencies": {
     "three": "0.188.0"

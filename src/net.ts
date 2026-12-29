@@ -2,13 +2,14 @@ import { MAX_AGO_MS, MAX_TRACE, type Answer, type Ask, type Result } from '../sh
 
 const REMOTE = 'https://ori0a83.taila51692.ts.net/kimm-treasure'
 const base = location.hostname.endsWith('github.io') ? REMOTE : `${location.origin}/kimm-treasure`
+
 const KEY = 'kimm-treasure'
 
 /** What the phone's storage would not take, because it is full or blocked, lives here until the page closes. */
 const memory = new Map<string, string>()
-export const slot = (name: string) => ({
-  get: () => { try { return memory.get(name) ?? localStorage.getItem(`${KEY}-${name}`) ?? '' } catch { return '' } },
-  set: (v: string) => { try { localStorage.setItem(`${KEY}-${name}`, v); memory.delete(name) } catch { memory.set(name, v) } },
+export const slot = (name: string, box: () => Storage = () => localStorage) => ({
+  get: () => { try { return memory.get(name) ?? box().getItem(`${KEY}-${name}`) ?? '' } catch { return '' } },
+  set: (v: string) => { try { box().setItem(`${KEY}-${name}`, v); memory.delete(name) } catch { memory.set(name, v) } },
 })
 export const newToken = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18)))).replaceAll('+', '-').replaceAll('/', '_')
 export const token = slot('token'), nick = slot('nick'), bestTrace = (mode: string) => slot(`trace-${mode}`)

@@ -19,3 +19,19 @@ test.each(['0', '1'])('no address reaches a file outside the page (local server:
   const up = ['../server/main.ts', '..%2fserver%2fmain.ts', '%2e%2e/server/main.ts', '%2e%2e%2fserver%2fmain.ts', '..%5cserver%5cmain.ts', '../package.json', '..%2fpackage.json', '%']
   for (const path of up.flatMap(u => [`/kimm-treasure${u}`, `/kimm-treasure/${u}`, `/kimm-treasure/kimm-treasure${u}`, `/${u}`])) expect([path, await status(path)]).toEqual([path, 404])
 })
+
+test('the socket answers one question from the game page and nothing else', async () => {
+  const at = await boot('1'), url = `${at.replace('http', 'ws')}/kimm-treasure/ws`
+  const talk = (say: string[], origin = at) => new Promise<{ heard: { t: string }[]; code: number }>(done => {
+    const ws = new WebSocket(url, { headers: { origin } } as never), heard: { t: string }[] = []
+    ws.onopen = () => say.forEach(s => ws.send(s))
+    ws.onmessage = e => heard.push(JSON.parse(e.data))
+    ws.onclose = e => done({ heard, code: e.code })
+  })
+  const boards = JSON.stringify({ t: 'boards' })
+  expect(await talk([JSON.stringify({ t: 'join', nick: '소켓손님' })])).toMatchObject({ heard: [{ t: 'welcome', nick: '소켓손님' }], code: 1000 })
+  expect((await talk([boards, boards])).heard).toHaveLength(1)
+  expect(await talk(['{'])).toEqual({ heard: [], code: 1007 })
+  expect((await talk([boards], 'https://example.com')).heard).toEqual([])
+  expect((await fetch(`${at}/kimm-treasure/ws`, { headers: { origin: 'https://example.com' } })).status).toBe(403)
+})

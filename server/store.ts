@@ -8,6 +8,10 @@ const CODE = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 const codeOf = (token: string) => [...createHash('sha256').update(`prize:${token}`).digest().subarray(0, 8)].map(b => CODE[b % CODE.length]).join('')
 const MODES = ['hunt', ...campus.courses.map(c => c.id)]
 
+/** Far more than a phone can hold unsent, so an honest late run always finds its ticket. */
+const OPEN_TICKETS = 60
+const better = (mode: string) => (mode === 'hunt' ? "result->>'score' DESC" : "result->>'ms' ASC")
+
 export type Ticket = { run: string; pid: string; mode: string; issuedAt: number; goAt: number | null; seed: number; result: string | null }
 
 export class Store {
@@ -18,7 +22,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS players(pid TEXT PRIMARY KEY, nick TEXT NOT NULL, flat TEXT NOT NULL UNIQUE, code_hash TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY, pid TEXT NOT NULL, mode TEXT NOT NULL, ms INTEGER NOT NULL, score INTEGER NOT NULL, at INTEGER NOT NULL, late INTEGER);
       CREATE TABLE IF NOT EXISTS tickets(run TEXT PRIMARY KEY, pid TEXT NOT NULL, mode TEXT NOT NULL, issued_at INTEGER NOT NULL, go_at INTEGER, seed INTEGER NOT NULL, result TEXT);
-      CREATE INDEX IF NOT EXISTS runs_mode ON runs(mode, pid);`)
+      CREATE INDEX IF NOT EXISTS runs_mode ON runs(mode, pid);
+      CREATE INDEX IF NOT EXISTS tickets_owner ON tickets(pid, mode);`)
     const has = new Set(this.db.query<{ name: string }, []>('SELECT name FROM pragma_table_info(\'tickets\')').all().map(c => c.name))
     if (!has.has('trace')) this.db.exec('ALTER TABLE tickets ADD COLUMN trace TEXT; ALTER TABLE tickets ADD COLUMN came_at INTEGER')
   }
@@ -42,6 +47,7 @@ export class Store {
 
   open(run: string, pid: string, mode: string, issuedAt: number, seed: number) {
     this.db.query('INSERT INTO tickets(run,pid,mode,issued_at,seed) VALUES(?,?,?,?,?)').run(run, pid, mode, issuedAt, seed)
+    this.db.query('DELETE FROM tickets WHERE run IN (SELECT run FROM tickets WHERE pid=? AND result IS NULL ORDER BY issued_at DESC, rowid DESC LIMIT -1 OFFSET ?)').run(pid, OPEN_TICKETS)
   }
 
   ticket(run: string) { return this.db.query<Ticket, [string]>('SELECT run, pid, mode, issued_at issuedAt, go_at goAt, seed, result FROM tickets WHERE run=?').get(run) }
@@ -54,8 +60,17 @@ export class Store {
     this.db.transaction(() => {
       this.db.query('UPDATE tickets SET result=?, trace=?, came_at=? WHERE run=?').run(result, trace, at, t.run)
       if (saved) this.db.query('INSERT INTO runs(pid,mode,ms,score,at,late) VALUES(?,?,?,?,?,?)').run(t.pid, t.mode, ms, score, at, late)
+      this.trim(t.pid, t.mode)
     })()
   }
+
+  /** Footprints are kept only for what a person may have to check: each player's best run and the runs still waiting. */
+  private trim(pid: string, mode: string) {
+    this.db.query(`UPDATE tickets SET trace=NULL WHERE pid=?1 AND mode=?2 AND trace IS NOT NULL AND result->>'held' = 0
+      AND run IS NOT (SELECT run FROM tickets WHERE pid=?1 AND mode=?2 AND result->>'saved' = 1 ORDER BY ${better(mode)}, came_at ASC LIMIT 1)`).run(pid, mode)
+  }
+
+  traces(pid: string) { return this.db.query<{ run: string }, [string]>('SELECT run FROM tickets WHERE pid=? AND trace IS NOT NULL ORDER BY came_at').all(pid).map(r => r.run) }
 
   /** Runs that came after the deadline with nothing to prove when they started, waiting for a person to decide. */
   held() {
@@ -71,6 +86,7 @@ export class Store {
       const r = JSON.parse(t.result)
       this.db.query('UPDATE tickets SET result=? WHERE run=?').run(JSON.stringify({ ...r, saved: accept, held: false }), run)
       if (accept) this.db.query('INSERT INTO runs(pid,mode,ms,score,at,late) VALUES(?,?,?,?,?,NULL)').run(t.pid, t.mode, r.ms, r.score, t.cameAt)
+      this.trim(t.pid, t.mode)
       return true
     })()
   }

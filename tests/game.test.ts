@@ -178,6 +178,21 @@ test('each answer carries the next ticket and the start signal fixes the real pa
   expect(store.winners()[0].bestRuns).toMatch(/^c1:4[0-3]초$/)
 })
 
+test('footprints are kept for the best run only, and a pile of unused tickets is cleared', () => {
+  const { store, game, join, skip } = setup(), me = join('여러판'), pid = store.who(me.token)!, stops = campus.courses[0].stops
+  const go = (speed: number) => { const { run } = start(game, me.token, 'c1'), d = drive(doorOf(stops[0]), legsOf(stops), { speed }); skip(d.t); game.answer({ t: 'finish', token: me.token, run, trace: d.text }); return run }
+  go(6)
+  const best = go(SPEED)
+  go(7)
+  expect(store.traces(pid)).toEqual([best])
+  const old = start(game, me.token, 'c1').run
+  for (let i = 0; i < 59; i++) { skip(1); start(game, me.token, 'c1') }
+  expect(store.ticket(old)).not.toBeNull()
+  skip(1); start(game, me.token, 'c1')
+  expect(store.ticket(old)).toBeNull()
+  expect(store.ticket(best)).not.toBeNull()
+})
+
 test('a nickname belongs to the device that took it', () => {
   const { join } = setup(), a = join('도리도리')
   expect(why(join('도리 도리'))).toContain('이미')

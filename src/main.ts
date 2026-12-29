@@ -14,7 +14,7 @@ import { Ghost, loadRobot, myRobot } from './robots'
 import { sounds, soundOn, toggleSound, wake } from './sound'
 import { StopRing, Treasures } from './treasure'
 import { clearance, forest, lawn, time } from './trees'
-import { $, big, courseLine, due, modeName, sense, secs, setMe, showBoards, showModes, showResult, toast } from './ui'
+import { $, big, courseLine, due, mmss, modeName, sense, secs, setMe, showBoards, showModes, showResult, toast } from './ui'
 
 const canvas = $<HTMLCanvasElement>('view')
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
@@ -281,7 +281,6 @@ addEventListener('online', () => void flush())
 setInterval(due, 20_000)
 
 let last = performance.now(), stride = 0, frames = 0, fpsAt = last, fps = 60
-const orbit = campus.buildings.find(b => b.code === 'R1')!.door!
 const frame = (now: number) => {
   const dt = Math.min(0.1, (now - last) / 1000)
   last = now
@@ -296,7 +295,7 @@ const frame = (now: number) => {
     if (t < 0) { if (n !== play.counted) { play.counted = n; big(String(n)); sounds.count(false) } }
     else if (play.counted !== 0) { play.counted = 0; player.locked = false; big('출발!'); sounds.count(true); setTimeout(() => big(''), 700); if (play.run.mode !== 'hunt') nextGoal() }
     const hunt = play.run.mode === 'hunt', shown = hunt ? Math.max(0, HUNT_MS - Math.max(0, t)) : Math.max(0, t)
-    $('clock').textContent = hunt ? `${Math.floor(shown / 60000)}:${String(Math.ceil((shown % 60000) / 1000) % 60).padStart(2, '0')}` : (shown / 1000).toFixed(1)
+    $('clock').textContent = hunt ? mmss(shown) : (shown / 1000).toFixed(1)
   }
   const wasX = player.pos.x, wasZ = player.pos.z
   if (!menuOpen) player.update(dt)
@@ -310,11 +309,12 @@ const frame = (now: number) => {
 
   let fx = player.pos.x, fz = player.pos.z
   if (menuOpen) {
-    const a = 3.02 + Math.sin(now / 16000) * 0.16
-    const cx = orbit[0] + Math.cos(a) * 33, cz = orbit[1] + Math.sin(a) * 33, ground = heightAt(...orbit)
-    cam.position.set(cx, Math.max(ground + 7, heightAt(cx, cz) + 2.5), cz)
-    cam.lookAt(orbit[0] + (innerWidth > 800 ? 4 : 12), ground + (innerWidth > innerHeight ? 5.5 : -0.5), orbit[1] + (innerWidth > 800 ? -9 : 0))
-    fx = orbit[0] - 14; fz = orbit[1]
+    const a = 2.76 + Math.sin(now / 16000) * 0.1, wide = innerWidth > innerHeight
+    const cx = campus.gate[0] + Math.cos(a) * 32, cz = campus.gate[1] + Math.sin(a) * 32, ground = heightAt(...campus.gate)
+    cam.position.set(cx, Math.max(ground, heightAt(cx, cz)) + 2.6, cz)
+    const aside = wide ? 8 : 0
+    cam.lookAt(campus.gate[0] - Math.sin(a) * aside, ground + (wide ? 5 : -7), campus.gate[1] + Math.cos(a) * aside)
+    fx = campus.gate[0]; fz = campus.gate[1]
     clearance.value = 0
   } else { player.camera(cam); clearance.value = player.firstPerson ? 1.5 : cam.position.distanceTo(player.pos) + 2.5 }
   trees.update(fx, fz); grass.update(cam.position.x - Math.sin(player.yaw) * 6, cam.position.z - Math.cos(player.yaw) * 6)
@@ -330,4 +330,4 @@ openMenu()
 void poll()
 renderer.setAnimationLoop(frame)
 if (new URLSearchParams(location.search).has('diag')) startDiag(() => `시점 ${player.yaw.toFixed(2)} / ${player.pitch.toFixed(2)}  위치 ${player.pos.x.toFixed(0)},${player.pos.z.toFixed(0)}  초당 ${fps.toFixed(0)}장  품질 단계 ${governor.level}`)
-if (new URLSearchParams(location.search).has('qa')) Object.assign(window, { qa: { player, renderer, cam, scene, state: () => ({ play, fps, ratio: renderer.getPixelRatio(), level: governor.level, menuOpen, info: renderer.info.render }) } })
+if (new URLSearchParams(location.search).has('qa')) Object.assign(window, { qa: { heightAt, player, renderer, cam, scene, state: () => ({ play, fps, ratio: renderer.getPixelRatio(), level: governor.level, menuOpen, info: renderer.info.render }) } })

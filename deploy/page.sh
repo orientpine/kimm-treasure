@@ -7,8 +7,8 @@ git clone -qb gh-pages --depth 1 https://github.com/orientpine/kimm-treasure.git
 cd .pages
 git config user.name orientpine
 git config user.email 32758428+orientpine@users.noreply.github.com
-last=$(grep -oE 'index-[a-z0-9]+\.(js|css)' index.html | sort -u)
-git ls-files | grep -vxF -e .nojekyll -e CNAME -e "$last" | xargs -r -d '\n' git rm -q --
+{ printf '.nojekyll\nCNAME\n'; grep -oE 'index-[a-z0-9]+\.(js|css)' index.html || true; } > .git/keep
+git ls-files | { grep -vxFf .git/keep || true; } | xargs -r -d '\n' git rm -q --
 cp -r ../dist/. .
 git add -A
 git commit -qm deploy
