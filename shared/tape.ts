@@ -27,6 +27,26 @@ export const readTape = (text: string, most: number): Input[] | null => {
 }
 export const msOf = (ticks: number) => Math.round(ticks * TICK * 1000)
 
+/** Ticks between two points of a ghost's path. */
+export const PACE = 6
+/** Where a run went, for drawing it as a ghost. What was pressed cannot be read back from this. */
+export const pathOf = (t: Track, tape: Input[]) => {
+  const k = spawn(t, 0), out: string[] = []
+  tape.forEach((i, n) => { if (n % PACE === 0) out.push([k.x * 20, k.y * 20, k.z * 20, k.a * 100, k.drift + 1 + (k.boost > 0 ? 3 : 0)].map(v => Math.round(v).toString(36)).join(' ')); step(t, FEEL, k, i) })
+  return out.join(',')
+}
+export type Spot = { x: number; y: number; z: number; a: number; drift: number; boost: boolean }
+export const readPath = (text: string): Spot[] => text.split(',').map(p => { const [x, y, z, a, f] = p.split(' ').map(v => parseInt(v, 36)); return { x: x / 20, y: y / 20, z: z / 20, a: a / 100, drift: (f % 3) - 1, boost: f > 2 } }).filter(s => Number.isFinite(s.x + s.y + s.z + s.a))
+
+/** Every moment something changed on the controls. Two people never share many of these; a copy shares most, even after some editing. */
+const beats = (text: string) => { const out = new Set<string>(); let at = 0; for (const p of text.split(',')) { const [n, v] = p.split('.'); out.add(at + '.' + v); at += parseInt(n, 36) } return out }
+export const sameHand = (a: string, b: string) => {
+  const x = beats(a), y = beats(b), few = Math.min(x.size, y.size)
+  let same = 0
+  for (const v of x) if (y.has(v)) same++
+  return few > 8 && same > few * 0.4
+}
+
 /** Drives a tape again. Ticks to the finish, or null when it never gets there. */
 export const rerun = (t: Track, tape: Input[]) => {
   const k = spawn(t, 0)

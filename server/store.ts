@@ -130,6 +130,9 @@ export class Store {
     return Object.fromEntries([['total', strip(this.total())], ...this.modes.map(m => [m, strip(this.full(m))])])
   }
 
+  /** The kept runs of everyone else in this mode. */
+  others(mode: string, pid: string) { return this.db.query<{ trace: string }, [string, string]>('SELECT trace FROM tickets WHERE mode=? AND pid<>? AND trace IS NOT NULL ORDER BY came_at DESC LIMIT 400').all(mode, pid).map(r => r.trace) }
+
   /** A record to race against: the best one, or the next one above this player's own. */
   ghost(mode: string, pid: string | null, who: 'top' | 'above') {
     const all = this.full(mode), mine = all.findIndex(r => r.pid === pid), r = all[who === 'above' && mine > 0 ? mine - 1 : who === 'above' && mine < 0 ? all.length - 1 : 0], trace = r?.run ? this.trace(r.run) : null

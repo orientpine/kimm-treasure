@@ -1,5 +1,5 @@
 import { TICK } from '../shared/kart'
-import { Race, type Happening } from '../shared/race'
+import { ITEMS, Race, type Happening } from '../shared/race'
 import { drive, RIVALS } from '../shared/rival'
 import { cleanNick } from '../shared/rules'
 import { track, type Track } from '../shared/tracks'
@@ -12,6 +12,8 @@ const MAX_ROOMS = 60, MAX_RACE_MS = 5 * 60_000, AFTER_FIRST_MS = 45_000, SEND_EV
 /** How long a place is kept for a phone that lost its line. */
 export const KEEP_MS = 3500
 const MISSED = 80
+/** Traps one player may have lying about; the game itself never gets near this. */
+const TRAPS = 12
 const MS = TICK * 1000
 
 export type Seat = { send: (m: string | Uint8Array) => void; close: () => void; room: Room | null; id: number; nick: string; kind: number; last: Uint8Array | null; heard: number; window: number
@@ -68,15 +70,29 @@ export class Room {
     return true
   }
 
+  /** What a phone claims, rebuilt from parts that make sense; null for anything else. */
+  private checked(race: Race, id: number, e: Happening): Happening | null {
+    const whole = (v: unknown, to: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < to
+    if (typeof e !== 'object' || !e) return null
+    if (e.t === 'took') return e.who === id && whole(e.box, race.boxes.length) ? { t: 'took', who: id, box: e.box } : null
+    if (e.t === 'used') return e.who === id && Object.hasOwn(ITEMS, e.item) ? { t: 'used', who: id, item: e.item, prey: whole(e.prey, SEATS) && e.prey !== id ? e.prey : -1 } : null
+    if (e.t === 'hit') return e.who === id && whole(e.trap, SEATS * 1000) && whole(e.by, SEATS) ? { t: 'hit', who: id, trap: e.trap, by: e.by, saved: e.saved === true } : null
+    // a finish is dated by its arrival, give or take a slow line
+    if (e.t === 'done') return e.who === id ? { t: 'done', who: id, tick: Math.max(race.tick - 90, Math.min(race.tick, Number(e.tick) || race.tick)) } : null
+    if (e.t !== 'laid' || typeof e.trap !== 'object' || !e.trap) return null
+    const { kind, at, x, z, born, id: trap } = e.trap, me = race.find(id)!.k, mine = race.traps.filter(t => t.by === id).length
+    if ((kind !== 'dirt' && kind !== 'cone') || mine >= TRAPS || !whole(at, race.track.line.length) || !whole(trap, SEATS * 1000) || Math.floor(trap / 1000) !== id || !whole(born, race.tick + 90) || born < race.tick - 240) return null
+    // near the kart that laid it, wherever a slow line has let it get to since
+    if (![x, z].every(Number.isFinite) || Math.hypot(x - me.x, z - me.z) > 160) return null
+    const s = race.track.line[at], off = Math.max(-s.edge, Math.min(s.edge, (x - s.x) * -s.dz + (z - s.z) * s.dx))
+    return { t: 'laid', trap: { id: trap, kind, by: id, x: s.x - s.dz * off, y: s.y, z: s.z + s.dx * off, at, off, born } }
+  }
+
   hear(s: Seat, list: Happening[]) {
     const race = this.race
     if (!race) return
-    const fair = list.filter(e => e && (e.t === 'laid' ? e.trap?.by === s.id : e.who === s.id)).slice(0, 12)
-    for (const e of fair) {
-      // nobody covers the course faster than a kart that boosts all the way
-      if (e.t === 'done') e.tick = Math.max(race.tick - 90, Math.min(race.tick, Number(e.tick) || race.tick))
-      race.told(e)
-    }
+    const fair = list.slice(0, 12).map(e => this.checked(race, s.id, e)).filter(e => e !== null)
+    for (const e of fair) race.told(e)
     if (fair.length) this.tell({ t: 'did', list: fair }, s)
   }
 }
@@ -105,6 +121,7 @@ export class Rooms {
     }
     let m: Say
     try { m = JSON.parse(raw) } catch { return false }
+    if (typeof m !== 'object' || !m) return false
     if (m.t === 'ping') s.send(JSON.stringify({ t: 'pong', at: Number(m.at), now } satisfies Hear))
     else if (m.t === 'did' && Array.isArray(m.list)) s.room?.hear(s, m.list)
     else if (m.t === 'back' && !s.room) return this.back(line, String(m.key), String(m.why).slice(0, 120))

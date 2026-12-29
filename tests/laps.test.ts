@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { FEEL, spawn, step, type Input } from '../shared/kart'
 import { pilot } from '../shared/pilot'
 import { type Answer, type Result, type Ticket, type Welcome } from '../shared/rules'
-import { msOf, readTape, rerun, writeTape } from '../shared/tape'
+import { msOf, PACE, pathOf, readPath, readTape, rerun, sameHand, writeTape } from '../shared/tape'
 import { track, tracks } from '../shared/tracks'
 import { Game } from '../server/game'
 import { Laps } from '../server/laps'
@@ -41,22 +41,49 @@ test('forged tapes are refused', () => {
 })
 
 test('the overall board adds both courses and leaves out whoever drove only one', () => {
-  const { game, join, drive } = setup(), both = join('둘다'), half = join('하나만'), late = join('나중이')
+  const { game, join, drive } = setup(), both = join('둘다'), half = join('하나만')
   for (const t of tracks) drive(both, t.id, slow[t.id])
   drive(half, 'short', quick.short)
-  for (const t of tracks) drive(late, t.id, slow[t.id])
   const { boards } = game.standing()
-  expect(boards.short.map(r => r.nick)).toEqual(['하나만', '둘다', '나중이'])
-  // equal times: whoever set theirs first stays ahead
-  expect(boards.total.map(r => r.nick)).toEqual(['둘다', '나중이'])
+  expect(boards.short.map(r => r.nick)).toEqual(['하나만', '둘다'])
+  expect(boards.total.map(r => r.nick)).toEqual(['둘다'])
   expect(boards.total[0].ms).toBe(tracks.reduce((n, t) => n + msOf(slow[t.id].ticks), 0))
+})
+
+test('equal times: whoever set theirs first stays ahead', () => {
+  const store = new Store(':memory:', ['short', 'long'], true)
+  for (const [i, nick] of ['먼저', '나중'].entries()) { const { pid } = store.enter(nick, '', 1)!; for (const mode of ['long', 'short']) { const run = nick + mode; store.open(run, pid, mode, 1, 1, ''); store.close(store.ticket(run)!, 80_000, 0, 100 + i, 0, true, '{"saved":true,"held":false,"ms":80000}', 'x') } }
+  const b = store.boards()
+  expect([b.short, b.total].map(l => l.map(r => r.nick))).toEqual([['먼저', '나중'], ['먼저', '나중']])
 })
 
 test('ghosts: the record holder, and the next one above me', () => {
   const { game, join, drive } = setup(), a = join('일등'), b = join('이등'), c = join('구경꾼')
   expect(why(game.answer({ t: 'ghost', mode: 'short', who: 'top' }))).toContain('아직')
   drive(a, 'short', quick.short); drive(b, 'short', slow.short)
-  expect(game.answer({ t: 'ghost', mode: 'short', who: 'top', token: b.token })).toMatchObject({ nick: '일등', ms: msOf(quick.short.ticks), trace: quick.short.text })
+  expect(game.answer({ t: 'ghost', mode: 'short', who: 'top', token: b.token })).toMatchObject({ nick: '일등', ms: msOf(quick.short.ticks) })
   expect(game.answer({ t: 'ghost', mode: 'short', who: 'above', token: b.token })).toMatchObject({ nick: '일등' })
   expect(game.answer({ t: 'ghost', mode: 'short', who: 'above', token: c.token })).toMatchObject({ nick: '이등' })
+})
+
+test('nobody can win with what the ghosts show: no buttons in it, and a copied run is refused', () => {
+  const { game, join, drive } = setup(), a = join('주인공'), b = join('베낌이'), t = track('short')
+  drive(a, 'short', quick.short)
+  const g = game.answer({ t: 'ghost', mode: 'short', who: 'top', token: b.token }) as Extract<Answer, { t: 'ghost' }>
+  expect(Object.keys(g).sort()).toEqual(['ms', 'nick', 'path', 't'])
+  expect(why(drive(b, 'short', { text: g.path, ticks: quick.short.ticks }))).toContain('읽을 수 없')
+  expect(why(drive(b, 'short', quick.short))).toContain('다른 사람의 기록과 같아서')
+  // nudging a few buttons does not make it one's own
+  const edited = quick.short.tape.map((i, n) => (n % 40 === 0 ? { ...i, steer: Math.max(-15, i.steer - 1) } : i))
+  expect(sameHand(writeTape(edited), quick.short.text)).toBe(true)
+  expect(sameHand(slow.short.text, quick.short.text)).toBe(false)
+  expect(drive(b, 'short', slow.short)).toMatchObject({ saved: true })
+  const path = readPath(pathOf(t, quick.short.tape))
+  expect(path).toHaveLength(Math.ceil(quick.short.ticks / PACE))
+})
+
+test('a player may drive the same way twice', () => {
+  const { join, drive } = setup(), a = join('한결이')
+  drive(a, 'short', slow.short)
+  expect(drive(a, 'short', slow.short)).toMatchObject({ saved: true })
 })

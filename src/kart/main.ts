@@ -4,8 +4,9 @@ import { pilot } from '../../shared/pilot'
 import type { Entry } from '../../shared/wire'
 import { ITEMS, Race, type Happening, type Item, type Racer } from '../../shared/race'
 import { drive, RIVALS } from '../../shared/rival'
-import { msOf, readTape, writeTape } from '../../shared/tape'
+import { msOf, PACE, readPath, readTape, writeTape, type Spot } from '../../shared/tape'
 import { clearRoad, track } from '../../shared/tracks'
+import { aboveKeyboard } from '../keyboard'
 import { quality } from '../quality'
 import { soundOn, toggleSound } from '../sound'
 import { clearance, time } from '../trees'
@@ -47,6 +48,7 @@ const resize = () => {
   sparkle.tall = renderer.domElement.height * 0.9
 }
 addEventListener('resize', resize); resize()
+aboveKeyboard()
 
 const controls = new Controls($('wheel'), $('drift'), $('item'), $('touch'))
 const LIGHTS = 180, SEATS = 8
@@ -57,7 +59,7 @@ let input: Input = IDLE, waiting = 0, running = false, over = false
 let tape: Input[] = [], replay: Input[] | null = null, lapAt = 0, best = Infinity, shown = 0
 const auto = query.has('auto')
 /** Time trials: the run's ticket, and the ghost driven beside it from its own tape in a race of its own. */
-let ticket: string | null = null, ghost: { race: Race; avatar: Avatar; tape: Input[] } | null = null, chosen = saved('ghost', 'top')
+let ticket: string | null = null, ghost: { race: Race; avatar: Avatar; tape: Input[]; path: Spot[] } | null = null, chosen = saved('ghost', 'top')
 const records = new Records([['total', '총 순위'], ['short', '본관'], ['long', '언덕']], () => { if (!running || over) { $('why').textContent = '새 판이 나왔어요. 다시 받아 주세요.'; go.textContent = '다시 받기'; go.disabled = false; go.onclick = () => location.reload() } })
 
 /** Puts everyone on the grid: the list from the server, or computers drawn here. */
@@ -91,6 +93,8 @@ const people = new Set<number>()
 const begin = () => {
   motor ??= new Motor(); motor.wake()
   link?.close(); link = null; people.clear()
+  // nothing of the last race may be mistaken for the next one
+  running = over = false; goAt = 0
   if (mode === 'solo') return void alone()
   if (query.has('alone')) return race0()
   $('menu').hidden = true; $('wait').hidden = false; $('wait').textContent = '상대를 찾고 있어요'
@@ -115,12 +119,12 @@ const alone = async () => {
   $('why').textContent = ''
   go.disabled = true; go.textContent = '준비 중'
   const why = nick() ? await Promise.race([records.join(nick()), new Promise<string>(r => setTimeout(() => r(''), 3000))]) : ''
-  const local = saved(`tape-${course.id}`, ''), g = chosen === 'none' ? null : chosen === 'mine' ? (local ? { nick: '내 최고', trace: local } : null) : await Promise.race([records.ghost(course.id, chosen as 'top' | 'above'), new Promise<null>(r => setTimeout(() => r(null), 2500))])
+  const local = saved(`tape-${course.id}`, ''), g = chosen === 'none' ? null : chosen === 'mine' ? (local ? { nick: '내 최고', tape: local, path: '' } : null) : await Promise.race([records.ghost(course.id, chosen as 'top' | 'above'), new Promise<null>(r => setTimeout(() => r(null), 2500))])
   go.disabled = false; go.textContent = '달리기'
   if (why && /닉네임|한글|이미/.test(why)) { $('why').textContent = why; return }
   race0()
-  const tape = g ? readTape(g.trace, 60 * 600) : null
-  if (g && tape) { const r = new Race(course, 1, false), who = r.join(99, g.nick, 3 - (kind % 4), 0); ghost = { race: r, avatar: new Avatar(who, scene, true, true), tape } }
+  const own = g && 'tape' in g ? readTape(g.tape, 60 * 600) ?? [] : [], path = g?.path ? readPath(g.path) : []
+  if (g && own.length + path.length) { const r = new Race(course, 1, false), who = r.join(99, g.nick, 3 - (kind % 4), 0); ghost = { race: r, avatar: new Avatar(who, scene, true, true), tape: own, path } }
   ticket = records.start(course.id, performance.now() + LIGHTS * TICK * 1000)
   say(ticket ? '기록전! 순위에 올라가요' : records.closed ? '마감 뒤라 연습이에요' : nick() ? '연결이 약해 연습이에요' : '닉네임을 쓰면 순위에 올라가요', 2400)
 }
@@ -202,7 +206,7 @@ const tick = (at: number) => {
   me.input = input
   if (!link?.racing) for (const r of race.racers) if (r !== me) drive(race, r, id => id === ME)
   if (!over) tape.push(input)
-  if (ghost) { const r = ghost.race.racers[0]; r.input = ghost.tape[ghost.race.tick] ?? IDLE; ghost.race.advance() }
+  if (ghost) follow(ghost)
   const lv = level(feel, k.charge), lap = k.lap, events = race.advance()
   if (k.drift && !was.drift) motor?.hop()
   if (k.drift && level(feel, k.charge) > lv) { motor?.charge(lv + 1); buzz(12) }
@@ -223,6 +227,14 @@ const tick = (at: number) => {
 }
 
 const burst = (x: number, y: number, z: number, n: number, c: readonly [number, number, number], size: number) => { for (let i = 0; i < n; i++) sparkle.add(x, y, z, (Math.random() - 0.5) * 7, 1 + Math.random() * 3, (Math.random() - 0.5) * 7, c, 0.8, size, 0.35 + Math.random() * 0.3, 1.6, 8) }
+/** Moves the ghost one tick: my own best is driven again, someone else's is led along the path it took. */
+const follow = (g: NonNullable<typeof ghost>) => {
+  const r = g.race.racers[0]
+  if (g.tape.length) { r.input = g.tape[g.race.tick] ?? IDLE; g.race.advance(); return }
+  const n = ++g.race.tick, i = Math.min(g.path.length - 1, Math.floor(n / PACE)), p = g.path[i], q = g.path[Math.min(g.path.length - 1, i + 1)], f = i === g.path.length - 1 ? 0 : (n % PACE) / PACE, k = r.k, mix = (a: number, b: number) => a + (b - a) * f, s = 1 / (PACE * TICK)
+  k.x = mix(p.x, q.x); k.y = mix(p.y, q.y); k.z = mix(p.z, q.z); k.a = wrap(p.a + wrap(q.a - p.a) * f)
+  k.vx = (q.x - p.x) * s; k.vy = (q.y - p.y) * s; k.vz = (q.z - p.z) * s; k.drift = p.drift; k.boost = p.boost ? 1 : 0
+}
 const PAPER = [[1, 0.8, 0.1], [0.95, 0.25, 0.2], [0.2, 0.55, 1], [0.3, 0.8, 0.4], [1, 1, 1]] as const
 let party = 0
 let camA = 0, kick = 0, shake = 0, camY = 0

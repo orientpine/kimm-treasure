@@ -98,3 +98,19 @@ test('a phone whose line breaks for a moment gets its own place back and hears w
   const thief = rooms.seat(() => {}, () => {})
   expect(rooms.message(thief, JSON.stringify({ t: 'back', key: 'guess', why: '' }))).toBe(false)
 })
+
+test('nonsense from a phone neither stops the server nor reaches the others', () => {
+  const { player, skip, rooms } = setup(), a = player('착한이'), b = player('나쁜이')
+  skip(GATHER_MS + LIGHTS_MS + 2000)
+  const me = started(b).you, race = rooms.rooms[0].race!, k = race.find(me)!.k, before = a.heard.length
+  const trap = { id: me * 1000 + 1, kind: 'cone', by: me, x: k.x, y: k.y, z: k.z, at: k.at, off: 0, born: race.tick }
+  const bad = [{ ...trap, at: 1e9 }, { ...trap, at: -1 }, { ...trap, at: 0.5 }, { ...trap, x: 1e300 }, { ...trap, z: null }, { ...trap, born: 'soon' }, { ...trap, born: race.tick + 5000 }, { ...trap, kind: 'bomb' }, { ...trap, id: 7 }, null, 5]
+  for (const t of bad) expect(rooms.message(b.seat, JSON.stringify({ t: 'did', list: [{ t: 'laid', trap: t }] }))).toBe(true)
+  for (const e of [null, 3, { t: 'used', who: me, item: 'constructor' }, { t: 'took', who: me, box: 999 }, { t: 'hit', who: me, trap: -1, by: 'x' }]) rooms.message(b.seat, JSON.stringify({ t: 'did', list: [e] }))
+  for (const raw of ['null', '3', '"x"', '{']) expect(rooms.message(rooms.seat(() => {}, () => {}), raw)).toBe(false)
+  skip(1000)
+  expect(a.heard).toHaveLength(before)
+  for (let i = 0; i < 40; i++) rooms.message(b.seat, JSON.stringify({ t: 'did', list: [{ t: 'laid', trap: { ...trap, kind: 'dirt', id: me * 1000 + i, born: race.tick } }] }))
+  expect(race.traps.filter(t => t.by === me).length).toBeLessThanOrEqual(12)
+  skip(500)
+})
