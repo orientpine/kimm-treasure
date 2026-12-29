@@ -130,8 +130,35 @@ test('nobody finishes without driving, and a lost word of finishing does not kee
   rooms.message(a.seat, pack(you, race.tick, k, IDLE))
   skip(200)
   expect(race.find(you)!.done).toBe(0)
-  race.find(you)!.k = { ...k, gone: t.length * t.laps + 110 }
+  // later on the same word is believable
+  skip(((t.length * t.laps) / 38) * 1000 - (race.tick / 60) * 1000)
   rooms.message(a.seat, pack(you, race.tick, k, IDLE))
   skip(200)
   expect(race.find(you)!.done).toBeGreaterThan(0)
+})
+
+test('a phone whose news was stuck for seconds and then came all at once is believed again', () => {
+  const { player, skip, rooms } = setup(), a = player('느린이')
+  skip(GATHER_MS + LIGHTS_MS + 50)
+  const { you, seed, list } = started(a), race = rooms.rooms[0].race!, t = tracks[0], own = new Race(t, seed, false), k = own.join(you, '느린이', 1, list.find(e => e.id === you)!.slot).k
+  let stuck: Uint8Array[] = [], tick = race.tick
+  const drive = (ticks: number, hold: boolean) => { for (let n = 0; n < ticks; n++) { const input = pilot(t, FEEL, k, { line: 1, skill: 1 }); k.boost = 1; step(t, FEEL, k, input); tick++; skip(1000 / 60); if (n % 3 === 0) { const p = pack(you, tick, k, input); if (hold) stuck.push(p); else rooms.message(a.seat, p) } } }
+  drive(600, false)
+  drive(280, true)
+  // the line may carry ninety messages a second, so what waited arrives in two gulps
+  for (const p of stuck.splice(0, 60)) expect(rooms.message(a.seat, p)).toBe(true)
+  drive(60, true)
+  for (const p of stuck.splice(0, 80)) expect(rooms.message(a.seat, p)).toBe(true)
+  drive(90, false)
+  expect(Math.abs(race.find(you)!.k.gone - k.gone)).toBeLessThan(5)
+})
+
+test('when a phone goes quiet the others see its kart where the server has it', () => {
+  const { player, skip, rooms } = setup(), a = player('보는이'), b = player('조용이')
+  skip(GATHER_MS + LIGHTS_MS + 50)
+  const { you } = started(b), race = rooms.rooms[0].race!
+  rooms.message(b.seat, pack(you, race.tick, race.find(you)!.k, IDLE))
+  skip(4000)
+  const seen = unpack(a.bytes.at(-1)!).find(p => p.id === you)!, at = race.find(you)!.k
+  expect(Math.hypot(seen.k.x - at.x, seen.k.z - at.z)).toBeLessThan(3)
 })

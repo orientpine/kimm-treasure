@@ -101,4 +101,4 @@ const server = Bun.serve<Sock>({
   },
 })
 log('서버가 켜짐', { rss_mb: mb() })
-console.log(`kart on ${process.env.SOCKET ?? `127.0.0.1:${server.port}`}${TRIAL}/ with ${pages.size} files`)
+console.log(`kart on ${process.env.SOCKET || `127.0.0.1:${server.port}`}${TRIAL}/ with ${pages.size} files`)

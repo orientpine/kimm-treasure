@@ -12,7 +12,7 @@ let raced = 0, finished = 0, dropped = 0, together = 0, bytes = 0
 const one = (i: number) => new Promise<void>(end => {
   const born = performance.now(), ws = new WebSocket(url, { headers: { origin } } as never), t = tracks[i % 3 ? 0 : 1]
   ws.binaryType = 'arraybuffer'
-  let skew = 0, lag = Infinity, last = 0, loop: Timer | null = null, racing = false
+  let skew = 0, lag = Infinity, last = 0, loop: Timer | null = null, racing = false, over = false
   const pings = setInterval(() => ws.readyState === 1 && ws.send(JSON.stringify({ t: 'ping', at: performance.now() })), 1000), stop = setTimeout(() => ws.close(), Number(limit) * 1000)
   ws.onopen = () => { ws.send(JSON.stringify({ t: 'join', course: t.id, nick: `달림${i}`, kind: i % 4 })); ws.send(JSON.stringify({ t: 'ping', at: performance.now() })) }
   ws.onmessage = e => {
@@ -21,14 +21,14 @@ const one = (i: number) => new Promise<void>(end => {
     if (m.t === 'pong') { const r = performance.now() - m.at; lags.push(r); if (r < lag) { lag = r; skew = m.now + r / 2 - performance.now() } }
     if (m.t === 'start') {
       racing = true; raced++; together += m.list.filter(p => p.human).length; waits.push(performance.now() - born)
-      const k = spawn(track(t.id), m.list.find(p => p.id === m.you)!.slot); let tick = 0, input: Input, over = false
+      const k = spawn(track(t.id), m.list.find(p => p.id === m.you)!.slot); let tick = 0, input: Input
       loop = setInterval(() => {
         const due = Math.floor((performance.now() + skew - m.go) / MS)
         while (tick < due) { input = pilot(t, FEEL, k, { line: (i % 5) - 2, skill: 1 }); step(t, FEEL, k, input); tick++; if (tick % 3 === 0 && ws.readyState === 1) ws.send(pack(m.you, tick, k, input)); if (!over && k.lap >= t.laps) { over = true; finished++; ws.send(JSON.stringify({ t: 'did', list: [{ t: 'done', who: m.you, tick }] })) } }
       }, 16)
     }
   }
-  ws.onclose = e => { clearInterval(pings); clearTimeout(stop); if (loop) clearInterval(loop); if (!racing) refused[e.reason || String(e.code)] = (refused[e.reason || String(e.code)] ?? 0) + 1; else if (e.code !== 1000 && e.code !== 1005) dropped++; end() }
+  ws.onclose = e => { clearInterval(pings); clearTimeout(stop); if (loop) clearInterval(loop); if (!racing) refused[e.reason || String(e.code)] = (refused[e.reason || String(e.code)] ?? 0) + 1; else if (!over) dropped++; end() }
 })
 const t0 = performance.now()
 await Promise.all(Array.from({ length: N }, async (_, i) => { await Bun.sleep(Math.random() * 3000); await one(i) }))

@@ -4,7 +4,7 @@ import { pilot } from '../../shared/pilot'
 import type { Entry } from '../../shared/wire'
 import { ITEMS, Race, type Happening, type Item, type Racer } from '../../shared/race'
 import { drive, RIVALS } from '../../shared/rival'
-import { msOf, PACE, readPath, readTape, writeTape, type Spot } from '../../shared/tape'
+import { msOf, PACE, RULES, readPath, readTape, writeTape, type Spot } from '../../shared/tape'
 import { clearRoad, track } from '../../shared/tracks'
 import { aboveKeyboard } from '../keyboard'
 import { base } from '../net'
@@ -117,18 +117,21 @@ const begin = () => {
     lost: () => { settle(); const racing = running && link !== null && goAt > 0; link = null; if (racing) { goAt = 0; say('신호가 끊겨 컴퓨터와 이어 달려요', 2600) } else race0() },
   })
 }
+/** Where this phone keeps its own best of the course. Another set of rules starts afresh. */
+const own = (what: string) => `${what}-${course.id}-${RULES}`
+let readying = false
 /** A time trial. The nickname and the ghost are fetched first, but nothing waits longer than a moment. */
 const alone = async () => {
   $('why').textContent = ''
-  go.disabled = true; go.textContent = '준비 중'
+  go.disabled = readying = true; go.textContent = '준비 중'
   const why = nick() ? await Promise.race([records.join(nick()), new Promise<string>(r => setTimeout(() => r(''), 3000))]) : ''
-  const local = saved(`tape-${course.id}`, ''), g = chosen === 'none' ? null : chosen === 'mine' ? (local ? { nick: '내 최고', tape: local, path: '' } : null) : await Promise.race([records.ghost(course.id, chosen as 'top' | 'above'), new Promise<null>(r => setTimeout(() => r(null), 2500))])
-  go.disabled = false; go.textContent = '달리기'
+  const local = saved(own('tape'), ''), g = chosen === 'none' ? null : chosen === 'mine' ? (local ? { nick: '내 최고', tape: local, path: '' } : null) : await Promise.race([records.ghost(course.id, chosen as 'top' | 'above'), new Promise<null>(r => setTimeout(() => r(null), 2500))])
+  go.disabled = readying = false; go.textContent = '달리기'
   if (why && /닉네임|한글|이미/.test(why)) { $('why').textContent = why; return }
   race0()
   goAt = performance.now() + LIGHTS * TICK * 1000
-  const own = g && 'tape' in g ? readTape(g.tape, 60 * 600) ?? [] : [], path = g?.path ? readPath(g.path) : []
-  if (g && own.length + path.length) { const r = new Race(course, 1, false), who = r.join(99, g.nick, 3 - (kind % 4), 0); ghost = { race: r, avatar: new Avatar(who, scene, true, true), tape: own, path } }
+  const mine = g && 'tape' in g ? readTape(g.tape, 60 * 600) ?? [] : [], path = g?.path ? readPath(g.path) : []
+  if (g && mine.length + path.length) { const r = new Race(course, 1, false), who = r.join(99, g.nick, 3 - (kind % 4), 0); ghost = { race: r, avatar: new Avatar(who, scene, true, true), tape: mine, path } }
   // a run no thumb has driven gets no ticket
   ticket = auto || replay ? null : records.start(course.id, goAt)
   say(ticket ? '기록전! 순위에 올라가요' : records.closed ? '마감 뒤라 연습이에요' : nick() ? '연결이 약해 연습이에요' : '닉네임을 쓰면 순위에 올라가요', 2400)
@@ -159,17 +162,16 @@ const finish = () => {
   const place = race.place(ME), t = me.done, gain = mode === 'party' ? earn(place) : 0, stars = Number(saved('stars', '0')) + gain
   save('stars', String(stars)); party = place <= 3 || mode === 'solo' ? 150 : 0
   $('big').textContent = mode === 'party' ? `${place}위!` : '완주!'
+  const old = Number(saved(own('best'), '0')), record = mode === 'solo' && (!old || t < old), sending = mode === 'solo' && ticket !== null
+  if (record) { save(own('best'), String(t)); save(own('tape'), writeTape(tape)) }
+  // kept and sent at once: whoever closes the page on the finish line still has the record
+  const news = Object.assign(document.createElement('span'), { textContent: '기록을 보내는 중이에요…' })
+  if (mode === 'solo' && ticket) records.finish(ticket, course.id, writeTape(tape), msOf(t), o => { news.textContent = typeof o === 'string' ? o || '신호가 약해 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.' : o.held ? '늦게 도착해 운영자가 확인한 뒤 넣어요.' : o.saved ? `순위에 올랐어요. 이 코스 ${o.rank}위${o.best ? '' : ' (내 최고 기록 기준)'}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.' })
   setTimeout(() => {
     if (!over) return
     $('big').textContent = ''; $('menu').hidden = false; $('item').hidden = $('touch').hidden = true; $('hud').hidden = true; go.textContent = '다시 달리기'
-    const old = Number(saved(`best-${course.id}`, '0')), record = mode === 'solo' && (!old || t < old)
-    if (record) { save(`best-${course.id}`, String(t)); save(`tape-${course.id}`, writeTape(tape)) }
     $('how').innerHTML = `기록 <b>${clock(t)}</b> · 가장 빠른 바퀴 <b>${clock(best)}</b>${mode === 'party' ? `<br>별 ${gain ? `<b>+${gain}</b> ` : ''}모두 ${stars}개 · <b>${titleOf(stars)}</b> · ${nextTitle(stars)}` : ''}${mode === 'solo' ? (record ? ' · <b>내 최고 기록!</b>' : ` · 내 최고 ${clock(old)}`) : ''}`
-    if (mode === 'solo' && ticket) {
-      const news = Object.assign(document.createElement('span'), { textContent: '기록을 보내는 중이에요…' }), add = (s: string) => { news.textContent = s }
-      $('how').append(document.createElement('br'), news)
-      records.finish(ticket, course.id, writeTape(tape), msOf(t), o => add(typeof o === 'string' ? o || '신호가 약해 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.' : o.held ? '늦게 도착해 운영자가 확인한 뒤 넣어요.' : o.saved ? `순위에 올랐어요. 이 코스 ${o.rank}위${o.best ? '' : ' (내 최고 기록 기준)'}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.'))
-    }
+    if (sending) $('how').append(document.createElement('br'), news)
     results()
   }, 2600)
 }
@@ -319,7 +321,7 @@ $<HTMLInputElement>('nick').value = saved('nick', ''); $('nick').addEventListene
 $('machines').replaceChildren(...NAMES.map((n, i) => Object.assign(document.createElement('button'), { type: 'button', value: String(i), textContent: n })))
 pick('machines', () => String(kind), v => { kind = Number(v); save('machine', v); if (go.disabled) return; running = false; setup() })
 const modes = () => { $('ghosts').hidden = mode !== 'solo' }
-pick('modes', () => mode, v => { mode = v as typeof mode; save('mode', v); modes() })
+pick('modes', () => mode, v => { if (readying) return; mode = v as typeof mode; save('mode', v); modes() })
 pick('ghosts', () => chosen, v => { chosen = v; save('ghost', v) })
 modes()
 pick('courses', () => course.id, v => { if (v !== course.id) { const u = new URL(location.href); u.searchParams.set('course', v); location.replace(u) } })
