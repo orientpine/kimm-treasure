@@ -40,8 +40,8 @@ case "${1:-}" in
   [ -n "$b" ] || { echo "아직 열지 않았어요."; exit 1; }
   [ -e "$b/done" ] || { echo "열거나 되돌리다가 멈춘 상태예요. 먼저 bash deploy/open.sh --undo"; exit 1; }
   if [ "$(rules)" != "$(cat "$root/data/contest")" ] && [ "${2:-}" != --empty-boards ]; then echo "$emptied"; exit 1; fi
-  # checks, tests and installs the server first, so that page and server share the same rules
-  OPENING=1 bash deploy/kart-test.sh; rules > "$root/data/contest"; build; bash deploy/page.sh dist-open; echo "새 판을 올렸어요." ;;
+  # the page is ready before the server changes, so only publishing it can still fail in between
+  build; OPENING=1 bash deploy/kart-test.sh; rules > "$root/data/contest"; bash deploy/page.sh dist-open; echo "새 판을 올렸어요." ;;
 --yes)
   if [ -n "$b" ]; then if [ -e "$b/done" ]; then echo "이미 열려 있어요. 고친 판을 올리려면 --update, 되돌리려면 --undo"; else echo "열거나 되돌리다가 멈춘 상태예요. 먼저 bash deploy/open.sh --undo"; fi; exit 1; fi
   if [ -d "$root/contest" ] && [ "$(rules)" != "$(cat "$root/contest/contest")" ] && [ "${2:-}" != --empty-boards ]; then echo "$emptied"; exit 1; fi

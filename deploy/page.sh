@@ -8,6 +8,8 @@ cd .pages
 git config user.name orientpine
 git config user.email 32758428+orientpine@users.noreply.github.com
 { printf '.nojekyll\nCNAME\n'; grep -oE '(index|kart)-[a-z0-9]+\.(js|css)' index.html || true; } > .git/keep
+# the treasure page also fetches its robot by name; nothing in the race page does
+if grep -q 'index-[a-z0-9]*\.js' index.html; then echo robot.glb >> .git/keep; fi
 git ls-files | { grep -vxFf .git/keep || true; } | xargs -r -d '\n' git rm -q --
 cp -r "../${1:-dist}/." .
 git add -A

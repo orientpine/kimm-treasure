@@ -121,6 +121,13 @@ test('records driven under older rules leave the boards', () => {
   rmSync(dirname(at), { recursive: true })
 })
 
+test('a tape longer than its ticket is old is turned down without being driven', () => {
+  const tape = writeTape(Array.from({ length: 30_000 }, (_, n) => ({ ...slow.short.tape[0], steer: n % 7 }))), judge = new Laps()
+  expect(judge.check({ mode: 'short' } as never, tape, 5000)).toContain('시간이 맞지 않아')
+  // with time enough the same tape is driven
+  expect(judge.check({ mode: 'short' } as never, tape, 10_000_000)).toHaveProperty('ms')
+})
+
 test('a player may drive the same way twice', () => {
   const { join, drive } = setup(), a = join('한결이')
   drive(a, 'short', slow.short)

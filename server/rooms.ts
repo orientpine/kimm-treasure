@@ -27,6 +27,8 @@ export type Seat = { send: (m: string | Uint8Array) => void; close: () => void; 
   key: string
   /** Boxes taken and not yet used, as far as the server knows. */
   items: number
+  /** A trap just laid: the item it came from is paid for, and the word of using it is still to come. */
+  laid: 'dirt' | 'cone' | null
   /** When the line broke, or 0; what was said meanwhile waits here. */
   gone: number; missed: string[]
   /** The line this player speaks through now. A new one stands in for the old one and points at it. */
@@ -92,7 +94,13 @@ export class Room {
       seat.items = Math.min(2, seat.items + 1)
       return { t: 'took', who: id, box: e.box }
     }
-    if (e.t === 'used') return e.who === id && typeof e.item === 'string' && Object.hasOwn(ITEMS, e.item) && seat.items > 0 && seat.items-- ? { t: 'used', who: id, item: e.item, prey: whole(e.prey, SEATS) && e.prey !== id ? e.prey : -1 } : null
+    if (e.t === 'used') {
+      if (e.who !== id || typeof e.item !== 'string' || !Object.hasOwn(ITEMS, e.item)) return null
+      if (seat.laid === e.item) seat.laid = null
+      else if (seat.items > 0) seat.items--
+      else return null
+      return { t: 'used', who: id, item: e.item, prey: whole(e.prey, SEATS) && e.prey !== id ? e.prey : -1 }
+    }
     if (e.t === 'hit') return e.who === id && whole(e.trap, SEATS * 1000) && whole(e.by, SEATS) ? { t: 'hit', who: id, trap: e.trap, by: e.by, saved: e.saved === true } : null
     // a finish is dated by its arrival, give or take a slow line
     if (e.t === 'done') return e.who === id && !race.find(id)!.done && race.find(id)!.k.gone > race.track.length * race.track.laps - NEARLY ? { t: 'done', who: id, tick: Math.max(race.tick - 90, Math.min(race.tick, Number.isFinite(e.tick) ? e.tick : race.tick)) } : null
@@ -101,6 +109,8 @@ export class Room {
     if ((kind !== 'dirt' && kind !== 'cone') || mine >= TRAPS || !whole(at, race.track.line.length) || !whole(trap, SEATS * 1000) || Math.floor(trap / 1000) !== id || !whole(born, race.tick + 90) || born < race.tick - 240) return null
     // near the kart that laid it, wherever a slow line has let it get to since
     if (![x, z].every(Number.isFinite) || Math.hypot(x - me.x, z - me.z) > 160) return null
+    if (seat.items < 1) return null
+    seat.items--; seat.laid = kind
     const s = race.track.line[at], off = Math.max(-s.edge, Math.min(s.edge, (x - s.x) * -s.dz + (z - s.z) * s.dx))
     return { t: 'laid', trap: { id: trap, kind, by: id, x: s.x - s.dz * off, y: s.y, z: s.z + s.dx * off, at, off, born } }
   }
@@ -119,7 +129,7 @@ export class Rooms {
   rooms: Room[] = []
   constructor(private now: () => number = () => performance.now(), private luck: () => number = Math.random, private log: (what: string, more: object) => void = () => {}) {}
 
-  seat(send: Seat['send'], close: Seat['close']): Seat { return { send, close, room: null, id: -1, nick: '', kind: 0, last: null, heard: 0, window: 0, key: crypto.randomUUID(), items: 0, gone: 0, missed: [], line: null, stands: null } }
+  seat(send: Seat['send'], close: Seat['close']): Seat { return { send, close, room: null, id: -1, nick: '', kind: 0, last: null, heard: 0, window: 0, key: crypto.randomUUID(), items: 0, laid: null, gone: 0, missed: [], line: null, stands: null } }
 
   /** False when the sender should be let go. */
   message(line: Seat, raw: string | Uint8Array) {

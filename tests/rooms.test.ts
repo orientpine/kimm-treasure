@@ -210,3 +210,15 @@ test('computer rivals run close without driving through each other', () => {
     expect(deep).toBe(0)
   }
 })
+
+test('a trap costs the item it comes from, once', () => {
+  const { player, skip, rooms } = setup(), a = player('콘놓는이')
+  skip(GATHER_MS + LIGHTS_MS + 50)
+  const { you } = started(a), race = rooms.rooms[0].race!, k = race.find(you)!.k, traps = () => race.traps.filter(t => t.by === you).length
+  const near = race.boxes.reduce((n, o, i) => (Math.hypot(o.x - k.x, o.z - k.z) < Math.hypot(race.boxes[n].x - k.x, race.boxes[n].z - k.z) ? i : n), 0)
+  const lay = (n: number) => rooms.message(a.seat, JSON.stringify({ t: 'did', list: [{ t: 'laid', trap: { id: you * 1000 + n, kind: 'dirt', by: you, x: k.x, y: k.y, z: k.z, at: k.at, off: 0, born: race.tick } }, { t: 'used', who: you, item: 'dirt', prey: -1 }] })), take = () => rooms.message(a.seat, JSON.stringify({ t: 'did', list: [{ t: 'took', who: you, box: near }] }))
+  lay(1)
+  expect(traps()).toBe(0)
+  take(); take(); lay(2); lay(3); lay(4)
+  expect(traps()).toBe(2)
+})

@@ -4,6 +4,8 @@ import { pilot } from '../shared/pilot'
 import { Race } from '../shared/race'
 import { drive } from '../shared/rival'
 import { tracks } from '../shared/tracks'
+import beds from '../shared/roadbed.json'
+import { survey } from '../tools/roadbed'
 
 const seeded = (s: number) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646
 
@@ -50,4 +52,9 @@ test.each(tracks)('$id: eight computers finish close together and hits never sto
   expect(done[0]).toBeGreaterThan(60)
   expect(done[7] - done[0]).toBeLessThan(20)
   expect(longest).toBeLessThan(1)
+})
+
+test('the surveyed road bed belongs to these courses and this campus', () => {
+  // when this fails: bun tools/roadbed.ts
+  for (const t of tracks) expect(beds[t.id as 'short' | 'long']).toEqual(survey(t))
 })

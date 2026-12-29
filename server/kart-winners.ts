@@ -8,7 +8,10 @@ import { desk } from './desk'
 import { Laps } from './laps'
 import { Store } from './store'
 
-const data = process.env.DATA_DIR ?? join(process.env.HOME!, '.local/share/kimm-kart-test/data'), installed = join(data, '../rules')
+// contest records carry a file named contest; after an undo they lie beside the trial's
+const root = join(process.env.HOME!, '.local/share/kimm-kart-test'), contest = ['data', 'contest'].map(d => join(root, d)).find(d => existsSync(join(d, 'contest')))
+const data = process.env.DATA_DIR ?? contest ?? join(root, 'data'), installed = join(data, '../rules')
+if (!process.env.DATA_DIR) console.log(!contest ? '아직 열지 않아 시험 기록을 보여 줘요. 상품 확인에 쓰면 안 돼요.' : contest.endsWith('data') ? '대회 기록이에요.' : '되돌린 상태라 따로 둔 대회 기록을 보여 줘요.')
 if (existsSync(installed) && readFileSync(installed, 'utf8').trim() !== RULES) { console.log('이 폴더의 규칙이 지금 도는 서버와 달라 순위를 볼 수 없어요. 서버에 올린 판을 받은 뒤 다시 해 주세요.'); process.exit(1) }
 const store = new Store(join(data, 'kart.sqlite'), new Laps().modes, true, RULES)
 /** Drives the run again and tells how it was driven. A program tends to press at a regular beat, or to steer in ways a thumb cannot. */

@@ -1,27 +1,23 @@
-import { campus, edgeDist, heightAt, type Pt } from './campus'
+import { campus, type Pt } from './campus'
 import { onCourse } from './course-clear'
-import { posts } from './obstacles'
+import beds from './roadbed.json'
 
 /** Metres between two samples of a track's centre line. */
 export const STEP = 2
 /** Grass beside the road that slows a kart but does not stop it. */
 export const SHOULDER = 3.5
 export type Ramp = { at: number; long: number; high: number }
-/** Steepest climb or drop of the built-up road bed; the land itself falls away much faster in places. */
-const SLOPE = 0.15
 /** One slice of the road: centre, height of the bed, half width, how far from the centre a kart can get at all, unit vector along it, and how sharply it bends (1/m, left is positive). */
 export type Slice = { x: number; z: number; y: number; w: number; edge: number; dx: number; dz: number; bend: number }
-export type Track = { id: string; name: string; laps: number; line: Slice[]; length: number; ramps: Ramp[]; boxes: number[]; dirt?: [number, number] }
+/** wide: the half width each slice was drawn with, before walls narrowed it. */
+export type Track = { id: string; name: string; laps: number; line: Slice[]; wide: number[]; length: number; ramps: Ramp[]; boxes: number[]; dirt?: [number, number] }
 
 const near = (a: number, b: number, c: number, d: number, t: number) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t)
 const len = (x: number, z: number) => Math.sqrt(x * x + z * z)
 const milli = (v: number) => Math.round(v * 1000) / 1000
 
-/** Distance from a point to the nearest wall or post, less half a kart. */
-const free = (x: number, z: number) => Math.min(...campus.buildings.map(b => edgeDist(x, z, b.poly) - 1), edgeDist(x, z, campus.bound) - 0.6, ...posts().map(p => len(p[0] - x, p[1] - z) - 1.4))
-
-/** Closed smooth curve through the points, cut into equal steps. Only + - * / and sqrt are used, so every browser and the server get the same road. */
-const build = (id: string, name: string, laps: number, pts: [number, number, number][], ramps: Ramp[], boxes: number[], dirt?: [number, number]): Track => {
+/** Closed smooth curve through the points, cut into equal steps. Only + - * / and sqrt are used, so every browser and the server get the same road. How far the walls and the land let it go is surveyed beforehand by tools/roadbed.ts. */
+const build = (id: 'short' | 'long', name: string, laps: number, pts: [number, number, number][], ramps: Ramp[], boxes: number[], dirt?: [number, number]): Track => {
   const fine: [number, number, number][] = [], n = pts.length
   for (let i = 0; i < n; i++) {
     const [a, b, c, d] = [-1, 0, 1, 2].map(k => pts[(i + k + n) % n])
@@ -38,14 +34,10 @@ const build = (id: string, name: string, laps: number, pts: [number, number, num
   }
   const dir = at.map((_, i): Pt => { const a = at[(i - 1 + count) % count], b = at[(i + 1) % count], l = len(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l] })
   const line = at.map(([x, z], i): Slice => {
-    const a = dir[(i - 2 + count) % count], b = dir[(i + 2) % count]; const edge = milli(Math.min(wide[i] + SHOULDER, free(x, z)))
-    return { x, z, y: 0, w: Math.min(wide[i], edge - 0.4), edge, dx: dir[i][0], dz: dir[i][1], bend: -(a[0] * b[1] - a[1] * b[0]) / (4 * STEP) }
+    const a = dir[(i - 2 + count) % count], b = dir[(i + 2) % count], [edge, y] = beds[id][i] ?? [0, 0]
+    return { x, z, y, w: Math.min(wide[i], edge - 0.4), edge, dx: dir[i][0], dz: dir[i][1], bend: -(a[0] * b[1] - a[1] * b[0]) / (4 * STEP) }
   })
-  // the bed is never below the land: from every high spot it comes down no steeper than SLOPE, then the corners are rounded off
-  const land = line.map(s => Math.max(...[-1, -0.5, 0, 0.5, 1].map(o => heightAt(s.x - s.dz * o * (s.edge + 1), s.z + s.dx * o * (s.edge + 1)))) + 0.05)
-  const top = land.map((_, i) => { let h = -99; for (let j = -40; j <= 40; j++) h = Math.max(h, land[(i + j + count) % count] - Math.abs(j) * STEP * SLOPE); return h })
-  line.forEach((s, i) => { let sum = 0; for (let j = -5; j <= 5; j++) sum += top[(i + j + count) % count]; s.y = milli(Math.max(sum / 11, land[i])) })
-  return { id, name, laps, line, length: total, ramps, boxes, dirt }
+  return { id, name, laps, line, wide, length: total, ramps, boxes, dirt }
 }
 
 export const tracks: Track[] = [
