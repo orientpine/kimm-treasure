@@ -79,10 +79,10 @@ export class Room {
     const whole = (v: unknown, to: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < to
     if (typeof e !== 'object' || !e) return null
     if (e.t === 'took') return e.who === id && whole(e.box, race.boxes.length) ? { t: 'took', who: id, box: e.box } : null
-    if (e.t === 'used') return e.who === id && Object.hasOwn(ITEMS, e.item) ? { t: 'used', who: id, item: e.item, prey: whole(e.prey, SEATS) && e.prey !== id ? e.prey : -1 } : null
+    if (e.t === 'used') return e.who === id && typeof e.item === 'string' && Object.hasOwn(ITEMS, e.item) ? { t: 'used', who: id, item: e.item, prey: whole(e.prey, SEATS) && e.prey !== id ? e.prey : -1 } : null
     if (e.t === 'hit') return e.who === id && whole(e.trap, SEATS * 1000) && whole(e.by, SEATS) ? { t: 'hit', who: id, trap: e.trap, by: e.by, saved: e.saved === true } : null
     // a finish is dated by its arrival, give or take a slow line
-    if (e.t === 'done') return e.who === id && !race.find(id)!.done && race.find(id)!.k.gone > race.track.length * race.track.laps - NEARLY ? { t: 'done', who: id, tick: Math.max(race.tick - 90, Math.min(race.tick, Number(e.tick) || race.tick)) } : null
+    if (e.t === 'done') return e.who === id && !race.find(id)!.done && race.find(id)!.k.gone > race.track.length * race.track.laps - NEARLY ? { t: 'done', who: id, tick: Math.max(race.tick - 90, Math.min(race.tick, Number.isFinite(e.tick) ? e.tick : race.tick)) } : null
     if (e.t !== 'laid' || typeof e.trap !== 'object' || !e.trap) return null
     const { kind, at, x, z, born, id: trap } = e.trap, me = race.find(id)!.k, mine = race.traps.filter(t => t.by === id).length
     if ((kind !== 'dirt' && kind !== 'cone') || mine >= TRAPS || !whole(at, race.track.line.length) || !whole(trap, SEATS * 1000) || Math.floor(trap / 1000) !== id || !whole(born, race.tick + 90) || born < race.tick - 240) return null
@@ -126,10 +126,11 @@ export class Rooms {
     let m: Say
     try { m = JSON.parse(raw) } catch { return false }
     if (typeof m !== 'object' || !m) return false
-    if (m.t === 'ping') s.send(JSON.stringify({ t: 'pong', at: Number(m.at), now } satisfies Hear))
+    // fields come from outside: anything of the wrong kind is refused before it is used
+    if (m.t === 'ping') { if (!Number.isFinite(m.at)) return false; s.send(JSON.stringify({ t: 'pong', at: m.at, now } satisfies Hear)) }
     else if (m.t === 'did' && Array.isArray(m.list)) s.room?.hear(s, m.list)
-    else if (m.t === 'back' && !s.room) return this.back(line, String(m.key), String(m.why).slice(0, 120))
-    else if (m.t === 'join' && !s.room) return this.join(s, m)
+    else if (m.t === 'back' && !s.room) return typeof m.key === 'string' && typeof m.why === 'string' && this.back(line, m.key, m.why.slice(0, 120))
+    else if (m.t === 'join' && !s.room) return typeof m.course === 'string' && Number.isInteger(m.kind) && this.join(s, m)
     return true
   }
 
@@ -147,12 +148,12 @@ export class Rooms {
   }
 
   private join(s: Seat, m: Extract<Say, { t: 'join' }>) {
-    const name = cleanNick(m.nick), course = track(String(m.course)), now = this.now()
+    const name = cleanNick(m.nick), course = track(m.course), now = this.now()
     let room = this.rooms.find(r => !r.race && r.course === course && r.seats.length < SEATS)
     if (!room) { if (this.rooms.length >= MAX_ROOMS) return false; this.rooms.push(room = new Room(course, now + GATHER_MS)) }
     s.nick = name.ok ? name.nick : `손님${100 + Math.floor(this.luck() * 900)}`
     while (room.seats.some(o => o.nick === s.nick)) s.nick = `${s.nick.slice(0, 8)}${2 + Math.floor(this.luck() * 97)}`
-    s.kind = Math.abs(Math.trunc(Number(m.kind) || 0)) % 4; s.room = room
+    s.kind = Math.abs(m.kind) % 4; s.room = room
     room.seats.push(s)
     room.tell({ t: 'lobby', people: room.seats.length, left: room.closes - now })
     return true

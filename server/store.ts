@@ -21,7 +21,8 @@ export type Ticket = { run: string; pid: string; mode: string; issuedAt: number;
 export class Store {
   private db: Database
   /** whole: the overall board adds up best times and lists only those who finished every mode, instead of adding points. */
-  constructor(path: string, private modes = MODES, private whole = false) {
+  /** key: when given, only runs driven under these exact rules count; older ones stay in the file but off the boards. */
+  constructor(path: string, private modes = MODES, private whole = false, private key = '') {
     this.db = new Database(path, { create: true })
     this.db.exec(`PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
       CREATE TABLE IF NOT EXISTS players(pid TEXT PRIMARY KEY, nick TEXT NOT NULL, flat TEXT NOT NULL UNIQUE, code_hash TEXT NOT NULL, at INTEGER NOT NULL);
@@ -102,15 +103,17 @@ export class Store {
   }
 
   best(pid: string): Record<string, number> {
-    const rows = this.db.query<{ mode: string; score: number; ms: number }, [string]>('SELECT mode, max(score) score, min(ms) ms FROM runs WHERE pid=? GROUP BY mode').all(pid)
+    const rows = this.db.query<{ mode: string; score: number; ms: number }, [string]>('SELECT mode, max(score) score, min(ms) ms FROM runs WHERE pid=? ' + this.valid() + ' GROUP BY mode').all(pid)
     return Object.fromEntries(rows.map(r => [r.mode, r.mode === 'hunt' ? r.score : r.ms]))
   }
+
+  private valid() { return this.key ? `AND ticket IN (SELECT run FROM tickets WHERE map='${this.key.replaceAll("'", '')}')` : '' }
 
   /** Every board is best-run-per-player; equal results rank by who got there first. */
   private full(mode: string): (Row & { pid: string; run: string | null })[] {
     const order = mode === 'hunt' ? 'score DESC, at ASC' : 'ms ASC, at ASC'
     return this.db.query<Row & { pid: string; run: string | null }, [string]>(`SELECT p.nick nick, b.score score, b.ms ms, b.at at, b.pid pid, b.ticket run FROM
-      (SELECT *, row_number() OVER (PARTITION BY pid ORDER BY ${order}) n FROM runs WHERE mode=?) b JOIN players p USING(pid) WHERE n=1 ORDER BY ${order.replaceAll('score', 'b.score').replaceAll('ms ', 'b.ms ').replaceAll('at ', 'b.at ')}`).all(mode)
+      (SELECT *, row_number() OVER (PARTITION BY pid ORDER BY ${order}) n FROM runs WHERE mode=? ${this.valid()}) b JOIN players p USING(pid) WHERE n=1 ORDER BY ${order.replaceAll('score', 'b.score').replaceAll('ms ', 'b.ms ').replaceAll('at ', 'b.at ')}`).all(mode)
   }
 
   private total(): (Row & { pid: string })[] {

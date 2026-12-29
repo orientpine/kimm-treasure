@@ -16,7 +16,7 @@ const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 't
 
 const DATA = process.env.DATA_DIR ?? join(import.meta.dir, '../data-kart')
 mkdirSync(DATA, { recursive: true })
-const laps = new Laps(), door = new Door(new Game(new Store(join(DATA, 'kart.sqlite'), laps.modes, true), laps, Number(process.env.DEADLINE_MS ?? DEADLINE)))
+const laps = new Laps(), door = new Door(new Game(new Store(join(DATA, 'kart.sqlite'), laps.modes, true, laps.key), laps, Number(process.env.DEADLINE_MS ?? DEADLINE)))
 
 type Page = { body: Uint8Array<ArrayBuffer>; packed: Uint8Array<ArrayBuffer> | null; type: string; keep: boolean }
 /** Every file is read once at the start; an address that is not in this table does not exist. */
@@ -78,7 +78,10 @@ const server = Bun.serve<Sock>({
       if (q) return door.message(q, raw)
       if (raw.length > 4096) return ws.close(1009, 'long')
       ws.data.heard = performance.now()
-      if (ws.data.seat && !rooms.message(ws.data.seat, typeof raw === 'string' ? raw : new Uint8Array(raw))) { ws.data.by ||= '서버: 받을 수 없는 말'; ws.close(1008, 'no') }
+      let fine = false
+      // one strange message must not cost everyone else their race
+      try { fine = !ws.data.seat || rooms.message(ws.data.seat, typeof raw === 'string' ? raw : new Uint8Array(raw)) } catch (e) { log('말을 다루다 오류', { error: String((e as Error)?.stack ?? e).slice(0, 600) }) }
+      if (!fine) { ws.data.by ||= '서버: 받을 수 없는 말'; ws.close(1008, 'no') }
     },
     close(any, code, reason) {
       const q = asking(any), ws = racing(any)

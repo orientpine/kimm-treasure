@@ -107,6 +107,9 @@ test('nonsense from a phone neither stops the server nor reaches the others', ()
   const bad = [{ ...trap, at: 1e9 }, { ...trap, at: -1 }, { ...trap, at: 0.5 }, { ...trap, x: 1e300 }, { ...trap, z: null }, { ...trap, born: 'soon' }, { ...trap, born: race.tick + 5000 }, { ...trap, kind: 'bomb' }, { ...trap, id: 7 }, null, 5]
   for (const t of bad) expect(rooms.message(b.seat, JSON.stringify({ t: 'did', list: [{ t: 'laid', trap: t }] }))).toBe(true)
   for (const e of [null, 3, { t: 'used', who: me, item: 'constructor' }, { t: 'took', who: me, box: 999 }, { t: 'hit', who: me, trap: -1, by: 'x' }]) rooms.message(b.seat, JSON.stringify({ t: 'did', list: [e] }))
+  const trick = { toString: 1, valueOf: 1 }
+  for (const e of [{ t: 'used', who: me, item: trick }, { t: 'done', who: me, tick: trick }, { t: 'took', who: me, box: trick }, { t: 'hit', who: me, trap: trick, by: trick }, { t: 'laid', trap: { ...trap, born: trick, at: trick, x: trick } }]) rooms.message(b.seat, JSON.stringify({ t: 'did', list: [e] }))
+  for (const m of [{ t: 'join', nick: '아무개', course: trick, kind: 0 }, { t: 'join', nick: trick, course: 'short', kind: trick }, { t: 'back', key: trick, why: 'x' }, { t: 'back', key: 'x', why: trick }, { t: 'ping', at: trick }]) expect(rooms.message(rooms.seat(() => {}, () => {}), JSON.stringify(m))).toBe(false)
   for (const raw of ['null', '3', '"x"', '{']) expect(rooms.message(rooms.seat(() => {}, () => {}), raw)).toBe(false)
   skip(1000)
   expect(a.heard).toHaveLength(before)

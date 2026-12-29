@@ -51,7 +51,7 @@ export class Game {
       case 'boards': return { t: 'boards', ...this.standing() }
       case 'join': return this.join(m)
       case 'start': return this.start(m)
-      case 'go': if (typeof m.run === 'string' && m.ago <= MAX_AGO_MS && !this.closed) this.store.go(m.run, this.now() - Math.max(0, m.ago), this.now()); return { t: 'ok' }
+      case 'go': if (typeof m.run === 'string' && Number.isFinite(m.ago) && m.ago <= MAX_AGO_MS && !this.closed) this.store.go(m.run, this.now() - Math.max(0, m.ago), this.now()); return { t: 'ok' }
       case 'finish': return this.finish(m)
       case 'ghost': return this.ghost(m)
       default: return nope('알 수 없는 요청이에요.')

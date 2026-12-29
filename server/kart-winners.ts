@@ -7,7 +7,7 @@ import { desk } from './desk'
 import { Laps } from './laps'
 import { Store } from './store'
 
-const data = process.env.DATA_DIR ?? join(process.env.HOME!, '.local/share/kimm-kart-test/data'), store = new Store(join(data, 'kart.sqlite'), new Laps().modes, true)
+const data = process.env.DATA_DIR ?? join(process.env.HOME!, '.local/share/kimm-kart-test/data'), store = new Store(join(data, 'kart.sqlite'), new Laps().modes, true, RULES)
 /** Drives the run again and tells how it was driven. A program tends to press at a regular beat, or to steer in ways a thumb cannot. */
 const look = (id: string) => {
   const t = store.ticket(id), trace = store.trace(id), tape = trace ? readTape(trace, 60 * 600) : null

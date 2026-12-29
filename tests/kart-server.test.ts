@@ -45,6 +45,15 @@ test('one address holds twelve race lines, still gets its questions answered, an
   expect(await enter('9.9.9.9', 14).first).toContain('lobby')
 })
 
+test('strange values close their own line and nobody else is hurt', async () => {
+  const trick = { toString: 1, valueOf: 1 }, good = enter('6.6.6.6')
+  await good.first
+  await line('/race', '6.6.6.7', { t: 'join', course: trick, nick: '손님', kind: 0 }).closed
+  for (const q of [{ t: 'go', run: 'x', ago: trick }, { t: 'ghost', mode: trick, who: trick }, { t: 'start', token: trick, mode: trick }, { t: 'finish', token: 'x', run: trick, trace: trick }]) await line('/ws', '6.6.6.8', q).closed
+  expect(good.ws.readyState).toBe(1)
+  expect((await fetch(`http://${at}/health`)).status).toBe(200)
+})
+
 test('a line that talks too much at once is cut', async () => {
   const l = enter('7.7.7.7')
   await l.first

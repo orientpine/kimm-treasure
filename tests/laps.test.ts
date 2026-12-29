@@ -1,4 +1,7 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { FEEL, spawn, step, type Input } from '../shared/kart'
 import { pilot } from '../shared/pilot'
 import { type Answer, type Result, type Ticket, type Welcome } from '../shared/rules'
@@ -17,9 +20,9 @@ const quick = Object.fromEntries(tracks.map(t => [t.id, lap(t.id)])), slow = Obj
 const setup = (deadline = 1e12) => {
   let now = 1000
   const judge = new Laps(), store = new Store(':memory:', judge.modes, true), game = new Game(store, judge, deadline, () => now)
-  const join = (nick: string) => game.answer({ t: 'join', nick }) as Welcome
+  const enter = (nick: string) => game.answer({ t: 'join', nick }) as Welcome
   const drive = (w: Welcome, id: string, l: { text: string; ticks: number }, wait = msOf(l.ticks)) => { const { run } = game.answer({ t: 'start', token: w.token, mode: id }) as Ticket; now += wait; return game.answer({ t: 'finish', token: w.token, run, trace: l.text }) }
-  return { game, join, drive, store }
+  return { game, join: enter, drive, store }
 }
 const why = (a: Answer) => (a.t === 'nope' ? a.why : a.t)
 
@@ -85,12 +88,22 @@ test('nobody can win with what the ghosts show: no buttons in it, and a copied r
   expect(path).toHaveLength(Math.ceil(quick.short.ticks / PACE))
 })
 
-test('checking a run against hundreds of others does not hold up live races', () => {
-  const judge = new Laps(), others = Array.from({ length: 400 }, (_, i) => ({ run: `r${i}`, trace: quick.short.text.replace(/(\d)\./g, (_, d) => ((+d + i) % 10) + '.') }))
-  judge.copied(slow.short.text, others)
-  const t0 = performance.now()
-  expect(judge.copied(slow.short.text, others)).toBe(false)
-  expect(performance.now() - t0).toBeLessThan(100)
+test('stored runs are read once, not for every new one, so live races are not held up', () => {
+  let reads = 0
+  const judge = new Laps(), others = Array.from({ length: 50 }, (_, i) => ({ run: `r${i}`, get trace() { reads++; return quick.short.text } }))
+  for (let i = 0; i < 5; i++) expect(judge.copied(slow.short.text, others)).toBe(false)
+  expect(reads).toBe(50)
+})
+
+test('records driven under older rules leave the boards', () => {
+  const at = join(mkdtempSync(join(tmpdir(), 'rules-')), 'kart.sqlite')
+  for (const [key, seen] of [['old', 1], ['new', 0]] as const) {
+    const store = new Store(at, ['short', 'long'], true, key)
+    if (key === 'old') { const { pid } = store.enter('옛사람', '', 1)!; store.open('r1', pid, 'short', 1, 1, key); store.close(store.ticket('r1')!, 80_000, 0, 9, 0, true, '{"saved":true,"held":false,"ms":80000}', 'x') }
+    expect(store.boards().short).toHaveLength(seen)
+    expect(store.ghost('short', null, 'top') === null).toBe(!seen)
+  }
+  rmSync(dirname(at), { recursive: true })
 })
 
 test('a player may drive the same way twice', () => {
