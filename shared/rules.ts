@@ -7,6 +7,8 @@ export const PICK_R = 2.4
 export const REVEAL_R = 32
 export const SENSE_R = 90
 export const HUNT_MS = 180_000
+/** Runs that ended in time may still arrive this long after the deadline from a phone that had no signal. */
+export const GRACE_MS = 10 * 60_000
 export const COUNTDOWN_MS = 3_000
 export const DEADLINE = Date.parse('2027-01-03T23:59:00+09:00')
 
@@ -50,23 +52,19 @@ export const cleanNick = (raw: unknown): { ok: true; nick: string } | { ok: fals
 
 export type Row = { nick: string; score: number; ms?: number; at: number }
 export type Boards = Record<string, Row[]>
-export type FromClient =
-  | { t: 'hello'; nick: string; token?: string }
-  | { t: 'start'; mode: Mode }
-  | { t: 'p'; x: number; z: number; r: number }
-  | { t: 'quit' }
-  | { t: 'ping'; c: number }
-export type FromServer =
-  | { t: 'welcome'; id: number; nick: string; token: string; code: string; boards: Boards; now: number; deadline: number; best: Record<string, number>; online: number }
-  | { t: 'nope'; why: string }
-  | { t: 'begin'; mode: Mode; x: number; z: number; wait: number; stops: string[]; ms: number }
-  | { t: 'snap'; x: number; z: number }
-  | { t: 'cp'; i: number; ms: number }
-  | { t: 'near'; items: [number, number, number, number][] }
-  | { t: 'got'; id: number; kind: number; score: number; found: number }
-  | { t: 'sense'; v: number }
-  | { t: 'end'; mode: Mode; ms: number; score: number; best: number; rank: number; found: number; saved: boolean }
-  | { t: 'boards'; boards: Boards; online: number; closed: boolean }
-  | { t: 'crowd'; list: [number, number, number, number][] }
-  | { t: 'who'; id: number; nick: string }
-  | { t: 'pong'; c: number; now: number }
+export type Phase = 'open' | 'settling' | 'final'
+export type Standing = { boards: Boards; phase: Phase; now: number }
+
+/** Every exchange is one question and one answer on a connection that closes right away. */
+export type Ask =
+  | { t: 'join'; nick: string; token?: string }
+  | { t: 'boards' }
+  | { t: 'start'; token: string; mode: Mode }
+  | { t: 'pass'; run: string; i: number }
+  | { t: 'finish'; token: string; run: string; trace: string }
+export type Welcome = Standing & { t: 'welcome'; nick: string; token: string; code: string; best: Record<string, number> }
+export type Ticket = { t: 'ticket'; run: string; mode: Mode; wait: number; hidden: Sealed }
+export type Result = Standing & { t: 'result'; run: string; mode: Mode; ms: number; score: number; found: number; best: number; rank: number; saved: boolean }
+export type Answer = Welcome | Ticket | Result | (Standing & { t: 'boards' }) | { t: 'ok' } | { t: 'nope'; why: string; retry?: boolean }
+/** Treasure positions keyed by the map cell they lie in, unreadable without standing near enough to try that cell. */
+export type Sealed = Record<string, number>

@@ -3,7 +3,6 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { heightAt } from '../shared/campus'
 import { SPEED } from '../shared/rules'
-import { settings } from './quality'
 
 const HUES = ['#e8a317', '#2f6fd0', '#d1383f', '#3d9b57', '#7d55c7', '#e8e8e6', '#1fa6a0', '#e0702c']
 
@@ -12,7 +11,6 @@ export class Robot {
   private mix: THREE.AnimationMixer
   private acts: Record<string, THREE.AnimationAction> = {}
   private now = ''
-  private tag: THREE.Sprite | null = null
 
   constructor(src: { scene: THREE.Group; animations: THREE.AnimationClip[] }, hue: string) {
     const body = clone(src.scene) as THREE.Group
@@ -48,9 +46,9 @@ export class Robot {
     g.fillStyle = 'rgba(16,24,38,.72)'; g.beginPath(); g.roundRect(128 - w / 2, 4, w, 48, 12); g.fill()
     g.fillStyle = '#fff'; g.fillText(text, 128, 29, 228)
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace
-    this.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false }))
-    this.tag.scale.set(1.9, 0.42, 1); this.tag.position.y = 2.15
-    this.root.add(this.tag)
+    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false }))
+    tag.scale.set(1.9, 0.42, 1); tag.position.y = 2.15
+    this.root.add(tag)
   }
 
   pose(x: number, y: number, z: number, facing: number, speed: number, dt: number) {
@@ -61,48 +59,37 @@ export class Robot {
     this.mix.update(dt)
   }
 
-  dispose() {
-    this.root.removeFromParent()
-    this.root.traverse(o => { const m = (o as THREE.Mesh).material; if (m) (m as THREE.Material).dispose() })
-    this.tag?.material.map?.dispose()
-  }
 }
 
-type Other = { bot: Robot; x: number; z: number; r: number; tx: number; tz: number; tr: number; seen: number; v: number }
+/** A see-through runner that replays the player's own best run. */
+export class Ghost {
+  private bot: Robot
+  private path: [number, number, number][] = []
+  private i = 0
+  private x = 0
+  private z = 0
+  private r = 0
 
-/** Other players: nearest few as animated robots, eased between 5 Hz snapshots. */
-export class Crowd {
-  group = new THREE.Group()
-  names = new Map<number, string>()
-  private others = new Map<number, Other>()
-  constructor(private src: { scene: THREE.Group; animations: THREE.AnimationClip[] }) {}
-
-  feed(list: [number, number, number, number][], now: number) {
-    for (const [id, x, z, r] of list.slice(0, settings.robots)) {
-      let o = this.others.get(id)
-      if (!o) {
-        const bot = new Robot(this.src, HUES[id % HUES.length])
-        bot.name(this.names.get(id) ?? '손님')
-        this.group.add(bot.root)
-        this.others.set(id, (o = { bot, x, z, r, tx: x, tz: z, tr: r, seen: now, v: 0 }))
-      }
-      o.tx = x; o.tz = z; o.tr = r; o.seen = now
-      if (Math.hypot(o.x - x, o.z - z) > 14) { o.x = x; o.z = z }
-    }
-    for (const [id, o] of this.others) if (now - o.seen > 900) { o.bot.dispose(); this.others.delete(id) }
+  constructor(src: { scene: THREE.Group; animations: THREE.AnimationClip[] }, scene: THREE.Scene) {
+    this.bot = new Robot(src, '#cfe2ff')
+    this.bot.root.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m) { m.transparent = true; m.opacity = 0.38; m.depthWrite = false; o.castShadow = false } })
+    this.bot.name('내 최고 기록')
+    this.bot.root.visible = false
+    scene.add(this.bot.root)
   }
 
-  clear() { for (const o of this.others.values()) o.bot.dispose(); this.others.clear(); this.names.clear() }
+  set(path: [number, number, number][]) { this.path = path; this.i = 0; this.bot.root.visible = false; if (path[0]) [, this.x, this.z] = path[0] }
 
-  update(dt: number) {
-    const k = 1 - Math.exp(-dt * 7)
-    for (const o of this.others.values()) {
-      const px = o.x, pz = o.z
-      o.x += (o.tx - o.x) * k; o.z += (o.tz - o.z) * k
-      o.r += Math.atan2(Math.sin(o.tr - o.r), Math.cos(o.tr - o.r)) * k
-      o.v += (Math.hypot(o.x - px, o.z - pz) / Math.max(dt, 1e-3) - o.v) * Math.min(1, dt * 8)
-      o.bot.pose(o.x, heightAt(o.x, o.z), o.z, o.r, o.v, dt)
-    }
+  update(t: number, dt: number) {
+    const p = this.path
+    if (!p.length || t < 0) return
+    while (this.i < p.length - 2 && p[this.i + 1][0] < t) this.i++
+    const a = p[this.i], b = p[Math.min(p.length - 1, this.i + 1)], k = Math.max(0, Math.min(1, (t - a[0]) / Math.max(1, b[0] - a[0])))
+    const x = a[1] + (b[1] - a[1]) * k, z = a[2] + (b[2] - a[2]) * k, v = Math.hypot(x - this.x, z - this.z) / Math.max(dt, 1e-3)
+    if (v > 0.5) this.r = Math.atan2(x - this.x, z - this.z)
+    this.x = x; this.z = z
+    this.bot.root.visible = t < p[p.length - 1][0] + 1500
+    this.bot.pose(x, heightAt(x, z), z, this.r, v, dt)
   }
 }
 

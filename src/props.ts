@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { campus, heightAt, inPoly, type Pt } from '../shared/campus'
 import { smooth, type Textures } from './ground'
 import { Mesher, type RGB, type V3 } from './mesher'
+import { quality } from './quality'
 
 const mat4 = (x: number, y: number, z: number, yaw = 0, s = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(s, s, s))
 const instanced = (geo: THREE.BufferGeometry, mat: THREE.Material, ms: THREE.Matrix4[], shadow = true) => {
@@ -37,7 +38,7 @@ const cars = () => {
   const ms = campus.cars.map(([x, z, a]) => mat4(x, heightAt(x, z), z, a + Math.PI / 2))
   const paint = new THREE.MeshPhysicalMaterial({ roughness: 0.32, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 })
   const colors = ['#e9eaea', '#d6d8da', '#1b1d20', '#6b7075', '#23344f', '#8f1d1d'].map(c => new THREE.Color(c))
-  const out = [instanced(body, paint, ms), instanced(roof, paint, ms), instanced(cabin, new THREE.MeshStandardMaterial({ color: 0x0c1114, roughness: 0.07, metalness: 0.6, envMapIntensity: 1.4 }), ms), instanced(wheels.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), ms, false)]
+  const out = [instanced(body, paint, ms), instanced(roof, paint, ms), instanced(cabin, new THREE.MeshStandardMaterial({ color: 0x39454d, roughness: 0.05, metalness: 0.85, envMapIntensity: 1.4 }), ms), instanced(wheels.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), ms, false)]
   campus.cars.forEach((c, i) => { out[0].setColorAt(i, colors[c[3]]); out[1].setColorAt(i, colors[c[3]]) })
   return out
 }
@@ -200,7 +201,7 @@ const street = (tex: Textures) => {
   const flags = new THREE.Mesh(fl.geometry(), steel); flags.castShadow = flags.receiveShadow = true
   group.add(flags)
 
-  const cl: THREE.Matrix4[] = [], shrub = new THREE.IcosahedronGeometry(0.75, 2), sp = shrub.attributes.position
+  const cl: THREE.Matrix4[] = [], shrub = new THREE.IcosahedronGeometry(0.75, quality.tier === 'high' ? 2 : 1), sp = shrub.attributes.position
   for (let i = 0; i < sp.count; i++) { const k = 0.84 + 0.22 * Math.sin(sp.getX(i) * 9 + sp.getY(i) * 7) * Math.cos(sp.getZ(i) * 8); sp.setXYZ(i, sp.getX(i) * k, sp.getY(i) * k * 0.78, sp.getZ(i) * k) }
   shrub.computeVertexNormals()
   for (const r of campus.roads) if (r.kind === 'main') for (let i = 1; i < r.pts.length; i++) {

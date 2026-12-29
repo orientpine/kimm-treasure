@@ -10,9 +10,9 @@ export const quality = {
   tier: (asked === 'low' || asked === 'mid' || asked === 'high' ? asked : phone ? 'mid' : 'high') as Tier,
 }
 export const settings = {
-  low: { ratio: 1, shadow: 1024, reach: 45, nearTrees: 35, grass: 0, robots: 5 },
-  mid: { ratio: 1.6, shadow: 1536, reach: 60, nearTrees: 50, grass: 2600, robots: 8 },
-  high: { ratio: 2, shadow: 3072, reach: 95, nearTrees: 90, grass: 9000, robots: 20 },
+  low: { ratio: 1, shadow: 1024, reach: 45, nearTrees: 35, grass: 0 },
+  mid: { ratio: 1.6, shadow: 1536, reach: 60, nearTrees: 50, grass: 2600 },
+  high: { ratio: 2, shadow: 3072, reach: 95, nearTrees: 90, grass: 9000 },
 }[quality.tier]
 
 const KEY = 'kimm-treasure-level'
@@ -30,7 +30,7 @@ export class Governor {
       scale(0.8),
       () => { settings.grass = 0; settings.nearTrees *= 0.6 },
       scale(0.64),
-      () => { renderer.shadowMap.enabled = false; settings.robots = Math.min(4, settings.robots) },
+      () => { renderer.shadowMap.enabled = false },
       scale(0.5),
     ]
     const known = asked ? 0 : Number(sessionStorage.getItem(KEY) ?? 0)

@@ -1,5 +1,5 @@
 name: load
-# Push any commit to the load-test branch to send 100 bots from ten different public addresses.
+# Push any commit to the load-test branch to send players from ten different public addresses.
 on:
   push:
     branches: [load-test]
@@ -26,4 +26,4 @@ jobs:
         run: |
           curl -sS -m 10 https://api.ipify.org; echo
           now=$(date +%s); start=$(( (now / 60 + 1) * 60 )); [ $((start - now)) -lt 8 ] && start=$((start + 60)); sleep $((start - now))
-          bun tools/load.ts "$(cat tools/load-target.txt)" 10 75
+          bun tools/load.ts "$(cat tools/load-target.txt)" "$(cat tools/load-players.txt)" 60 20

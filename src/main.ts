@@ -1,14 +1,15 @@
 import * as THREE from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { campus, doorOf, stopName, type Pt } from '../shared/campus'
-import { cleanNick, KINDS, type FromServer } from '../shared/rules'
+import { cleanNick, course, HUNT_MS, KINDS, REVEAL_R, SENSE_R, type Sealed, type Ticket } from '../shared/rules'
+import { readTrace, Run, Trace, unseal } from '../shared/run'
 import { buildCampus } from './buildings'
 import { grassMask, paint, terrain, type Textures } from './ground'
-import { fetchBoards, Net, saved } from './net'
+import { ask, bestTrace, keep, nick, sendKept, token, unsent } from './net'
 import { Player, Walls } from './player'
 import { props } from './props'
 import { Governor, quality, settings } from './quality'
-import { Crowd, loadRobot, myRobot } from './robots'
+import { Ghost, loadRobot, myRobot } from './robots'
 import { sounds, soundOn, toggleSound, wake } from './sound'
 import { StopRing, Treasures } from './treasure'
 import { clearance, forest, lawn, time } from './trees'
@@ -82,24 +83,25 @@ scene.backgroundRotation.y = scene.environmentRotation.y = SKY_TURN
 
 const trees = forest(tex, foliage), grass = lawn(grassMask(mask.image)), things = props(tex)
 scene.add(terrain(tex, mask), paint(), buildCampus(tex, hdr, SKY_TURN), trees.group, grass.mesh, things.group)
-const treasures = new Treasures(bot.scene), ring = new StopRing(), crowd = new Crowd(bot), mine = myRobot(bot)
-scene.add(treasures.group, ring.mesh, crowd.group, mine.root)
+const treasures = new Treasures(bot.scene), ring = new StopRing(), mine = myRobot(bot), ghost = new Ghost(bot, scene)
+scene.add(treasures.group, ring.mesh, mine.root)
 
 const walls = new Walls(things.piers)
 const player = new Player(canvas, $('stick'), walls)
-const net = new Net()
 
-type Play = { mode: string; goAt: number; stops: string[]; next: number; score: number; found: number; ms: number; counted: number }
-let play: Play | null = null, joined = false, code = '', best: Record<string, number> = {}, menuOpen = true, senseLevel = 0
+type Play = { id: string; run: Run; trace: Trace; hidden: Sealed; goAt: number; counted: number; stepAt: number; sense: number }
+let play: Play | null = null, busy = false, code = '', best: Record<string, number> = {}, menuOpen = true
+let result: { id: string; view: ReturnType<typeof showResult> } | null = null
 
+const refresh = () => { if (code) showModes(best, begin) }
 const openMenu = () => {
   menuOpen = true; play = null
   player.locked = true
-  ring.set(null); treasures.clear(); big('')
+  ring.set(null); treasures.clear(); ghost.set([]); big('')
   document.exitPointerLock?.()
   $('menu').hidden = false; $('result').hidden = $('hud').hidden = $('tools').hidden = $('stick').hidden = true
-  if (joined) { $('enter').hidden = true; $('modes').hidden = false; showModes(best, begin) }
-  showBoards()
+  if (code) { $('enter').hidden = true; $('modes').hidden = false }
+  refresh(); showBoards(); void poll()
 }
 const enterWorld = () => {
   menuOpen = false
@@ -110,78 +112,92 @@ const enterWorld = () => {
 }
 const goal = (label: string, main: string) => { $('goal-label').textContent = label; $('goal-main').textContent = main }
 
-const begin = (mode: string) => {
+const poll = async () => {
+  if (!menuOpen || document.hidden) return
+  try { const a = await ask({ t: 'boards' }, 5000); if (a.t === 'boards') { showBoards(a); refresh() } } catch { /* the board keeps its last state until the next poll */ }
+}
+const flush = () => sendKept(r => {
+  best = { ...best, [r.mode]: r.best }
+  showBoards(r); refresh()
+  if (result?.id === r.run) result.view.done(r)
+  else if (r.saved) toast(`보관해 둔 ${modeName(r.mode)} 기록을 보냈어요.`)
+}, (id, why) => { if (result?.id === id) result.view.say(why); else toast(why, 'bad', 3500) }).then(() => {
+  if (unsent() && result && !$('result').hidden) result.view.say('신호가 약해서 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.')
+})
+
+const begin = async (mode: string) => {
   wake()
-  if (mode !== 'free') return net.up ? net.send({ t: 'start', mode }) : toast('서버에 다시 연결하는 중이에요.', 'bad')
-  net.send({ t: 'quit' })
-  enterWorld()
-  play = null
-  player.locked = false
-  goal('연습', '자유롭게 둘러보세요'); $('clock').textContent = ''; $('extra').textContent = ''; $('sense').hidden = true
+  if (mode === 'free') {
+    enterWorld()
+    play = null; result = null
+    player.locked = false
+    goal('연습', '자유롭게 둘러보세요'); $('clock').textContent = ''; $('extra').textContent = ''; $('sense').hidden = true
+    return
+  }
+  if (busy) return
+  busy = true
+  toast('출발선으로 가는 중이에요.', '', 9000)
+  try {
+    const a = await ask({ t: 'start', token: token.get(), mode })
+    if (a.t === 'ticket') { toast('준비!', '', 700); open(a) } else if (a.t === 'nope') toast(a.why, 'bad', 3500)
+  } catch { toast('서버가 붐벼요. 잠시 뒤 다시 눌러 주세요.', 'bad', 3500) } finally { busy = false }
 }
 
+const open = (a: Ticket) => {
+  enterWorld(); treasures.clear(); result = null
+  const hunt = a.mode === 'hunt', run = new Run(a.mode), start = run.stops[0]
+  play = { id: a.run, run, trace: new Trace(start), hidden: a.hidden, goAt: performance.now() + a.wait, counted: 99, stepAt: 0, sense: 0 }
+  player.place(start[0], start[1], hunt ? [start[0] + 30, start[1] - 14] : outward(...start))
+  player.locked = true
+  $('sense').hidden = !hunt; sense(0)
+  $('extra').textContent = hunt ? '0점' : ''
+  ghost.set(hunt ? [] : readTrace(bestTrace(a.mode).get(), start))
+  if (hunt) { ring.set(null); goal('3분', '숨은 톱니를 찾으세요') } else { nextGoal(); goal(modeName(a.mode), courseLine(stopsOf(a.mode))) }
+}
+
+const stopsOf = (mode: string) => course(mode)?.stops ?? []
 const nextGoal = () => {
   if (!play) return
-  const left = play.stops.length - 1 - play.next
-  goal(left ? `경유 ${play.next}/${play.stops.length - 1}` : '마지막', `${stopName(play.stops[play.next])}으로!`)
-  ring.set(doorOf(play.stops[play.next]))
+  const stops = stopsOf(play.run.mode), i = play.run.next
+  goal(i < stops.length - 1 ? `경유 ${i}/${stops.length - 1}` : '마지막', `${stopName(stops[i])}으로!`)
+  ring.set(doorOf(stops[i]))
 }
 
-net.onLink = up => { if (joined && !up) toast('연결이 끊겼어요. 다시 잇는 중이에요.', 'bad', 6000) }
-net.onMessage = (m: FromServer) => {
-  switch (m.t) {
-    case 'welcome': {
-      const again = joined
-      joined = true; saved.token = m.token; saved.nick = m.nick; code = m.code; best = m.best
-      setMe(m.nick, m.now); crowd.clear()
-      $('mycode').replaceChildren(`${m.nick}님의 상품 확인 코드 `, Object.assign(document.createElement('b'), { textContent: code }), ' 나만 볼 수 있어요. 적어 두세요.'); $('mycode').hidden = false
-      showBoards(m.boards, m.now >= m.deadline)
-      if (!again || play) { if (play) toast('연결이 끊겨 이번 판은 취소됐어요.', 'bad', 3500); openMenu() } else toast('다시 연결됐어요.')
-      return
-    }
-    case 'nope':
-      if (joined) return toast(m.why, 'bad', 3500)
-      net.drop(); $('why').textContent = m.why; button.disabled = false; button.textContent = '들어가기'
-      return
-    case 'begin': {
-      enterWorld(); treasures.clear()
-      const hunt = m.mode === 'hunt'
-      play = { mode: m.mode, goAt: performance.now() + m.wait, stops: m.stops, next: 1, score: 0, found: 0, ms: m.ms, counted: 99 }
-      const face: Pt = hunt ? [m.x + 30, m.z - 14] : outward(m.x, m.z)
-      player.place(m.x, m.z, face)
-      player.locked = true
-      $('sense').hidden = !hunt; sense(0); senseLevel = 0
-      $('extra').textContent = hunt ? '0점' : ''
-      if (hunt) { ring.set(null); goal('3분', '숨은 톱니를 찾으세요') } else { nextGoal(); goal(modeName(m.mode), courseLine(m.stops)) }
-      return
-    }
-    case 'snap': player.pos.x = m.x; player.pos.z = m.z; return
-    case 'cp':
-      if (!play) return
-      sounds.stop(); toast(`${stopName(play.stops[m.i])} 통과 ${secs(m.ms)}초`)
-      play.next = m.i + 1
-      if (play.next < play.stops.length) nextGoal()
-      return
-    case 'near': m.items.forEach(i => treasures.add(i)); return
-    case 'got':
-      if (!play) return
-      treasures.take(m.id); sounds.pick(m.kind); play.score = m.score; play.found = m.found
-      toast(`${KINDS[m.kind].name} +${KINDS[m.kind].points}`, 'gold', 1200)
-      $('extra').textContent = `${m.score}점 · ${m.found}개`
-      return
-    case 'sense': if (m.v > senseLevel) sounds.sense(m.v); senseLevel = m.v; sense(m.v); return
-    case 'end':
-      sounds.finish()
-      play = null; player.locked = true; ring.set(null); document.exitPointerLock?.()
-      best = { ...best, [m.mode]: m.best }
-      $('hud').hidden = $('tools').hidden = $('stick').hidden = true
-      showResult(m, code, () => begin(m.mode), openMenu)
-      return
-    case 'boards': showBoards(m.boards, m.closed); if (menuOpen && joined) showModes(best, begin); return
-    case 'who': crowd.names.set(m.id, m.nick); return
-    case 'crowd': crowd.feed(m.list, performance.now()); return
-    case 'pong': return
+const sample = (now: number) => {
+  const p = play!, t = now - p.goAt
+  p.stepAt = now
+  if (p.run.mode === 'hunt') {
+    const near = unseal(p.id, p.hidden, player.pos.x, player.pos.z, SENSE_R).filter(i => !p.run.has(i.id))
+    p.run.items = near
+    let d = Infinity
+    for (const i of near) { const e = Math.hypot(i.x - player.pos.x, i.z - player.pos.z); d = Math.min(d, e); if (e < REVEAL_R) treasures.add(i) }
+    const level = d > SENSE_R ? 0 : Math.ceil(5 * (1 - d / SENSE_R))
+    if (level !== p.sense) { if (level > p.sense) sounds.sense(level); p.sense = level; sense(level) }
   }
+  const [ms, x, z] = p.trace.add(t, player.pos.x, player.pos.z)
+  for (const e of p.run.step(ms, x, z)) {
+    if (e.t === 'pass') {
+      const stops = stopsOf(p.run.mode)
+      sounds.stop(); toast(`${stopName(stops[e.i])} 통과 ${secs(e.ms)}초`)
+      if (e.i < stops.length - 1) { nextGoal(); void ask({ t: 'pass', run: p.id, i: e.i }, 0).catch(() => {}) }
+    } else if (e.t === 'got') {
+      treasures.take(e.item.id); sounds.pick(e.item.kind)
+      toast(`${KINDS[e.item.kind].name} +${KINDS[e.item.kind].points}`, 'gold', 1200)
+      $('extra').textContent = `${p.run.score}점 · ${p.run.found}개`
+    } else if (e.t === 'done') return finish(p)
+    else { player.pos.x = p.run.x; player.pos.z = p.run.z }
+  }
+}
+
+const finish = (p: Play) => {
+  const { mode, ms, score, found } = p.run
+  sounds.finish()
+  play = null; player.locked = true; ring.set(null); ghost.set([]); document.exitPointerLock?.()
+  if (mode !== 'hunt' && (!best[mode] || ms < best[mode])) bestTrace(mode).set(p.trace.text)
+  $('hud').hidden = $('tools').hidden = $('stick').hidden = true
+  result = { id: p.id, view: showResult({ mode, ms, score, found }, code, () => begin(mode), openMenu) }
+  keep({ run: p.id, trace: p.trace.text })
+  void flush()
 }
 
 /** Start runs with the building behind the runner, so nobody begins facing a wall. */
@@ -202,19 +218,27 @@ $('enter').addEventListener('submit', e => {
   $('why').textContent = n.ok ? '' : n.why
   if (!n.ok) return
   button.disabled = true; button.textContent = '연결 중'
-  net.join(n.nick)
+  ask({ t: 'join', nick: n.nick, token: token.get() || undefined }).then(a => {
+    if (a.t === 'nope') $('why').textContent = a.why
+    if (a.t !== 'welcome') return
+    token.set(a.token); nick.set(a.nick); code = a.code; best = a.best
+    setMe(a.nick)
+    $('mycode').replaceChildren(`${a.nick}님의 상품 확인 코드 `, Object.assign(document.createElement('b'), { textContent: code }), ' 나만 볼 수 있어요. 적어 두세요.'); $('mycode').hidden = false
+    showBoards(a); openMenu(); void flush()
+  }).catch(() => { $('why').textContent = '점수 서버가 붐벼요. 잠시 뒤 다시 눌러 주세요.' }).finally(() => { button.disabled = false; button.textContent = '들어가기' })
 })
-$('quit').onclick = () => { net.send({ t: 'quit' }); openMenu() }
+$('quit').onclick = openMenu
 $('eye').onclick = () => { player.firstPerson = !player.firstPerson; $('eye').textContent = player.firstPerson ? '3인칭' : '1인칭' }
 const muteLabel = () => { $('mute').textContent = soundOn() ? '소리 끔' : '소리 켬' }
 $('mute').onclick = () => { toggleSound(); muteLabel() }
 muteLabel()
-$<HTMLInputElement>('nick').value = saved.nick
-showBoards()
-fetchBoards().then(b => showBoards(b.boards, b.closed)).catch(() => { $('why').textContent = '점수 서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요.' })
+$<HTMLInputElement>('nick').value = nick.get()
+setInterval(poll, 15_000 + Math.random() * 5000)
+setInterval(() => { if (unsent()) void flush() }, 12_000)
+addEventListener('online', () => void flush())
 setInterval(due, 20_000)
 
-let last = performance.now(), sentAt = 0, stride = 0, frames = 0, fpsAt = last, fps = 60
+let last = performance.now(), stride = 0, frames = 0, fpsAt = last, fps = 60
 const orbit = campus.buildings.find(b => b.code === 'R1')!.door!
 const frame = (now: number) => {
   const dt = Math.min(0.1, (now - last) / 1000)
@@ -228,19 +252,19 @@ const frame = (now: number) => {
   if (play) {
     const t = now - play.goAt, n = Math.ceil(-t / 1000)
     if (t < 0) { if (n !== play.counted) { play.counted = n; big(String(n)); sounds.count(false) } }
-    else if (play.counted !== 0) { play.counted = 0; player.locked = false; big('출발!'); sounds.count(true); setTimeout(() => big(''), 700); if (play.mode !== 'hunt') nextGoal() }
-    const shown = play.ms ? Math.max(0, play.ms - Math.max(0, t)) : Math.max(0, t)
-    $('clock').textContent = play.ms ? `${Math.floor(shown / 60000)}:${String(Math.ceil((shown % 60000) / 1000) % 60).padStart(2, '0')}` : (shown / 1000).toFixed(1)
+    else if (play.counted !== 0) { play.counted = 0; player.locked = false; big('출발!'); sounds.count(true); setTimeout(() => big(''), 700); if (play.run.mode !== 'hunt') nextGoal() }
+    const hunt = play.run.mode === 'hunt', shown = hunt ? Math.max(0, HUNT_MS - Math.max(0, t)) : Math.max(0, t)
+    $('clock').textContent = hunt ? `${Math.floor(shown / 60000)}:${String(Math.ceil((shown % 60000) / 1000) % 60).padStart(2, '0')}` : (shown / 1000).toFixed(1)
   }
   const wasX = player.pos.x, wasZ = player.pos.z
   if (!menuOpen) player.update(dt)
   const v = Math.hypot(player.pos.x - wasX, player.pos.z - wasZ) / Math.max(dt, 1e-3)
   if (v > 2 && (stride += v * dt) > 2.4) { stride = 0; sounds.step() }
-  if (now - sentAt >= 100 && !menuOpen && !(play && now < play.goAt)) { sentAt = now; net.send({ t: 'p', x: player.pos.x, z: player.pos.z, r: player.facing }) }
+  if (play && now >= play.goAt) { ghost.update(now - play.goAt, dt); if (now - play.stepAt >= 100) sample(now) }
 
   mine.root.visible = !menuOpen && !player.firstPerson
   mine.pose(player.pos.x, player.pos.y, player.pos.z, player.facing, v, dt)
-  crowd.update(dt); treasures.update(time.value, dt); ring.update(player.pos.x, player.pos.z, time.value); things.move(time.value)
+  treasures.update(time.value, dt); ring.update(player.pos.x, player.pos.z, time.value); things.move(time.value)
 
   let fx = player.pos.x, fz = player.pos.z
   if (menuOpen) {
@@ -261,4 +285,4 @@ button.disabled = false
 button.textContent = '들어가기'
 openMenu()
 renderer.setAnimationLoop(frame)
-if (new URLSearchParams(location.search).has('qa')) Object.assign(window, { qa: { player, renderer, cam, scene, net, state: () => ({ play, fps, ratio: renderer.getPixelRatio(), level: governor.level, joined, menuOpen, info: renderer.info.render }) } })
+if (new URLSearchParams(location.search).has('qa')) Object.assign(window, { qa: { player, renderer, cam, scene, state: () => ({ play, fps, ratio: renderer.getPixelRatio(), level: governor.level, menuOpen, info: renderer.info.render }) } })

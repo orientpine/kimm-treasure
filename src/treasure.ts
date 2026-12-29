@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { heightAt, type Pt } from '../shared/campus'
 import { DOOR_R, KINDS } from '../shared/rules'
+import type { Item } from '../shared/run'
 
 const COLORS = [0xb5652b, 0xd5dbe0, 0xffb91f, 0xffa800]
 
@@ -32,7 +33,7 @@ export class Treasures {
     this.glow = new THREE.CanvasTexture(c)
   }
 
-  add([id, x, z, kind]: [number, number, number, number]) {
+  add({ id, x, z, kind }: Item) {
     if (this.items.has(id)) return
     const holder = new THREE.Group()
     if (KINDS[kind].points === 200) {

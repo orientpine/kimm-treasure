@@ -1,6 +1,5 @@
 import { campus, stopName } from '../shared/campus'
-import type { Boards, FromServer } from '../shared/rules'
-import { DEADLINE } from '../shared/rules'
+import { DEADLINE, type Phase, type Result, type Standing } from '../shared/rules'
 import { quality } from './quality'
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -11,12 +10,11 @@ export const modeName = (m: string) => (m === 'hunt' ? '보물찾기' : m === 't
 export const courseLine = (stops: string[]) => stops.map(stopName).join(' → ')
 
 const TABS = ['total', 'hunt', ...campus.courses.map(c => c.id)]
-let tab = 'total', boards: Boards = {}, me = '', closed = false, skew = 0
+let tab = 'total', boards: Standing['boards'] = {}, me = '', phase: Phase = 'open', skew = 0
 
-export const setMe = (nick: string, now: number) => { me = nick; skew = now - Date.now() }
-export const showBoards = (b?: Boards, done?: boolean) => {
-  if (b) boards = b
-  if (done !== undefined) closed = done
+export const setMe = (nick: string) => { me = nick }
+export const showBoards = (s?: Standing) => {
+  if (s) { boards = s.boards; phase = s.phase; skew = s.now - Date.now() }
   $('tabs').replaceChildren(...TABS.map(t => {
     const e = el('button', modeName(t)); e.type = 'button'; e.role = 'tab'; e.ariaSelected = String(t === tab)
     e.onclick = () => { tab = t; showBoards() }
@@ -33,7 +31,8 @@ export const showBoards = (b?: Boards, done?: boolean) => {
 
 export const due = () => {
   const left = DEADLINE - (Date.now() + skew), p = $('due')
-  if (closed || left <= 0) {
+  if (phase === 'settling' || (phase === 'open' && left <= 0)) { p.textContent = '마감됐어요. 늦게 도착하는 기록을 모아 0시 9분에 순위를 확정해요.'; return }
+  if (phase === 'final') {
     const w = boards.total?.[0]
     p.replaceChildren(el('b', '대회가 끝났어요. '), document.createTextNode(w ? `종합 1등은 ${w.nick} (${w.score}점)입니다.` : '순위가 확정됐습니다.'))
     return
@@ -49,8 +48,8 @@ export const showModes = (best: Record<string, number>, pick: (mode: string) => 
     return b
   }
   $('modes').replaceChildren(
-    card('hunt', '보물찾기', '3분 동안 숨은 톱니를 찾아요. 황금 로봇은 200점.', best.hunt ? `최고 ${best.hunt}점` : '', 'hunt', closed),
-    ...campus.courses.map(c => card(c.id, c.name, courseLine(c.stops), best[c.id] ? `${secs(best[c.id])}초` : '', '', closed)),
+    card('hunt', '보물찾기', '3분 동안 숨은 톱니를 찾아요. 황금 로봇은 200점.', best.hunt ? `최고 ${best.hunt}점` : '', 'hunt', phase !== 'open'),
+    ...campus.courses.map(c => card(c.id, c.name, courseLine(c.stops), best[c.id] ? `${secs(best[c.id])}초` : '', '', phase !== 'open')),
     card('free', '그냥 걸어 보기', '기록 없이 길을 익혀요.', '', 'free'))
 }
 
@@ -62,16 +61,22 @@ export const toast = (text: string, kind: '' | 'gold' | 'bad' = '', ms = 1800) =
 export const big = (text: string) => { $('big').textContent = text }
 export const sense = (v: number) => $('sense').querySelectorAll('i').forEach((e, i) => e.classList.toggle('on', i < v))
 
-export const showResult = (m: Extract<FromServer, { t: 'end' }>, code: string, again: () => void, menu: () => void) => {
-  const hunt = m.mode === 'hunt', box = el('div'), acts = el('div', '', 'acts'), a = el('button', '다시 하기', 'first'), b = el('button', '처음으로')
+/** Shows the run at once from the phone's own count; the rank fills in when the server has replayed it. */
+export const showResult = (m: { mode: string; ms: number; score: number; found: number }, code: string, again: () => void, menu: () => void) => {
+  const hunt = m.mode === 'hunt', box = el('div'), acts = el('div', '', 'acts'), a = el('button', '다시 하기', 'first'), b = el('button', '처음으로'), line = el('p', '기록을 보내는 중이에요.')
   a.onclick = again; b.onclick = menu; acts.append(a, b)
-  const best = hunt ? m.score >= m.best : m.ms <= m.best
-  box.append(el('h2', hunt ? `보물찾기 · 보물 ${m.found}개` : `${modeName(m.mode)} 완주`), el('div', hunt ? `${m.score}점` : `${secs(m.ms)}초`, 'score'))
-  box.append(el('p', !m.saved ? '마감 뒤라 기록에는 들어가지 않아요.' : `${best ? '내 최고 기록!' : `내 최고는 ${hunt ? `${m.best}점` : `${secs(m.best)}초`}`} 지금 ${m.rank}등${hunt ? '' : `, 종합 점수 ${m.score}점`}`))
-  if (code) { const c = el('p', '상품 확인 코드 ', 'code'); c.append(el('b', code), document.createTextNode(' 1등이면 이 코드로 본인을 확인해요. 남에게 보여 주지 마세요.')); box.append(c) }
-  box.append(acts)
+  box.append(el('h2', hunt ? `보물찾기 · 보물 ${m.found}개` : `${modeName(m.mode)} 완주`), el('div', hunt ? `${m.score}점` : `${secs(m.ms)}초`, 'score'), line)
+  const c = el('p', '상품 확인 코드 ', 'code'); c.append(el('b', code), document.createTextNode(' 1등이면 이 코드로 본인을 확인해요. 남에게 보여 주지 마세요.'))
+  box.append(c, acts)
   $('result').replaceChildren(box); $('result').hidden = false
   a.focus()
+  return {
+    done: (r: Result) => {
+      const best = hunt ? r.score >= r.best : r.ms <= r.best
+      line.textContent = !r.saved ? '마감 뒤라 기록에는 들어가지 않아요.' : `${best ? '내 최고 기록!' : `내 최고는 ${hunt ? `${r.best}점` : `${secs(r.best)}초`}`} 지금 ${r.rank}등${hunt ? '' : `, 종합 점수 ${r.score}점`}`
+    },
+    say: (text: string) => { line.textContent = text },
+  }
 }
 
 $('keys').textContent = quality.phone ? '왼쪽 동그라미로 달리고, 화면을 밀어 둘러보세요.' : 'WASD로 달리고 마우스로 둘러보세요. Q·E로도 돌아볼 수 있고, Esc를 누르면 마우스가 풀려요.'

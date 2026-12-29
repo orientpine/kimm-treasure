@@ -1,13 +1,16 @@
 import { campus, type Pt } from '../shared/campus'
 import { blocked } from '../shared/rules'
 
-const CELL = 1.5
+const parked = campus.cars.flatMap(([x, z, a]) => [-1.4, 0, 1.4].map(o => [x + Math.sin(a) * -o, z - Math.cos(a) * o, 1.75]))
+const obstacles = [...parked, ...campus.trees.map(([x, z]) => [x, z, 0.95])]
+
+const CELL = 1
 const xs = campus.bound.map(p => p[0]), zs = campus.bound.map(p => p[1])
 const X0 = Math.min(...xs), Z0 = Math.min(...zs)
 const W = Math.ceil((Math.max(...xs) - X0) / CELL) + 1, H = Math.ceil((Math.max(...zs) - Z0) / CELL) + 1
 const open = new Uint8Array(W * H)
 for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) open[j * W + i] = blocked(X0 + i * CELL, Z0 + j * CELL, 0.9) ? 0 : 1
-
+for (const [x, z, r] of obstacles) for (let j = Math.ceil((z - r - Z0) / CELL); j <= (z + r - Z0) / CELL; j++) for (let i = Math.ceil((x - r - X0) / CELL); i <= (x + r - X0) / CELL; i++) if (i >= 0 && j >= 0 && i < W && j < H && Math.hypot(X0 + i * CELL - x, Z0 + j * CELL - z) < r) open[j * W + i] = 0
 const nearest = ([x, z]: Pt) => {
   let best = -1, bd = Infinity
   const ci = Math.round((x - X0) / CELL), cj = Math.round((z - Z0) / CELL)
