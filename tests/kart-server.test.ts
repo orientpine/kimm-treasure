@@ -25,6 +25,8 @@ test('the page is served, kept out of search engines, and nothing beside it', as
   const page = await fetch(`http://${at}/`)
   expect(await page.text()).toContain('race')
   expect(page.headers.get('x-robots-tag')).toContain('noindex')
+  for (const p of ['/', '/index.html', '/kart.html']) expect((await fetch(`${origin}/kimm-kart${p}`)).status).toBe(404)
+  expect((await fetch(`${origin}/kimm-kart/health`)).status).toBe(200)
   for (const p of ['/../secret.txt', '/%2e%2e/secret.txt', '/data/kart.sqlite', '/kart.sqlite']) expect((await fetch(`http://${at}${p}`)).status).toBe(404)
 })
 

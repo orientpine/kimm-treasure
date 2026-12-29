@@ -102,6 +102,14 @@ test('records driven under older rules leave the boards', () => {
     if (key === 'old') { const { pid } = store.enter('옛사람', '', 1)!; store.open('r1', pid, 'short', 1, 1, key); store.close(store.ticket('r1')!, 80_000, 0, 9, 0, true, '{"saved":true,"held":false,"ms":80000}', 'x') }
     expect(store.boards().short).toHaveLength(seen)
     expect(store.ghost('short', null, 'top') === null).toBe(!seen)
+    expect(store.boards().total).toHaveLength(0)
+    if (key === 'new') {
+      const pid = store.ticket('r1')!.pid
+      for (const mode of ['short', 'long']) { store.open(mode, pid, mode, 1, 1, key); store.close(store.ticket(mode)!, 95_000, 0, 20, 0, true, '{"saved":true,"held":false,"ms":95000}', 'y') }
+      // the faster run of the older rules neither shows up for the prize check nor pushes the valid one's tape out
+      expect(store.ranked().map(r => [r.mode, r.run, r.ms])).toEqual([['short', 'short', 95_000], ['long', 'long', 95_000]])
+      expect(store.trace('short')).toBe('y')
+    }
   }
   rmSync(dirname(at), { recursive: true })
 })

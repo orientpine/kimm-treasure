@@ -15,7 +15,7 @@ const MISSED = 80
 /** Traps one player may have lying about; the game itself never gets near this. */
 const TRAPS = 12
 /** Metres before the line at which a claim to have finished is believed; the server's view of a kart lags a little. */
-const NEARLY = 80
+const NEARLY = 80, LEAP = 90
 const MS = TICK * 1000
 
 export type Seat = { send: (m: string | Uint8Array) => void; close: () => void; room: Room | null; id: number; nick: string; kind: number; last: Uint8Array | null; heard: number; window: number
@@ -106,7 +106,7 @@ export class Rooms {
   rooms: Room[] = []
   constructor(private now: () => number = () => performance.now(), private luck: () => number = Math.random, private log: (what: string, more: object) => void = () => {}) {}
 
-  seat(send: Seat['send'], close: Seat['close']): Seat { return { send, close, room: null, id: -1, nick: '', kind: 0, last: null, heard: 0, window: 0, key: Array.from({ length: 3 }, () => Math.floor(this.luck() * 2 ** 48).toString(36)).join('-'), gone: 0, missed: [], line: null, stands: null } }
+  seat(send: Seat['send'], close: Seat['close']): Seat { return { send, close, room: null, id: -1, nick: '', kind: 0, last: null, heard: 0, window: 0, key: crypto.randomUUID(), gone: 0, missed: [], line: null, stands: null } }
 
   /** False when the sender should be let go. */
   message(line: Seat, raw: string | Uint8Array) {
@@ -119,8 +119,11 @@ export class Rooms {
       if (raw.byteLength !== SIZE || !s.room?.race) return true
       const [p] = unpack(raw)
       p.id = s.id; raw = Uint8Array.from(raw); raw[0] = s.id
+      const race = s.room.race, r = race.find(s.id)!, was = r.k, steer = r.input
+      race.put(s.id, p.k, p.input, p.tick)
+      // nobody gets this far ahead of where the server thought they were by driving
+      if (r.k.gone - was.gone > LEAP) { r.k = was; r.input = steer; return true }
       s.last = raw
-      s.room.race.put(s.id, p.k, p.input, p.tick)
       return true
     }
     let m: Say

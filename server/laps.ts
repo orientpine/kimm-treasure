@@ -13,7 +13,13 @@ export class Laps implements Judge {
   readonly map = RULES
   readonly key = RULES
   hidden() { return {} }
-  ghost(mode: string, trace: string) { return pathOf(track(mode), readTape(trace, MOST)!) }
+  private paths = new Map<string, string>()
+  ghost(mode: string, run: string, trace: string) {
+    let p = this.paths.get(run)
+    if (this.paths.size > 200) this.paths.clear()
+    if (p === undefined) this.paths.set(run, p = pathOf(track(mode), readTape(trace, MOST)!))
+    return p
+  }
   /** Reading a stored tape is the slow part, and live races share this process, so what was read once is kept. */
   private read = new Map<string, Set<string>>()
   copied(trace: string, others: { run: string; trace: string }[]) {

@@ -87,7 +87,7 @@ test('a phone whose line breaks for a moment gets its own place back and hears w
   expect(rooms.message(again, JSON.stringify({ t: 'back', key, why: '1006' }))).toBe(true)
   expect(heard[0]).toEqual({ t: 'back' })
   expect(heard.some(m => m.t === 'did' && m.list.some(e => e.t === 'used'))).toBe(true)
-  const k = spawn(tracks[0], 0)
+  const k = { ...rooms.rooms[0].race!.find(you)!.k }
   k.x += 1
   rooms.message(again, pack(you, rooms.rooms[0].race!.tick, k, IDLE))
   expect(rooms.rooms[0].race!.find(you)!.k.x).toBeCloseTo(k.x, 1)
@@ -126,6 +126,11 @@ test('nobody finishes without driving, and a lost word of finishing does not kee
   expect(race.find(you)!.done).toBe(0)
   const k = spawn(t, 0)
   k.lap = t.laps; k.at = 60; k.x = t.line[60].x; k.z = t.line[60].z
+  // one forged packet does not carry anyone to the end
+  rooms.message(a.seat, pack(you, race.tick, k, IDLE))
+  skip(200)
+  expect(race.find(you)!.done).toBe(0)
+  race.find(you)!.k = { ...k, gone: t.length * t.laps + 110 }
   rooms.message(a.seat, pack(you, race.tick, k, IDLE))
   skip(200)
   expect(race.find(you)!.done).toBeGreaterThan(0)

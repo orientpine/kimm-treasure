@@ -19,7 +19,7 @@ export type Judge = {
   hidden: (run: string, mode: string, seed: number) => Sealed
   /** The result, or why it does not count. longest: more time than this cannot have passed. */
   /** Turns a stored run into something to race against that cannot be handed in again. Contests without ghosts leave it out. */
-  ghost?: (mode: string, trace: string) => string
+  ghost?: (mode: string, run: string, trace: string) => string
   /** Whether a run was copied from another player's. */
   copied?: (trace: string, others: { run: string; trace: string }[]) => boolean
   check: (t: Issued, trace: string, longest: number) => { ms: number; score: number; found: number } | string
@@ -83,7 +83,7 @@ export class Game {
 
   private ghost(m: Extract<Ask, { t: 'ghost' }>): Answer {
     const pid = typeof m.token === 'string' ? this.store.who(m.token) : null, draw = this.judge.ghost, g = draw && this.judge.modes.includes(m.mode) ? this.store.ghost(m.mode, pid, m.who) : null
-    return draw && g ? { t: 'ghost', nick: g.nick, ms: g.ms, path: draw(m.mode, g.trace) } : nope('아직 겨룰 기록이 없어요.')
+    return draw && g ? { t: 'ghost', nick: g.nick, ms: g.ms, path: draw.call(this.judge, m.mode, g.run, g.trace) } : nope('아직 겨룰 기록이 없어요.')
   }
 
   private finish(m: Extract<Ask, { t: 'finish' }>): Answer {

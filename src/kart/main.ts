@@ -7,6 +7,7 @@ import { drive, RIVALS } from '../../shared/rival'
 import { msOf, PACE, readPath, readTape, writeTape, type Spot } from '../../shared/tape'
 import { clearRoad, track } from '../../shared/tracks'
 import { aboveKeyboard } from '../keyboard'
+import { base } from '../net'
 import { quality } from '../quality'
 import { soundOn, toggleSound } from '../sound'
 import { clearance, time } from '../trees'
@@ -104,7 +105,7 @@ const begin = () => {
   const count = window.setInterval(() => { if (until) $('wait').textContent = `${crowd}명 모였어요. ${Math.max(0, Math.ceil((until - performance.now()) / 1000))}초 뒤 출발` }, 200)
   let crowd = 1
   const settle = () => { clearInterval(count); $('wait').hidden = true }
-  link = new Link(`${location.origin.replace(/^http/, 'ws')}${location.pathname.replace(/[^/]*$/, '')}race`, { t: 'join', course: course.id, nick: nick(), kind }, {
+  link = new Link(`${base.replace(/^http/, 'ws')}/race`, { t: 'join', course: course.id, nick: nick(), kind }, {
     lobby: (n, left) => { crowd = n; until = performance.now() + left },
     start: s => { settle(); ME = s.you; goAt = s.go; for (const e of s.list) if (e.human) people.add(e.id); race0(s.list, s.seed); if (people.size > 1) say(`사람 ${people.size}명과 함께!`, 2200) },
     put: list => { for (const p of list) { const a = avatars.find(o => o.racer.id === p.id); if (!a || p.id === ME) continue; const from = a.racer.k; race.put(p.id, p.k, p.input, p.tick); a.shift(from) } },
