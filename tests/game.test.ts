@@ -1,9 +1,12 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { campus, doorOf, type Pt } from '../shared/campus'
-import { blocked, cleanNick, GRACE_MS, HUNT_MS, MAX_AGO_MS, MAX_RUN_MS, MAX_TRACE, SPEED, type Answer, type Result, type Ticket, type Welcome } from '../shared/rules'
+import { blocked, cleanNick, GRACE_MS, HUNT_MS, MAP, MAX_AGO_MS, MAX_RUN_MS, MAX_TRACE, SPEED, type Answer, type Result, type Ticket, type Welcome } from '../shared/rules'
 import { readTrace, record, Run, Trace, unseal } from '../shared/run'
 import { Game } from '../server/game'
-import { rollSpots } from '../server/spots'
+import { loadSpots, rollSpots } from '../server/spots'
 import { Store } from '../server/store'
 import { route } from '../tools/route'
 
@@ -194,6 +197,26 @@ test('a start signal that crawled in never makes an in-time run worse off than n
     return r.saved ? 'saved' : r.held ? 'held' : 'over'
   }
   expect([outcome(2000, -1000), outcome(6000, -1000), outcome(9000, -1000), outcome(0, 13_000)]).toEqual(['saved', 'held', 'held', 'over'])
+})
+
+test('a ticket from another map or another set of spots is turned away instead of being judged wrongly', () => {
+  let now = 1000
+  const store = new Store(':memory:'), before = new Game(store, spots, 1e9, () => now), me = before.answer({ t: 'join', nick: '옛지도' }) as Welcome, stops = campus.courses[0].stops
+  const { run } = me.next.find(t => t.mode === 'c1')!, d = drive(doorOf(stops[0]), legsOf(stops))
+  now += d.t
+  const finish = { t: 'finish', token: me.token, run, trace: d.text } as const
+  expect(why(new Game(store, rollSpots(seeded(8)), 1e9, () => now).answer(finish))).toContain('지도가 새로')
+  expect(before.answer(finish)).toMatchObject({ t: 'result', saved: true, map: MAP })
+})
+
+test('spots are kept with their map and rolled again when it changes', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'spots-')), 'spots.json'), first = loadSpots(path)
+  expect(loadSpots(path)).toEqual(first)
+  writeFileSync(path, JSON.stringify({ map: 'older', spots: [[0, 0]] }))
+  expect(loadSpots(path).length).toBeGreaterThan(80)
+  writeFileSync(path, JSON.stringify([[0, 0]]))
+  expect(loadSpots(path).length).toBeGreaterThan(80)
+  rmSync(dirname(path), { recursive: true })
 })
 
 test('a run that claims more time than its start signal allows is flagged for the prize check', () => {

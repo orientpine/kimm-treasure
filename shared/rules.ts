@@ -25,6 +25,14 @@ export const KINDS = [
   { name: '황금 로봇', points: 200, count: 1 },
 ] as const
 
+export const digest = (s: string) => {
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193)
+  return (h >>> 0).toString(36)
+}
+/** Names this exact campus. A page and a server that disagree on it would judge the same run differently. */
+export const MAP = digest(JSON.stringify(campus))
+
 export type Mode = 'hunt' | string
 export const course = (id: string) => campus.courses.find(c => c.id === id)
 
@@ -60,7 +68,7 @@ export type Row = { nick: string; score: number; ms?: number; at: number }
 export type Boards = Record<string, Row[]>
 export type Phase = 'open' | 'settling' | 'final'
 /** waiting: runs a person still has to decide on, which may change the order. */
-export type Standing = { waiting: number; boards: Boards; phase: Phase; now: number }
+export type Standing = { map: string; waiting: number; boards: Boards; phase: Phase; now: number }
 
 /**
  * Every exchange is one question and one answer on a connection that closes right away.

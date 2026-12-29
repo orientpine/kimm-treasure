@@ -14,7 +14,7 @@ const EARLY_MS = 3000
 const OPEN_TICKETS = 60
 const better = (mode: string) => (mode === 'hunt' ? "result->>'score' DESC" : "result->>'ms' ASC")
 
-export type Ticket = { run: string; pid: string; mode: string; issuedAt: number; goAt: number | null; seed: number; result: string | null }
+export type Ticket = { run: string; pid: string; mode: string; issuedAt: number; goAt: number | null; seed: number; map: string | null; result: string | null }
 
 export class Store {
   private db: Database
@@ -28,6 +28,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS tickets_owner ON tickets(pid, mode);`)
     const has = new Set(this.db.query<{ name: string }, []>('SELECT name FROM pragma_table_info(\'tickets\')').all().map(c => c.name))
     if (!has.has('trace')) this.db.exec('ALTER TABLE tickets ADD COLUMN trace TEXT; ALTER TABLE tickets ADD COLUMN came_at INTEGER')
+    if (!has.has('map')) this.db.exec('ALTER TABLE tickets ADD COLUMN map TEXT')
   }
 
   /** A device makes its own secret token before it first asks, so asking again after a lost answer finds the same player. The token and the prize code derived from it are stored only as hashes. Returns null when someone else holds the nickname. */
@@ -47,12 +48,12 @@ export class Store {
 
   who(token: string) { return this.db.query<{ pid: string }, [string]>('SELECT pid FROM players WHERE pid=?').get(hash(token))?.pid ?? null }
 
-  open(run: string, pid: string, mode: string, issuedAt: number, seed: number) {
-    this.db.query('INSERT INTO tickets(run,pid,mode,issued_at,seed) VALUES(?,?,?,?,?)').run(run, pid, mode, issuedAt, seed)
+  open(run: string, pid: string, mode: string, issuedAt: number, seed: number, map: string) {
+    this.db.query('INSERT INTO tickets(run,pid,mode,issued_at,seed,map) VALUES(?,?,?,?,?,?)').run(run, pid, mode, issuedAt, seed, map)
     this.db.query('DELETE FROM tickets WHERE run IN (SELECT run FROM tickets WHERE pid=? AND result IS NULL ORDER BY issued_at DESC, rowid DESC LIMIT -1 OFFSET ?)').run(pid, OPEN_TICKETS)
   }
 
-  ticket(run: string) { return this.db.query<Ticket, [string]>('SELECT run, pid, mode, issued_at issuedAt, go_at goAt, seed, result FROM tickets WHERE run=?').get(run) }
+  ticket(run: string) { return this.db.query<Ticket, [string]>('SELECT run, pid, mode, issued_at issuedAt, go_at goAt, seed, map, result FROM tickets WHERE run=?').get(run) }
 
   /** The first start signal counts; it is what proves how long the run really took. */
   go(run: string, at: number) { this.db.query('UPDATE tickets SET go_at=max(?, issued_at) WHERE run=? AND go_at IS NULL AND result IS NULL').run(at, run) }

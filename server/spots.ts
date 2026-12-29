@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { campus, edgeDist, inPoly, type Pt } from '../shared/campus'
-import { blocked } from '../shared/rules'
+import { blocked, MAP } from '../shared/rules'
 
 /** Treasure spots are rolled once on the server and never enter the public repository. */
 export const rollSpots = (rand: () => number = Math.random): Pt[] => {
@@ -21,7 +21,11 @@ export const rollSpots = (rand: () => number = Math.random): Pt[] => {
   return spots
 }
 
+/** Spots belong to one campus: after the map changes they are rolled again, since old ones may lie inside a new wall. */
 export const loadSpots = (path: string): Pt[] => {
-  if (!existsSync(path)) writeFileSync(path, JSON.stringify(rollSpots()), { mode: 0o600 })
-  return JSON.parse(readFileSync(path, 'utf8'))
+  const kept = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null
+  if (kept?.map === MAP) return kept.spots
+  const spots = rollSpots()
+  writeFileSync(path, JSON.stringify({ map: MAP, spots }), { mode: 0o600 })
+  return spots
 }

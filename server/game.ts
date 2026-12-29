@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import { campus, type Pt } from '../shared/campus'
-import { cleanNick, coursePoints, GRACE_MS, KINDS, MAX_AGO_MS, MAX_RUN_MS, MAX_TRACE, type Answer, type Ask, type Boards, type Standing, type Ticket } from '../shared/rules'
+import { cleanNick, coursePoints, digest, GRACE_MS, KINDS, MAP, MAX_AGO_MS, MAX_RUN_MS, MAX_TRACE, type Answer, type Ask, type Boards, type Standing, type Ticket } from '../shared/rules'
 import { readTrace, Run, seal, settle, type Item } from '../shared/run'
 import type { Store } from './store'
 
@@ -18,12 +18,15 @@ const nope = (why: string): Answer => ({ t: 'nope', why })
 
 export class Game {
   private boards: Boards
+  /** Which walls and which treasure spots a ticket was made for. */
+  private readonly map: string
   private readAt: number
   private waiting: number
   /** One refusal settles a ticket: the same trace can never pass later. */
   private refused = new Set<string>()
 
   constructor(private store: Store, private spots: Pt[], readonly deadline: number, private now: () => number = Date.now) {
+    this.map = digest(MAP + JSON.stringify(spots))
     this.boards = store.boards()
     this.waiting = store.held().length
     this.readAt = now()
@@ -34,7 +37,7 @@ export class Game {
   standing(): Standing {
     const now = this.now()
     if (now - this.readAt >= BOARDS_MS) { this.boards = this.store.boards(); this.waiting = this.store.held().length; this.readAt = now }
-    return { waiting: this.waiting, boards: this.boards, phase: now < this.deadline ? 'open' : now < this.deadline + GRACE_MS ? 'settling' : 'final', now }
+    return { map: MAP, waiting: this.waiting, boards: this.boards, phase: now < this.deadline ? 'open' : now < this.deadline + GRACE_MS ? 'settling' : 'final', now }
   }
 
   answer(m: Ask): Answer {
@@ -67,7 +70,7 @@ export class Game {
 
   private issue(pid: string, mode: string): Ticket {
     const run = randomBytes(12).toString('base64url'), seed = randomInt(2 ** 31)
-    this.store.open(run, pid, mode, this.now(), seed)
+    this.store.open(run, pid, mode, this.now(), seed, this.map)
     return { t: 'ticket', run, mode, hidden: mode === 'hunt' ? seal(run, this.items(run, seed)) : {} }
   }
 
@@ -85,6 +88,7 @@ export class Game {
     const reply = (r: { ms: number; score: number; found: number; saved: boolean; held: boolean }): Answer =>
       ({ t: 'result', run: t.run, mode: t.mode, ...r, best: this.store.best(pid)[t.mode] ?? 0, rank: this.store.rank(pid, t.mode), next: this.closed ? [] : [this.issue(pid, t.mode)], ...this.standing() })
     if (t.result) return reply(JSON.parse(t.result))
+    if (t.map !== this.map) return nope('지도가 새로 바뀌어서 이 기록은 넣을 수 없어요. 새로 고친 뒤 다시 달려 주세요.')
     if (typeof m.trace !== 'string') return nope('기록이 비어 있어요.')
     const refuse = (why: string) => { this.refused.add(t.run); return nope(why) }
     if (m.trace.length > MAX_TRACE) return refuse('기록이 너무 길어서 받을 수 없어요.')

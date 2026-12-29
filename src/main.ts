@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { campus, doorOf, heightAt, stopName, type Pt } from '../shared/campus'
-import { cleanNick, COUNTDOWN_MS, course, HUNT_MS, KINDS, MAX_RUN_MS, REVEAL_R, SENSE_R, type Sealed, type Ticket } from '../shared/rules'
+import { cleanNick, COUNTDOWN_MS, course, HUNT_MS, KINDS, MAP, MAX_RUN_MS, REVEAL_R, SENSE_R, type Sealed, type Standing, type Ticket } from '../shared/rules'
 import { readTrace, record, Run, Trace, unseal } from '../shared/run'
 import { buildCampus } from './buildings'
 import { startDiag } from './diag'
@@ -78,15 +78,15 @@ resize()
 const button = $<HTMLButtonElement>('go')
 manager.onProgress = (_, n, all) => { if (button.disabled) button.textContent = `${Math.round((n / all) * 100)}%` }
 
+const reload = (why: string) => {
+  $('why').textContent = why
+  button.type = 'button'; button.disabled = false; button.textContent = '다시 받기'
+  button.onclick = () => location.reload()
+}
 const [mask, foliage, sky, hdr, bot] = await Promise.all([
   loader.loadAsync('tex/ground.webp'), loader.loadAsync('tex/foliage.webp'), loader.loadAsync('tex/sky.webp'),
   new HDRLoader(manager).loadAsync('tex/sky.hdr'), loadRobot(manager),
-]).catch(e => {
-  $('why').textContent = '게임을 다 받지 못했어요. 신호를 확인하고 다시 받아 주세요.'
-  button.type = 'button'; button.disabled = false; button.textContent = '다시 받기'
-  button.onclick = () => location.reload()
-  throw e
-})
+]).catch(e => { reload('게임을 다 받지 못했어요. 신호를 확인하고 다시 받아 주세요.'); throw e })
 sky.mapping = hdr.mapping = THREE.EquirectangularReflectionMapping
 sky.colorSpace = THREE.SRGBColorSpace
 scene.background = sky
@@ -135,9 +135,19 @@ const enterWorld = () => {
 }
 const goal = (label: string, main: string) => { $('goal-label').textContent = label; $('goal-main').textContent = main }
 
+/** A page opened before the campus changed can no longer play fairly. */
+let stale = false
+const outdated = (s: Standing) => {
+  if (s.map === MAP) return false
+  stale = true; code = ''
+  $('enter').hidden = false; $('modes').hidden = true
+  reload('새 지도가 나왔어요. 다시 받아 주세요.')
+  return true
+}
+
 const poll = async () => {
-  if (!menuOpen || document.hidden) return
-  try { const a = await ask({ t: 'boards' }, 5000); if (a.t === 'boards') { showBoards(a); refresh() } } catch { /* the board keeps its last state until the next poll */ }
+  if (!menuOpen || document.hidden || stale) return
+  try { const a = await ask({ t: 'boards' }, 5000); if (a.t === 'boards' && !outdated(a)) { showBoards(a); refresh() } } catch { /* the board keeps its last state until the next poll */ }
 }
 const flush = () => sendKept(r => {
   best = { ...best, [r.mode]: r.best }
@@ -255,12 +265,12 @@ $('enter').addEventListener('submit', e => {
   if (!token.get()) token.set(newToken())
   ask({ t: 'join', nick: n.nick, token: token.get() }).then(a => {
     if (a.t === 'nope') $('why').textContent = a.why
-    if (a.t !== 'welcome') return
+    if (a.t !== 'welcome' || outdated(a)) return
     token.set(a.token); nick.set(a.nick); code = a.code; best = a.best; stock(a.next)
     setMe(a.nick)
     $('mycode').replaceChildren(`${a.nick}님의 상품 확인 코드 `, Object.assign(document.createElement('b'), { textContent: code }), ' 나만 볼 수 있어요. 적어 두세요.'); $('mycode').hidden = false
     showBoards(a); openMenu(); void flush()
-  }).catch(() => { $('why').textContent = '점수 서버가 붐벼요. 잠시 뒤 다시 눌러 주세요.' }).finally(() => { button.disabled = false; button.textContent = '들어가기' })
+  }).catch(() => { $('why').textContent = '점수 서버가 붐벼요. 잠시 뒤 다시 눌러 주세요.' }).finally(() => { if (!stale) { button.disabled = false; button.textContent = '들어가기' } })
 })
 /** Acts on touch-down: browsers make no click for a second finger while the first one is on the stick. */
 const press = (id: string, act: () => void) => {
