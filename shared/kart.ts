@@ -1,5 +1,8 @@
 import type { Slice, Track } from './tracks'
 
+/** Metres between two samples of a track's centre line. */
+export const STEP = 2
+
 /**
  * How a kart moves. The same inputs give the same race on every phone and on the server, bit for bit, so a solo record is checked by driving it again.
  * That only holds while this file uses + - * /, comparisons and Math.sqrt: sin, atan2 and hypot may differ in the last digit between browsers.
@@ -29,43 +32,54 @@ export type Feel = {
   grip: number; slide: number
   /** Drift turning: the pull of the drift itself and how much the stick can add or take away. */
   driftTurn: number; driftSteer: number
-  /** Seconds of drift that fill boost levels one, two and three, and what each gives. */
-  charge: [number, number, number]; boost: [number, number, number]
-  /** How much of that charging is left where the road does not bend the way of the drift, so that weaving down a straight never pays. */
-  straight: number
+  /** Part of the gauge a second of drifting fills, at full speed and well sideways in a bend. Only bends count, so weaving down a straight never pays. A full gauge becomes a booster; hold is how many can be kept. */
+  fill: number; hold: number
+  /** Part of the top speed lost while sliding where the road does not bend that way. */
+  scrub: number
+  /** Seconds a booster burns, and of the small push for letting go of a drift that filled at least kickFrom of the gauge. */
+  boost: number; kick: number; kickFrom: number
+  /** Speed into a wall, in m/s, that puts a booster out. */
+  snuff: number
+  /** Part of the top speed lost per unit of climb; a booster does not feel it. */
+  climb: number
   boostTop: number; boostAccel: number; hop: number
-  /** Boost for pressing drift in the air and landing it. */
+  /** Gauge for pressing drift in the air and landing it. */
   trick: number
   /** How firmly the nose drifts back along the road when the stick is let go, in rad/s: a hand for beginners that a good line never feels. */
   guide: number
 }
 export const FEEL: Feel = {
   top: 26, accel: 17, grass: 0.58, turnSlow: 2.6, turnFast: 1.6, grip: 12, slide: 2.1, driftTurn: 1.35, driftSteer: 1.15,
-  charge: [0.275, 0.575, 0.95], boost: [0.5, 1.15, 2.0], straight: 0.15, boostTop: 1.38, boostAccel: 60, hop: 3.4, trick: 0.8, guide: 0.9,
+  fill: 0.25, hold: 2, scrub: 0.2, boost: 2, kick: 0.3, kickFrom: 0.06, climb: 1.2, snuff: 3, boostTop: 1.42, boostAccel: 45, hop: 3.4, trick: 0.15, guide: 0.9,
 }
 
 /** steer is -15 (full left) to 15 (full right), so that a finger and a server agree on it exactly. */
-export type Input = { steer: number; drift: boolean; brake: boolean; use: boolean }
-export const IDLE: Input = { steer: 0, drift: false, brake: false, use: false }
+export type Input = { steer: number; drift: boolean; brake: boolean; use: boolean
+  /** Lights a booster, if there is one. */
+  fire: boolean }
+export const IDLE: Input = { steer: 0, drift: false, brake: false, use: false, fire: false }
 
 export type Kart = {
   x: number; y: number; z: number; vx: number; vy: number; vz: number
   /** Where the nose points; 0 looks along +x and a left turn is positive. */
   a: number
-  /** -1 or 1 while drifting, and for how long it has been charging. */
-  drift: number; charge: number; held: boolean
+  /** -1 or 1 while drifting; the gauge, 0 to 1, how much of it this drift has filled, and boosters saved up. */
+  drift: number; charge: number; slid: number; stock: number; held: boolean
   /** This press of the button has not started a drift yet, so steering a moment later still does. */
   armed: boolean
-  boost: number; air: number; stun: number; trick: boolean
+  /** Seconds left of a booster and of the small push. lit: the button is still down from the last time. */
+  boost: number; kick: number; lit: boolean; air: number; stun: number; trick: boolean
   /** Nearest slice of the track, laps done, and metres gone since the start line. */
   at: number; lap: number; gone: number
   /** What happened in the last step, for sound and pictures only. */
-  hit: number; off: boolean; land: number; spark: number
+  hit: number; off: boolean; land: number
+  /** 1: small push, 2: a booster is ready, 3: one was lit. */
+  spark: number
 }
 
 export const spawn = (t: Track, slot: number): Kart => {
   const n = t.line.length, i = (n - 3 - Math.floor(slot / 2) * 3 + n) % n, s = t.line[i], o = slot % 2 ? 2.6 : -2.6, x = s.x - s.dz * o, z = s.z + s.dx * o
-  return { x, y: s.y, z, vx: 0, vy: 0, vz: 0, a: heading(s), drift: 0, charge: 0, held: false, armed: true, boost: 0, air: 0, stun: 0, trick: false, at: i, lap: -1, gone: (i - n) * (t.length / n), hit: 0, off: false, land: 0, spark: 0 }
+  return { x, y: s.y, z, vx: 0, vy: 0, vz: 0, a: heading(s), drift: 0, charge: 0, slid: 0, stock: 0, held: false, armed: true, boost: 0, kick: 0, lit: false, air: 0, stun: 0, trick: false, at: i, lap: -1, gone: (i - n) * (t.length / n), hit: 0, off: false, land: 0, spark: 0 }
 }
 /** Angle whose cos and sin point along the slice, found by halving so that it needs no atan2. */
 const heading = (s: Slice) => {
@@ -102,14 +116,20 @@ export const follow = (t: Track, k: Kart) => {
 }
 
 export const speedOf = (k: Kart) => len(k.vx, k.vz)
-export const level = (f: Feel, charge: number) => (charge >= f.charge[2] ? 3 : charge >= f.charge[1] ? 2 : charge >= f.charge[0] ? 1 : 0)
+/** 0 to 3, for sparks and sounds: how far the gauge has come. */
+export const level = (charge: number) => (charge >= 0.99 ? 3 : charge > 0.6 ? 2 : charge > 0.2 ? 1 : 0)
+/** Fills the gauge. With all places taken it waits full. */
+export const fill = (f: Feel, k: Kart, by: number) => {
+  k.charge = Math.min(1, k.charge + by)
+  if (k.charge >= 1 && k.stock < f.hold) { k.stock++; k.charge = 0; k.spark = 2 }
+}
 
-/** 1 where the road curves the way the kart is drifting, from a radius of about 100 m down; least on a straight or against the bend. */
-const bent = (t: Track, k: Kart, least: number) => {
+/** 1 where the road curves the way the kart is drifting, from a radius of about 100 m down; 0 on a straight or against the bend. */
+const bent = (t: Track, k: Kart) => {
   const n = t.line.length
   let b = 0
   for (let j = -2; j <= 4; j++) b += t.line[(k.at + j + n) % n].bend
-  return clamp((-b * k.drift) / 7 / 0.01, least, 1)
+  return clamp((-b * k.drift) / 7 / 0.01, 0, 1)
 }
 
 export const step = (t: Track, f: Feel, k: Kart, input: Input) => {
@@ -117,6 +137,7 @@ export const step = (t: Track, f: Feel, k: Kart, input: Input) => {
   k.hit = 0; k.land = 0; k.spark = 0
   if (k.stun > 0) k.stun -= dt
   if (k.boost > 0) k.boost -= dt
+  if (k.kick > 0) k.kick -= dt
   const cx = cos(k.a), cz = -sin(k.a)
   let fwd = k.vx * cx + k.vz * cz, side = k.vx * -cz + k.vz * cx
   const ground = k.air <= 0, stunned = k.stun > 0
@@ -126,19 +147,24 @@ export const step = (t: Track, f: Feel, k: Kart, input: Input) => {
   k.held = input.drift
   if (!input.drift) k.armed = true
   if (press && k.air > 0.12 && f.trick && !stunned) k.trick = true
-  if (input.drift && k.armed && ground && !stunned && !k.drift && fwd > f.top * 0.4 && Math.abs(steer) > 0.2) { k.drift = steer > 0 ? 1 : -1; k.armed = false; k.charge = 0; k.vy = f.hop; k.air = 0.0001 }
+  if (input.drift && k.armed && ground && !stunned && !k.drift && fwd > f.top * 0.4 && Math.abs(steer) > 0.2) { k.drift = steer > 0 ? 1 : -1; k.armed = false; k.slid = 0; k.vy = f.hop; k.air = 0.0001 }
   if (k.drift && (!input.drift || stunned || fwd < f.top * 0.3)) {
-    const l = stunned || fwd < f.top * 0.3 ? 0 : level(f, k.charge)
-    if (l) { k.boost = Math.max(k.boost, f.boost[l - 1]); k.spark = l }
-    k.drift = 0; k.charge = 0
+    if (!input.drift && !stunned && k.slid >= f.kickFrom) { k.kick = f.kick; k.spark = 1 }
+    k.drift = 0; k.slid = 0
   }
+  if (input.fire && !k.lit && k.stock > 0 && k.boost <= 0.2 && !stunned) { k.stock--; k.boost = f.boost; fill(f, k, 0); k.spark = 3 }
+  k.lit = input.fire
 
   let turn = 0
+  const bend = k.drift ? bent(t, k) : 1
   if (k.drift) {
     const into = steer * k.drift
     turn = -k.drift * (f.driftTurn + f.driftSteer * into)
-    if (ground) k.charge += dt * (into > 0.3 ? 1.25 : into < -0.3 ? 0.7 : 1) * bent(t, k, f.straight)
+    // the longer, the further sideways and the faster, the more
+    if (ground) { const by = dt * f.fill * bend * (0.4 + 0.6 * clamp(Math.abs(side) / (Math.abs(fwd) * 0.3 + 1), 0, 1)) * clamp(fwd / f.top, 0, 1); k.slid += by; fill(f, k, by) }
   } else turn = -steer * (f.turnSlow + (f.turnFast - f.turnSlow) * clamp(fwd / f.top, 0, 1)) * clamp(fwd / 5, 0, 1)
+  // faster than the engine alone can go, a machine runs wide: a booster is for straights
+  if (fwd > f.top) { const over = f.top / fwd; turn *= over * over * over }
   if (stunned) turn *= 0.2
   if (!k.drift && ground && f.guide) {
     const r = t.line[(k.at + 3) % t.line.length], cross = cos(k.a) * r.dz + sin(k.a) * r.dx, loose = 1 - Math.abs(steer)
@@ -146,10 +172,10 @@ export const step = (t: Track, f: Feel, k: Kart, input: Input) => {
   }
   k.a = wrap(k.a + turn * dt * (ground ? 1 : 0.55))
 
-  const boosting = k.boost > 0 && !stunned
-  const top = (boosting ? f.top * f.boostTop : f.top) * (k.off && !boosting ? f.grass : 1)
+  const boosting = k.boost > 0 && !stunned, pushed = k.kick > 0 && !stunned && !boosting, n = t.line.length, rise = (t.line[(k.at + 2) % n].y - t.line[k.at].y) / (STEP * 2)
+  const top = (boosting ? f.top * f.boostTop : pushed ? f.top * 1.12 : f.top * (1 - f.climb * clamp(rise, 0, 0.15))) * (k.off ? f.grass : 1) * (1 - f.scrub * (1 - bend))
   if (ground || boosting) {
-    const push = stunned ? 0 : input.brake ? -28 : boosting ? f.boostAccel : f.accel * (1 - clamp(fwd / f.top, 0, 1) * 0.55)
+    const push = stunned ? 0 : input.brake ? -28 : boosting ? f.boostAccel : pushed ? f.boostAccel * 0.5 : f.accel * (1 - clamp(fwd / f.top, 0, 1) * 0.55)
     if (push < 0) fwd = Math.max(fwd > 0 ? 0 : fwd, fwd + push * dt)
     else if (fwd < top) fwd = Math.min(top, fwd + push * dt)
     if (fwd > top) fwd += (top - fwd) * Math.min(1, dt * (k.off ? 5 : 1.6))
@@ -175,21 +201,23 @@ export const step = (t: Track, f: Feel, k: Kart, input: Input) => {
       k.hit = into
       const cross = cos(k.a) * s.dz + sin(k.a) * s.dx
       k.a = wrap(k.a - clamp(cross, -1, 1) * 0.09)
-      if (into > 9) { k.drift = 0; k.charge = 0 }
+      // a booster does not survive a real knock
+      if (into > f.snuff) k.boost = 0
+      if (into > 9) { k.drift = 0; k.slid = 0 }
     }
   }
 
   const h = floor(t, k.at, k.x, k.z)
   if (ground) {
-    const rise = (h - k.y) / dt
+    const lift = (h - k.y) / dt
     // springs hold a kart down over any crest of the road; only the sudden end of a ramp lets it fly
-    if (rise < -LET_GO && speedOf(k) > 10) { k.air = 0.0001; k.vy = clamp(k.vy, -3, 9); k.y += k.vy * dt }
-    else { k.vy = clamp(k.vy + (rise - k.vy) * 0.35, -14, 14); k.y = h }
+    if (lift < -LET_GO && speedOf(k) > 10) { k.air = 0.0001; k.vy = clamp(k.vy, -3, 9); k.y += k.vy * dt }
+    else { k.vy = clamp(k.vy + (lift - k.vy) * 0.35, -14, 14); k.y = h }
   }
   if (k.air > 0) {
     k.air += dt
     k.vy -= G * dt
     k.y += k.vy * dt
-    if (k.y <= h) { k.land = -k.vy; k.y = h; k.air = 0; k.vy = 0; if (k.trick) { k.trick = false; k.boost = Math.max(k.boost, f.trick); k.spark = 1 } }
+    if (k.y <= h) { k.land = -k.vy; k.y = h; k.air = 0; k.vy = 0; if (k.trick) { k.trick = false; fill(f, k, f.trick) } }
   }
 }

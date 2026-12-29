@@ -91,16 +91,17 @@ export class Avatar {
     const fx = Math.cos(a), fz = -Math.sin(a), bx = x - fx * 0.75, bz = z - fz * 0.75, ax = -fz, az = fx, id = racer.id, few = far > 25 ? 0.35 : 1, trail = m.trail
     if (k.air <= 0 && v > 5 && k.drift && trail === 'field') {
       // no tyres to smoke: the field bulges out on the side it slides to, wider with every level
-      const l = level(feel, k.charge)
+      const l = level(k.charge)
       for (let i = 0; i < (2 + l * 2) * few; i++) { const q = Math.random() * 2 - 1, r = 0.85 + l * 0.22, h = Math.random() * Math.PI; sparkle.add(x + fx * q * 1.1 + ax * Math.cos(h) * r, y + 0.12 + Math.sin(h) * 0.5, z + fz * q * 1.1 + az * Math.cos(h) * r, k.vx * 0.7, 0.3, k.vz * 0.7, l ? [0.35, 0.8, 1] : [0.2, 0.45, 0.9], 0.85, 0.16 + l * 0.05, 0.24, 0.2) }
     } else if (k.air <= 0 && v > 5 && k.drift) for (const s of [-1, 1]) {
-      const px = bx + ax * 0.6 * s, pz = bz + az * 0.6 * s, l = level(feel, k.charge)
+      const px = bx + ax * 0.6 * s, pz = bz + az * 0.6 * s, l = k.slid > 0 ? level(k.charge) : 0
       marks.draw(id + ',' + s, px, y, pz, ax, az)
       if (Math.random() < 0.5 * few) sparkle.add(px, y + 0.15, pz, -k.vx * 0.1 + Math.random() - 0.5, 0.8, -k.vz * 0.1 + Math.random() - 0.5, [0.86, 0.86, 0.88], 0.32, 0.5, 0.55, 3.2)
       if (l) for (let i = 0; i < 2 * few; i++) sparkle.add(px, y + 0.12, pz, k.vx * 0.45 + (Math.random() - 0.5) * 6, 1.5 + Math.random() * 3, k.vz * 0.45 + (Math.random() - 0.5) * 6, SPARK[l], 1, 0.12 + l * 0.035, 0.28, 0.6, 12)
     } else { marks.lift(id + ',-1'); marks.lift(id + ',1') }
     if (trail === 'clean' && v > 5 && Math.random() < (rough ? 0.7 : 0.25) * few) sparkle.add(bx - fx * 0.2, y + 2.15, bz - fz * 0.2, k.vx * 0.25 + (Math.random() - 0.5), 0.8, k.vz * 0.25 + (Math.random() - 0.5), [0.72, 0.95, 1], 0.4, 0.5, 0.35, 2)
     if (k.off && k.air <= 0 && v > 5 && !trail && Math.random() < 0.7 * few) sparkle.add(bx, y + 0.2, bz, (Math.random() - 0.5) * 3, 1.5, (Math.random() - 0.5) * 3, [0.45, 0.4, 0.24], 0.6, 0.55, 0.6, 2.4, 3)
+    if (k.kick > 0 && !boost) for (const s of [-0.28, 0.28]) if (Math.random() < 0.6 * few) sparkle.add(bx + ax * s - fx * 0.3, y + 0.7, bz + az * s - fz * 0.3, k.vx * 0.7, 0.3, k.vz * 0.7, [0.75, 0.95, 1], 0.7, 0.22, 0.14, 0.3)
     if (boost) for (const s of [-0.28, 0.28]) if (Math.random() < few) sparkle.add(bx + ax * s - fx * 0.35, y + 0.75, bz + az * s - fz * 0.35, k.vx * 0.72, 0.4, k.vz * 0.72, trail === 'field' ? [0.3, 0.7, 1] : Math.random() < 0.5 ? [1, 0.72, 0.2] : [1, 0.36, 0.08], 0.95, 0.42, 0.2, 0.3)
   }
 }

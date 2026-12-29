@@ -1,10 +1,10 @@
-import { cos, FEEL, follow, IDLE, sin, spawn, speedOf, step, TICK, type Input, type Kart } from './kart'
+import { cos, FEEL, follow, IDLE, sin, spawn, speedOf, step, STEP, TICK, type Input, type Kart } from './kart'
 import { pilot } from './pilot'
-import { STEP, type Track } from './tracks'
+import type { Track } from './tracks'
 
 /** What a box can give. Weights by place: first number for the leader, last for whoever is at the back. */
 export const ITEMS = {
-  jet: { name: '유압 부스터', luck: [2, 5] }, dirt: { name: '흙더미', luck: [5, 1] }, cone: { name: '안전콘', luck: [3, 4] }, magnet: { name: '전자석', luck: [0, 4] }, shield: { name: '보호막', luck: [4, 2] },
+  jet: { name: '압축 공기', luck: [2, 5] }, dirt: { name: '흙더미', luck: [5, 1] }, cone: { name: '안전콘', luck: [3, 4] }, magnet: { name: '전자석', luck: [0, 4] }, shield: { name: '보호막', luck: [4, 2] },
 } as const
 export type Item = keyof typeof ITEMS
 const KINDS = Object.keys(ITEMS) as Item[]
@@ -108,7 +108,7 @@ export class Race {
     for (let i = 1; i <= late; i++) this.guess(r, i)
   }
   /** Carries a kart on without word from its owner: a moment as it last steered, after that along the road. */
-  private guess(r: Racer, silent: number) { step(this.track, FEEL, r.k, silent > TRUST ? { ...pilot(this.track, FEEL, r.k, COAST), use: false } : { ...r.input, use: false }) }
+  private guess(r: Racer, silent: number) { step(this.track, FEEL, r.k, silent > TRUST ? { ...pilot(this.track, FEEL, r.k, COAST), use: false, fire: false } : { ...r.input, use: false, fire: false }) }
 
   /** Something that happened on another machine. */
   told(e: Happening) {
@@ -143,7 +143,7 @@ export class Race {
       if (!this.owns(r.id)) { this.guess(r, this.tick - r.told); continue }
       if (r.roll > 0 && --r.roll === 0) { r.item = this.draw(r); out.push({ t: 'got', who: r.id, item: r.item }) }
       if (r.input.use && r.item && k.stun <= 0 && !r.done) this.use(r, out)
-      step(t, FEEL, k, r.done ? { ...r.input, use: false } : r.input)
+      step(t, FEEL, k, r.done ? { ...r.input, use: false, fire: false } : r.input)
       if (r.pull > 0) {
         const p = this.find(r.prey)
         if (p) { const dx = p.k.x - k.x, dz = p.k.z - k.z, l = Math.sqrt(dx * dx + dz * dz) + 0.01; if (l > 3.5) { k.vx += (dx / l) * 34 * TICK; k.vz += (dz / l) * 34 * TICK } else r.pull = 0 }

@@ -1,6 +1,7 @@
 import { campus, edgeDist, heightAt } from '../shared/campus'
+import { STEP } from '../shared/kart'
 import { posts } from '../shared/obstacles'
-import { SHOULDER, STEP, tracks, type Track } from '../shared/tracks'
+import { SHOULDER, tracks, type Track } from '../shared/tracks'
 
 /** Steepest climb or drop of the built-up road bed; the land itself falls away much faster in places. */
 const SLOPE = 0.15

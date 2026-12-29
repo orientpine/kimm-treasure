@@ -51,7 +51,7 @@ const resize = () => {
 addEventListener('resize', resize); resize()
 aboveKeyboard()
 
-const controls = new Controls($('wheel'), $('drift'), $('item'), $('touch'))
+const controls = new Controls($('wheel'), $('drift'), { use: $('item'), fire: $('fire') }, $('touch'))
 const LIGHTS = 180, SEATS = 8
 let ME = 0, link: Link | null = null, goAt = 0
 let motor: Motor | null = null, mode: 'party' | 'solo' = saved('mode', 'party') === 'solo' ? 'solo' : 'party', kind = Number(saved('ride', '0')) % MACHINES.length
@@ -141,23 +141,23 @@ const alone = async () => {
 const race0 = (list?: Entry[], seed?: number) => {
   if (!list) goAt = 0
   setup(list, seed); ticket = null; tape = []; waiting = LIGHTS; running = true; over = false; lapAt = 0; best = Infinity; shown = 0; replayAt = 0
-  $('menu').hidden = true; $('hud').hidden = $('quit').hidden = false; learn = quality.phone && !saved('learned', '') ? 0 : 9; $('touch').hidden = !quality.phone; $('place').hidden = $('item').hidden = mode === 'solo'; $('item').innerHTML = ''; $('results').hidden = true
+  $('menu').hidden = true; $('hud').hidden = $('quit').hidden = false; $('fire').hidden = !quality.phone; learn = quality.phone && !saved('knows', '') ? 0 : 9; $('touch').hidden = !quality.phone; $('place').hidden = $('item').hidden = mode === 'solo'; $('item').innerHTML = ''; $('results').hidden = true
   owed = 0; sent = 0
   if (quality.phone && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {})
 }
 let replayAt = 0
 /** The first race on a phone teaches one thing at a time, and waits until it has been done. */
 let learn = 9, learnAt = 0
-const LESSONS: [string, () => boolean][] = [['<b>왼쪽</b>에 엄지를 대고 좌우로 밀어요', () => Math.abs(input.steer) > 5], ['<b>오른쪽을 누른 채</b> 돌아 미끄러져요', () => me.k.drift !== 0 && me.k.charge > feel.charge[0] * 0.9], ['파란 불꽃이 나면 손을 떼요. <b>부스터!</b>', () => me.k.boost > 0]]
+const LESSONS: [string, () => boolean][] = [['<b>왼쪽</b>에 엄지를 대고 좌우로 밀어요', () => Math.abs(input.steer) > 5], ['굽은 길에서 <b>오른쪽을 누른 채</b> 돌면 미끄러지며 게이지가 차요', () => me.k.drift !== 0 && me.k.slid > 0.05], ['게이지가 가득 차면 <b>부스터</b>가 하나 생겨요. 두 개까지 모여요', () => me.k.stock > 0], ['곧은 길이나 오르막에서 <b>부스터 단추</b>를 눌러요!', () => me.k.boost > 0]]
 const teach = () => {
   const l = LESSONS[learn], el = $('teach')
   if (!l || over) { el.hidden = true; return }
   if (el.hidden || learnAt === 0) { el.innerHTML = l[0]; el.hidden = false; learnAt = race.tick || 1 }
-  if (!l[1]() && race.tick - learnAt < 60 * 14) return
+  if (!l[1]() && race.tick - learnAt < 60 * (learn === 2 ? 30 : 14)) return
   learn++; learnAt = 0; el.hidden = true
-  if (learn === LESSONS.length) save('learned', '1')
+  if (learn === LESSONS.length) save('knows', '1')
 }
-const quit = () => { link?.close(); link = null; goAt = 0; running = false; over = false; ticket = null; motor?.quiet(); $('big').textContent = ''; $('teach').hidden = $('hud').hidden = $('touch').hidden = $('quit').hidden = $('item').hidden = true; $('menu').hidden = false; $('note').className = ''; setup() }
+const quit = () => { link?.close(); link = null; goAt = 0; running = false; over = false; ticket = null; motor?.quiet(); $('big').textContent = ''; $('teach').hidden = $('hud').hidden = $('touch').hidden = $('quit').hidden = $('item').hidden = $('fire').hidden = true; $('menu').hidden = false; $('note').className = ''; setup() }
 
 const finish = () => {
   if (over) return
@@ -172,7 +172,7 @@ const finish = () => {
   if (mode === 'solo' && ticket) records.finish(ticket, course.id, writeTape(tape), msOf(t), o => { news.textContent = typeof o === 'string' ? o || '신호가 약해 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.' : o.held ? '늦게 도착해 운영자가 확인한 뒤 넣어요.' : o.saved ? `순위에 올랐어요. 이 코스 ${o.rank}위${o.best ? '' : ' (내 최고 기록 기준)'}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.' })
   setTimeout(() => {
     if (!over) return
-    $('big').textContent = ''; $('menu').hidden = false; $('item').hidden = $('touch').hidden = true; $('hud').hidden = true; go.textContent = '다시 달리기'
+    $('big').textContent = ''; $('menu').hidden = false; $('item').hidden = $('fire').hidden = $('touch').hidden = true; $('hud').hidden = true; go.textContent = '다시 달리기'
     $('how').innerHTML = `기록 <b>${clock(t)}</b> · 가장 빠른 바퀴 <b>${clock(best)}</b>${mode === 'party' ? `<br>별 ${gain ? `<b>+${gain}</b> ` : ''}모두 ${stars}개 · <b>${titleOf(stars)}</b> · ${nextTitle(stars)}` : ''}${mode === 'solo' ? (record ? ' · <b>내 최고 기록!</b>' : ` · 내 최고 ${clock(old)}`) : ''}`
     if (sending) $('how').append(document.createElement('br'), news)
     results()
@@ -198,7 +198,7 @@ const heard = (e: Happening) => {
   }
   if (e.t === 'done' && e.who === ME) finish()
 }
-let itemShown = ''
+let itemShown = '', told = false
 const showItem = () => { const want = me.roll > 0 ? 'roll' : me.item ?? ''; if (want === itemShown && want !== 'roll') return; itemShown = want; const el = $('item'); el.className = want ? (want === 'roll' ? 'roll' : 'full') : ''; const kinds = Object.keys(ITEMS) as Item[]; el.innerHTML = want === 'roll' ? ICON[kinds[Math.floor(race.tick / 5) % kinds.length]] : want ? ICON[want as Item] : ''; el.title = want && want !== 'roll' ? ITEMS[want as Item].name : '' }
 
 /** One sixtieth of a second of the race; drawing may happen more or less often than this. */
@@ -218,10 +218,12 @@ const tick = (at: number) => {
   if (!link?.racing) for (const r of race.racers) if (r !== me) drive(race, r, id => id === ME)
   if (!over) tape.push(input)
   if (ghost) follow(ghost)
-  const lv = level(feel, k.charge), lap = k.lap, events = race.advance()
+  const lv = level(k.charge), lap = k.lap, events = race.advance()
   if (k.drift && !was.drift) motor?.hop()
-  if (k.drift && level(feel, k.charge) > lv) { motor?.charge(lv + 1); buzz(12) }
-  if (k.spark) { motor?.launch(k.spark); kick = 1; buzz(25) }
+  if (k.drift && level(k.charge) > lv) motor?.charge(lv + 1)
+  if (k.spark === 1) motor?.puff()
+  if (k.spark === 2) { motor?.ready(); buzz(18); if (!quality.phone && !told) { told = true; say('부스터 하나! 곧은 길에서 ↑ 나 W', 2600) } }
+  if (k.spark === 3) { motor?.launch(3); kick = 1; buzz(25) }
   if (k.hit > 3) { motor?.bump(k.hit); shake = Math.max(shake, Math.min(1, k.hit / 14)); buzz(30); burst(k.x, k.y + 0.3, k.z, 9, [1, 0.75, 0.3], 0.12) }
   if (k.land > 4) { motor?.land(k.land); shake = Math.max(shake, k.land / 26); burst(k.x, k.y + 0.2, k.z, 8, [0.62, 0.57, 0.48], 0.6) }
   for (const a of avatars) if (a.racer.k.land > 4) a.squash = Math.min(1, a.racer.k.land / 12)
@@ -248,6 +250,7 @@ const follow = (g: NonNullable<typeof ghost>) => {
 }
 const PAPER = [[1, 0.8, 0.1], [0.95, 0.25, 0.2], [0.2, 0.55, 1], [0.3, 0.8, 0.4], [1, 1, 1]] as const
 let party = 0
+let stocked = -1
 let camA = 0, kick = 0, shake = 0, camY = 0
 
 const draw = (part: number, dt: number) => {
@@ -283,8 +286,9 @@ const draw = (part: number, dt: number) => {
     ink.globalAlpha = 1
   }
   if (running) {
-    const l = k.drift ? level(feel, k.charge) : 0, c = $('charge')
-    c.className = k.drift ? 'on' : ''; c.dataset.level = String(l); (c.firstElementChild as HTMLElement).style.width = `${Math.min(100, (k.charge / feel.charge[2]) * 100)}%`
+    const c = $('charge'), full = k.charge >= 1
+    c.className = full ? 'full' : k.drift && k.slid > 0 ? 'fed' : ''; (c.firstElementChild as HTMLElement).style.width = `${k.charge * 100}%`
+    if (k.stock !== stocked) { stocked = k.stock; $('fire').classList.toggle('on', stocked > 0); for (const row of [$('stock'), $('fire').querySelector('em')!]) [...row.children].forEach((b, i) => b.classList.toggle('on', i < stocked)) }
     $('clock').textContent = clock(me.done || race.tick); $('lap').textContent = `${Math.max(1, Math.min(course.laps, k.lap + 1))} / ${course.laps} 바퀴`
     $('speed').firstElementChild!.textContent = String(Math.round(v * 3.6))
     if (mode === 'party') { const p = race.place(ME); if (p !== shown) { shown = p; $('place').innerHTML = `<b>${p}</b>위`; $('place').dataset.p = String(p) } }
@@ -333,7 +337,7 @@ const modes = () => { $('ghosts').hidden = mode !== 'solo' }
 pick('modes', () => mode, v => { if (readying) return; mode = v as typeof mode; save('mode', v); modes() })
 pick('ghosts', () => chosen, v => { chosen = v; save('ghost', v) })
 modes()
-$('how').innerHTML = quality.phone ? '저절로 달려요. <b>왼쪽 엄지</b>로 방향, <b>오른쪽을 누른 채</b> 돌면 미끄러지고, 떼면 <b>부스터!</b>' : '방향키나 WASD로 방향, <b>스페이스를 누른 채</b> 돌면 미끄러지고, 떼면 <b>부스터!</b> 아이템은 <b>시프트</b>'
+$('how').innerHTML = quality.phone ? '저절로 달려요. <b>왼쪽 엄지</b>로 방향, 굽은 길에서 <b>오른쪽을 누르면</b> 미끄러지며 게이지가 차요. 모인 <b>부스터</b>는 곧은 길에서!' : '방향키나 A, D로 방향, <b>스페이스를 누른 채</b> 돌면 미끄러지며 게이지가 차요. 모인 <b>부스터</b>는 <b>↑ 나 W</b>, 아이템은 <b>시프트</b>'
 const label = () => { $('mute').textContent = soundOn() ? '소리 끄기' : '소리 켜기' }
 $('mute').onclick = () => { toggleSound(); label() }; label()
 // while the other thumb steers, a second finger makes no click

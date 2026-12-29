@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { FEEL, spawn, step, TICK } from '../shared/kart'
+import { FEEL, fill, IDLE, spawn, step, TICK } from '../shared/kart'
 import { pilot } from '../shared/pilot'
 import { Race } from '../shared/race'
 import { drive } from '../shared/rival'
@@ -59,20 +59,37 @@ test('the surveyed road bed belongs to these courses and this campus', () => {
   for (const t of tracks) expect(beds[t.id as 'long']).toEqual(survey(t))
 })
 
-test('weaving down the straights for boosts never beats driving the road', () => {
+test('weaving down the straights never beats driving the road', () => {
   const t = tracks[0], n = t.line.length, straight = (at: number) => { let b = 0; for (let j = 0; j < 11; j++) b += t.line[(at + j) % n].bend; return Math.abs(b * 2) < 0.22 }
-  const race = (weave: null | { level: number; room: number; rest: number }) => {
+  const race = (line: number, weave: null | { long: number; room: number; rest: number }) => {
     const k = spawn(t, 0)
-    let ticks = 0, side = 1, rest = 0
+    let ticks = 0, side = 1, rest = 0, on = 0
     for (; k.lap < t.laps && ticks < 60 * 260; ticks++) {
-      const p = pilot(t, FEEL, k, { line: 0, skill: 1 }), c = t.line[k.at], out = (k.x - c.x) * -c.dz + (k.z - c.z) * c.dx
+      const p = pilot(t, FEEL, k, { line, skill: 1 }), c = t.line[k.at], out = (k.x - c.x) * -c.dz + (k.z - c.z) * c.dx
       if (!weave || !straight(k.at) || k.air > 0.3) { step(t, FEEL, k, p); continue }
-      if (k.drift) { const on = k.charge < FEEL.charge[weave.level] && k.drift * out < c.w * weave.room; if (!on) { side = -k.drift; rest = weave.rest } step(t, FEEL, k, { ...p, drift: on, steer: -13 * k.drift }); continue }
+      if (k.drift) { const go = ++on < weave.long && k.drift * out < c.w * weave.room; if (!go) { side = -k.drift; rest = weave.rest } step(t, FEEL, k, { ...p, drift: go, steer: -13 * k.drift }); continue }
+      on = 0
       if (rest-- > 0) { step(t, FEEL, k, { ...p, drift: false }); continue }
       step(t, FEEL, k, { ...p, drift: true, steer: k.held ? 0 : 8 * (Math.abs(out) > 1 ? (out > 0 ? -1 : 1) : side) })
     }
     return ticks
   }
-  const plain = race(null)
-  for (const level of [0, 1, 2]) for (const room of [0.35, 0.6]) for (const rest of [2, 10, 25]) expect(race({ level, room, rest })).toBeGreaterThan(plain)
+  const plain = Math.min(...[-1, 0, 1].map(l => race(l, null)))
+  for (const long of [15, 35, 60]) for (const room of [0.35, 0.6]) for (const rest of [2, 25]) expect(race(0, { long, room, rest })).toBeGreaterThan(plain)
+})
+
+test('the gauge only fills in bends, keeps what it has, and turns into at most two boosters', () => {
+  const t = tracks[0], bendy = t.line.findIndex((_, i) => t.line.slice(i, i + 6).every(s => Math.abs(s.bend) > 0.03)), flat = t.line.findIndex((_, i) => t.line.slice(i, i + 30).length === 30 && t.line.slice(i, i + 30).every(s => Math.abs(s.bend) < 0.001))
+  const put = (at: number, side: number) => { const s = t.line[at], k = spawn(t, 0); Object.assign(k, { x: s.x, y: s.y, z: s.z, vx: s.dx * 24, vz: s.dz * 24, at, a: Math.atan2(-s.dz, s.dx) }); for (let i = 0; i < 25; i++) step(t, FEEL, k, { ...IDLE, steer: 10 * side, drift: true }); return k }
+  expect(put(flat, 1).charge).toBe(0)
+  const k = put(bendy, t.line[bendy].bend > 0 ? -1 : 1)
+  expect(k.charge).toBeGreaterThan(0)
+  const kept = k.charge
+  step(t, FEEL, k, IDLE)
+  expect(k.charge).toBe(kept)
+  for (let i = 0; i < 3; i++) fill(FEEL, k, 1)
+  expect([k.stock, k.charge]).toEqual([2, 1])
+  // lighting one makes room for the gauge that was waiting; holding the button lights no second one
+  for (let i = 0; i < 200; i++) step(t, FEEL, k, { ...IDLE, fire: true })
+  expect([k.stock, k.charge]).toEqual([2, 0])
 })

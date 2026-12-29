@@ -1,9 +1,8 @@
 import { campus, type Pt } from './campus'
 import { onCourse } from './course-clear'
+import { STEP } from './kart'
 import beds from './roadbed.json'
 
-/** Metres between two samples of a track's centre line. */
-export const STEP = 2
 /** Grass beside the road that slows a kart but does not stop it. */
 export const SHOULDER = 3.5
 export type Ramp = { at: number; long: number; high: number }

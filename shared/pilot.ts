@@ -1,5 +1,5 @@
-import { cos, sin, type Feel, type Input, type Kart, speedOf } from './kart'
-import { STEP, type Track } from './tracks'
+import { cos, sin, STEP, type Feel, type Input, type Kart, speedOf } from './kart'
+import type { Track } from './tracks'
 
 /** How well a computer rival drives. line: metres off the centre it likes; skill: 0 to 1; aside: metres it moves over just now, to pass someone. */
 export type Nature = { line: number; skill: number; aside?: number }
@@ -20,10 +20,13 @@ export const pilot = (t: Track, f: Feel, k: Kart, who: Nature): Input => {
   if (k.drift) {
     // hold it while the road still bends that way and the nose has not swung past the target
     const into = off * k.drift
-    // 0.3 s of patience before a level was the quickest of those tried, although it lets go late on a short bend
-    drift = into > -0.3 && (-bend * k.drift > 0.16 || f.charge.some(c => k.charge > c - 0.3 && k.charge < c + 0.05))
+    drift = into > -0.3 && -bend * k.drift > 0.16
     steer = Math.max(-1, Math.min(1, off * 3.4))
   } else if (k.air > 0.2) drift = who.skill > 0.6 && !k.trick
   else drift = who.skill > 0.3 && Math.abs(bend) > 0.42 && v > f.top * 0.6 && -bend * off > 0 && Math.abs(off) > 0.1
-  return { steer: Math.round(steer * 15) || 0, drift, brake: false, use: false }
+  // a booster goes where the road stays straight for as long as it burns, sooner when no more can be saved
+  let sharp = 0
+  if (k.stock) for (let j = 1; j <= Math.round((f.boost * f.top * 1.25) / STEP); j++) sharp += Math.abs(t.line[(k.at + j) % n].bend) * STEP
+  const fire = k.stock > 0 && !k.lit && !k.drift && k.boost <= 0 && k.air <= 0 && Math.abs(off) < 0.2 && sharp < (k.stock === f.hold && k.charge > 0.7 ? 0.7 : 0.4)
+  return { steer: Math.round(steer * 15) || 0, drift, brake: false, use: false, fire }
 }

@@ -27,7 +27,7 @@ const look = (id: string) => {
     step(c, FEEL, k, i)
     if (k.lap > lap) { lap = k.lap; console.log(at(n + 1), `${lap}바퀴`) }
     if (k.hit > 3) hits++
-    if (k.spark) boosts++
+    if (k.spark === 3) boosts++
     if (k.drift) drift++
     top = Math.max(top, speedOf(k))
     const p = tape[n - 1]

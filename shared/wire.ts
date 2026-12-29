@@ -14,7 +14,7 @@ export const pack = (id: number, tick: number, k: Kart, i: Input) => {
   d.setUint8(17, (k.drift + 1) | (Number(k.held) << 2) | (Number(k.armed) << 3) | (Number(k.trick) << 4) | (Number(k.off) << 5) | (Number(i.drift) << 6) | (Number(i.brake) << 7))
   d.setInt8(18, i.steer)
   ;[k.charge, k.boost, k.stun, k.air].forEach((v, n) => d.setUint8(19 + n, byte(v)))
-  d.setUint16(23, k.at, true); d.setInt8(25, k.lap); d.setUint8(26, 0)
+  d.setUint16(23, k.at, true); d.setInt8(25, k.lap); d.setUint8(26, k.stock | (Number(k.kick > 0) << 2))
   return b
 }
 export type Placed = { id: number; tick: number; k: Kart; input: Input }
@@ -22,7 +22,7 @@ export const unpack = (b: Uint8Array): Placed[] => {
   const d = new DataView(b.buffer, b.byteOffset, b.byteLength), out: Placed[] = []
   for (let o = 0; o + SIZE <= b.byteLength; o += SIZE) {
     const p = (n: number, s: number) => d.getInt16(o + n, true) / s, f = d.getUint8(o + 17), t = (n: number) => d.getUint8(o + n) / 60
-    out.push({ id: d.getUint8(o), tick: d.getUint16(o + 1, true), input: { steer: d.getInt8(o + 18), drift: !!(f & 64), brake: !!(f & 128), use: false }, k: { x: p(3, 80), y: p(5, 80), z: p(7, 80), vx: p(9, 200), vy: p(11, 200), vz: p(13, 200), a: p(15, 10_000), drift: (f & 3) - 1, held: !!(f & 4), armed: !!(f & 8), trick: !!(f & 16), off: !!(f & 32), charge: t(19), boost: t(20), stun: t(21), air: t(22), at: d.getUint16(o + 23, true), lap: d.getInt8(o + 25), gone: 0, hit: 0, land: 0, spark: 0 } })
+    out.push({ id: d.getUint8(o), tick: d.getUint16(o + 1, true), input: { steer: d.getInt8(o + 18), drift: !!(f & 64), brake: !!(f & 128), use: false, fire: false }, k: { x: p(3, 80), y: p(5, 80), z: p(7, 80), vx: p(9, 200), vy: p(11, 200), vz: p(13, 200), a: p(15, 10_000), drift: (f & 3) - 1, held: !!(f & 4), armed: !!(f & 8), trick: !!(f & 16), off: !!(f & 32), charge: t(19), slid: 0, stock: d.getUint8(o + 26) & 3, boost: t(20), kick: d.getUint8(o + 26) & 4 ? 0.1 : 0, lit: false, stun: t(21), air: t(22), at: d.getUint16(o + 23, true), lap: d.getInt8(o + 25), gone: 0, hit: 0, land: 0, spark: 0 } })
   }
   return out
 }
