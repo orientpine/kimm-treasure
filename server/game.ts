@@ -19,7 +19,7 @@ const nope = (why: string): Answer => ({ t: 'nope', why })
 export class Game {
   private boards: Boards
   /** Which walls and which treasure spots a ticket was made for. */
-  private readonly map: string
+  readonly map: string
   private readAt: number
   private waiting: number
   /** One refusal settles a ticket: the same trace can never pass later. */

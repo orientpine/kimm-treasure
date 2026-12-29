@@ -6,7 +6,7 @@ import { campus, doorOf, yardAt, type Pt } from '../shared/campus'
 import { blocked, cleanNick, GRACE_MS, HUNT_MS, KINDS, MAP, MAX_AGO_MS, MAX_RUN_MS, MAX_TRACE, SPEED, type Answer, type Result, type Ticket, type Welcome } from '../shared/rules'
 import { readTrace, record, Run, seal, Trace, unseal } from '../shared/run'
 import { Game } from '../server/game'
-import { loadSpots, rollSpots } from '../server/spots'
+import { loadSpots, readSpots, rollSpots } from '../server/spots'
 import { Store } from '../server/store'
 import { route } from '../tools/route'
 
@@ -223,6 +223,7 @@ test('spots are kept with their map and rolled again when it changes', () => {
   const path = join(mkdtempSync(join(tmpdir(), 'spots-')), 'spots.json'), first = loadSpots(path)
   expect(loadSpots(path)).toEqual(first)
   writeFileSync(path, JSON.stringify({ map: 'older', spots: [[0, 0]] }))
+  expect(readSpots(path)).toBeNull()
   expect(loadSpots(path).length).toBeGreaterThan(80)
   writeFileSync(path, JSON.stringify([[0, 0]]))
   expect(loadSpots(path).length).toBeGreaterThan(80)
@@ -245,6 +246,13 @@ test('a ranked run that turns out to be forged can be taken off the board', () =
   expect([store.decide(runs[0], true), store.decide(runs[0], false), store.decide(runs[0], false), store.decide('없는판', false)]).toEqual([false, true, false, false])
   skip(5000)
   expect(game.standing().boards.total.map(r => r.nick)).toEqual(['주자1'])
+})
+
+test('running one course over and over never costs the ticket of another', () => {
+  const { game, join, skip } = setup(), me = join('한우물'), stops = campus.courses[1].stops, d = drive(doorOf(stops[0]), legsOf(stops)), { run } = me.next.find(t => t.mode === 'c2')!
+  for (let i = 0; i < 80; i++) { skip(1000); start(game, me.token, 'c1') }
+  skip(d.t)
+  expect(game.answer({ t: 'finish', token: me.token, run, trace: d.text })).toMatchObject({ t: 'result', mode: 'c2', saved: true })
 })
 
 test('after a rejection the run that moves up still has its footprints', () => {

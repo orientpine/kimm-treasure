@@ -30,10 +30,16 @@ export const rollSpots = (rand: () => number = Math.random): Pt[] => {
   return spots
 }
 
+/** The kept spots, or null when there are none for this campus. */
+export const readSpots = (path: string): Pt[] | null => {
+  const kept = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null
+  return kept?.map === MAP ? kept.spots : null
+}
+
 /** Spots belong to one campus: after the map changes they are rolled again, since old ones may lie inside a new wall. */
 export const loadSpots = (path: string): Pt[] => {
-  const kept = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null
-  if (kept?.map === MAP) return kept.spots
+  const kept = readSpots(path)
+  if (kept) return kept
   const spots = rollSpots()
   writeFileSync(path, JSON.stringify({ map: MAP, spots }), { mode: 0o600 })
   return spots

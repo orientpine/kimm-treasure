@@ -10,7 +10,7 @@ const MODES = ['hunt', ...campus.courses.map(c => c.id)]
 
 /** A start signal is dated by its arrival, so a run may seem to end a little before it could have. */
 const EARLY_MS = 3000
-/** Far more than a phone can hold unsent, so an honest late run always finds its ticket. */
+/** Per mode, far more than a phone can hold unsent, so an honest late run always finds its ticket. */
 const OPEN_TICKETS = 60
 /** Enough that the run which moves up after a rejection can still be checked, several times over. */
 const KEPT_TRACES = 5
@@ -54,7 +54,7 @@ export class Store {
 
   open(run: string, pid: string, mode: string, issuedAt: number, seed: number, map: string) {
     this.db.query('INSERT INTO tickets(run,pid,mode,issued_at,seed,map) VALUES(?,?,?,?,?,?)').run(run, pid, mode, issuedAt, seed, map)
-    this.db.query('DELETE FROM tickets WHERE run IN (SELECT run FROM tickets WHERE pid=? AND result IS NULL ORDER BY issued_at DESC, rowid DESC LIMIT -1 OFFSET ?)').run(pid, OPEN_TICKETS)
+    this.db.query('DELETE FROM tickets WHERE run IN (SELECT run FROM tickets WHERE pid=? AND mode=? AND result IS NULL ORDER BY issued_at DESC, rowid DESC LIMIT -1 OFFSET ?)').run(pid, mode, OPEN_TICKETS)
   }
 
   ticket(run: string) { return this.db.query<Ticket, [string]>('SELECT run, pid, mode, issued_at issuedAt, go_at goAt, heard_at heardAt, seed, map, result FROM tickets WHERE run=?').get(run) }
