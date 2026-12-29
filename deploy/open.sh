@@ -67,7 +67,9 @@ case "${1:-}" in
   rm -rf .pages; git clone -qb gh-pages "$page" .pages
   ( cd .pages; git config user.name orientpine; git config user.email 32758428+orientpine@users.noreply.github.com
     # the old page comes back as a new commit; history is never rewritten
-    git rm -rq .; git checkout -q "$sha" -- .
+    # phones may hold the race page for ten more minutes, so the bundles it names stay
+    held="$(grep -oE 'kart-[a-z0-9]+\.(js|css)' index.html | sort -u || true)"
+    git rm -rq .; git checkout -q "$sha" -- .; if [ -n "$held" ]; then git checkout -q HEAD -- $held; fi
     if git diff --cached --quiet; then echo "화면은 이미 옛것이에요."; else git commit -qm 'undo: previous page'; git push -q origin gh-pages; fi )
   shut /kimm-kart
   trap 'server start' EXIT

@@ -126,7 +126,9 @@ const alone = async () => {
   go.disabled = readying = true; go.textContent = '준비 중'
   const why = nick() ? await Promise.race([records.join(nick()), new Promise<string>(r => setTimeout(() => r(''), 3000))]) : ''
   const local = saved(own('tape'), ''), g = chosen === 'none' ? null : chosen === 'mine' ? (local ? { nick: '내 최고', tape: local, path: '' } : null) : await Promise.race([records.ghost(course.id, chosen as 'top' | 'above'), new Promise<null>(r => setTimeout(() => r(null), 2500))])
-  go.disabled = readying = false; go.textContent = '달리기'
+  go.disabled = readying = false
+  if (records.stale) return
+  go.textContent = '달리기'
   if (why && /닉네임|한글|이미/.test(why)) { $('why').textContent = why; return }
   race0()
   goAt = performance.now() + LIGHTS * TICK * 1000
@@ -320,7 +322,7 @@ const pick = (box: string, now: () => string, act: (v: string) => void) => {
 }
 $<HTMLInputElement>('nick').value = saved('nick', ''); $('nick').addEventListener('change', () => save('nick', nick()))
 $('machines').replaceChildren(...NAMES.map((n, i) => Object.assign(document.createElement('button'), { type: 'button', value: String(i), textContent: n })))
-pick('machines', () => String(kind), v => { kind = Number(v); save('machine', v); if (go.disabled) return; running = false; setup() })
+pick('machines', () => String(kind), v => { kind = Number(v); save('machine', v); if (go.disabled || link) return; running = false; setup() })
 const modes = () => { $('ghosts').hidden = mode !== 'solo' }
 pick('modes', () => mode, v => { if (readying) return; mode = v as typeof mode; save('mode', v); modes() })
 pick('ghosts', () => chosen, v => { chosen = v; save('ghost', v) })

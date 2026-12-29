@@ -24,8 +24,9 @@ export class Laps implements Judge {
   private read = new Map<string, Uint32Array>()
   copied(trace: string, others: Kept[]) {
     const mine = movesOf(trace)
-    if (this.read.size > 4000) this.read.clear()
-    return others.some(o => { let m = this.read.get(o.run); if (!m) this.read.set(o.run, m = movesOf(o.trace())); return sameHand(mine, m) })
+    const found = others.some(o => { let m = this.read.get(o.run); if (!m) this.read.set(o.run, m = movesOf(o.trace())); return sameHand(mine, m) })
+    for (const old of this.read.keys()) { if (this.read.size <= 4000) break; this.read.delete(old) }
+    return found
   }
   check(t: Ticket, trace: string, longest: number) {
     const tape = readTape(trace, MOST)
