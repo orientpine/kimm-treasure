@@ -7,6 +7,7 @@ import { drive, RIVALS } from '../../shared/rival'
 import { msOf, readTape, writeTape } from '../../shared/tape'
 import { clearRoad, track } from '../../shared/tracks'
 import { quality } from '../quality'
+import { soundOn, toggleSound } from '../sound'
 import { clearance, time } from '../trees'
 import { openWorld } from '../world'
 import { Avatar } from './avatar'
@@ -19,6 +20,7 @@ import { Motor } from './noise'
 import { Records } from './records'
 import { road } from './road'
 import { Marks, Sparkle } from './sparkle'
+import { earn, nextTitle, titleOf } from './stars'
 import { ICON, Things } from './things'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -125,21 +127,35 @@ const alone = async () => {
 const race0 = (list?: Entry[], seed?: number) => {
   if (!list) goAt = 0
   setup(list, seed); ticket = null; tape = []; waiting = LIGHTS; running = true; over = false; lapAt = 0; best = Infinity; shown = 0; replayAt = 0
-  $('menu').hidden = true; $('hud').hidden = false; $('touch').hidden = !quality.phone; $('place').hidden = $('item').hidden = mode === 'solo'; $('item').innerHTML = ''; $('results').hidden = true
+  $('menu').hidden = true; $('hud').hidden = $('quit').hidden = false; learn = quality.phone && !saved('learned', '') ? 0 : 9; $('touch').hidden = !quality.phone; $('place').hidden = $('item').hidden = mode === 'solo'; $('item').innerHTML = ''; $('results').hidden = true
   owed = 0
   if (quality.phone && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {})
 }
 let replayAt = 0
+/** The first race on a phone teaches one thing at a time, and waits until it has been done. */
+let learn = 9, learnAt = 0
+const LESSONS: [string, () => boolean][] = [['<b>왼쪽</b>에 엄지를 대고 좌우로 밀어요', () => Math.abs(input.steer) > 5], ['<b>오른쪽을 누른 채</b> 돌아 미끄러져요', () => me.k.drift !== 0 && me.k.charge > 0.5], ['파란 불꽃이 나면 손을 떼요. <b>부스터!</b>', () => me.k.boost > 0]]
+const teach = () => {
+  const l = LESSONS[learn], el = $('teach')
+  if (!l || over) { el.hidden = true; return }
+  if (el.hidden || learnAt === 0) { el.innerHTML = l[0]; el.hidden = false; learnAt = race.tick || 1 }
+  if (!l[1]() && race.tick - learnAt < 60 * 14) return
+  learn++; learnAt = 0; el.hidden = true
+  if (learn === LESSONS.length) save('learned', '1')
+}
+const quit = () => { link?.close(); link = null; goAt = 0; running = false; over = false; ticket = null; motor?.quiet(); $('big').textContent = ''; $('teach').hidden = $('hud').hidden = $('touch').hidden = $('quit').hidden = $('item').hidden = true; $('menu').hidden = false; $('note').className = ''; setup() }
 
 const finish = () => {
-  over = true; motor?.win()
-  const place = race.place(ME), t = me.done
+  over = true; motor?.win(); $('quit').hidden = true
+  const place = race.place(ME), t = me.done, gain = mode === 'party' ? earn(place) : 0, stars = Number(saved('stars', '0')) + gain
+  save('stars', String(stars)); party = place <= 3 || mode === 'solo' ? 150 : 0
   $('big').textContent = mode === 'party' ? `${place}위!` : '완주!'
   setTimeout(() => {
-    $('big').textContent = ''; $('menu').hidden = false; $('touch').hidden = true; $('hud').hidden = true; go.textContent = '다시 달리기'
+    if (!over) return
+    $('big').textContent = ''; $('menu').hidden = false; $('item').hidden = $('touch').hidden = true; $('hud').hidden = true; go.textContent = '다시 달리기'
     const old = Number(saved(`best-${course.id}`, '0')), record = mode === 'solo' && (!old || t < old)
     if (record) { save(`best-${course.id}`, String(t)); save(`tape-${course.id}`, writeTape(tape)) }
-    $('how').innerHTML = `기록 <b>${clock(t)}</b> · 가장 빠른 바퀴 <b>${clock(best)}</b>${mode === 'solo' ? (record ? ' · <b>내 최고 기록!</b>' : ` · 내 최고 ${clock(old)}`) : ''}`
+    $('how').innerHTML = `기록 <b>${clock(t)}</b> · 가장 빠른 바퀴 <b>${clock(best)}</b>${mode === 'party' ? `<br>별 ${gain ? `<b>+${gain}</b> ` : ''}모두 ${stars}개 · <b>${titleOf(stars)}</b> · ${nextTitle(stars)}` : ''}${mode === 'solo' ? (record ? ' · <b>내 최고 기록!</b>' : ` · 내 최고 ${clock(old)}`) : ''}`
     if (mode === 'solo' && ticket) {
       const add = (s: string) => { $('how').append(document.createElement('br'), s) }
       records.finish(ticket, course.id, writeTape(tape), msOf(t), o => add(typeof o === 'string' ? o || '신호가 약해 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.' : o.held ? '늦게 도착해 운영자가 확인한 뒤 넣어요.' : o.saved ? `순위에 올랐어요. 이 코스 ${o.rank}위${o.best ? '' : ' (내 최고 기록 기준)'}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.'))
@@ -201,10 +217,14 @@ const tick = (at: number) => {
   for (const e of events) heard(e)
   if (link?.racing) { const mine = events.filter(e => e.t !== 'got'); if (mine.length) link.did(mine); if (race.tick % 3 === 0) link.place(ME, race.tick, k, input) }
   else if (over && race.tick % 60 === 0) results()
+  teach()
+  if (party > 0 && --party % 2 === 0) { const s = mine; for (let i = 0; i < 5; i++) sparkle.add(s.x + (Math.random() - 0.5) * 9, s.y + 5 + Math.random() * 2, s.z + (Math.random() - 0.5) * 9, k.vx * 0.6 + (Math.random() - 0.5) * 3, -0.5, k.vz * 0.6 + (Math.random() - 0.5) * 3, PAPER[i], 1, 0.26, 1.7, 1, 2.2) }
   if (me.roll > 0 && race.tick % 5 === 0) { itemShown = ''; showItem() }
 }
 
 const burst = (x: number, y: number, z: number, n: number, c: readonly [number, number, number], size: number) => { for (let i = 0; i < n; i++) sparkle.add(x, y, z, (Math.random() - 0.5) * 7, 1 + Math.random() * 3, (Math.random() - 0.5) * 7, c, 0.8, size, 0.35 + Math.random() * 0.3, 1.6, 8) }
+const PAPER = [[1, 0.8, 0.1], [0.95, 0.25, 0.2], [0.2, 0.55, 1], [0.3, 0.8, 0.4], [1, 1, 1]] as const
+let party = 0
 let camA = 0, kick = 0, shake = 0, camY = 0
 
 const draw = (part: number, dt: number) => {
@@ -247,6 +267,7 @@ const draw = (part: number, dt: number) => {
     if (mode === 'party') { const p = race.place(ME); if (p !== shown) { shown = p; $('place').innerHTML = `<b>${p}</b>위`; $('place').dataset.p = String(p) } }
     chart.draw(race, ME)
     motor?.run(Math.min(1.5, pace), k.drift !== 0, boosting, air)
+    if (waiting === 0 && !over && !document.hidden) motor?.play(k.lap === course.laps - 1)
   }
   attend(x, z, camA - Math.PI / 2)
 }
@@ -283,6 +304,10 @@ pick('ghosts', () => chosen, v => { chosen = v; save('ghost', v) })
 modes()
 pick('courses', () => course.id, v => { if (v !== course.id) { const u = new URL(location.href); u.searchParams.set('course', v); location.replace(u) } })
 $('how').innerHTML = quality.phone ? '저절로 달려요. <b>왼쪽 엄지</b>로 방향, <b>오른쪽을 누른 채</b> 돌면 미끄러지고, 떼면 <b>부스터!</b>' : '방향키나 WASD로 방향, <b>스페이스를 누른 채</b> 돌면 미끄러지고, 떼면 <b>부스터!</b> 아이템은 <b>시프트</b>'
+const label = () => { $('mute').textContent = soundOn() ? '소리 끄기' : '소리 켜기' }
+$('mute').onclick = () => { toggleSound(); label() }; label()
+// while the other thumb steers, a second finger makes no click
+$('quit').addEventListener('touchstart', e => { e.preventDefault(); quit() }, { passive: false }); $('quit').onclick = quit
 setup(); draw(1, 0.016)
 await ready()
 frame(performance.now())

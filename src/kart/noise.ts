@@ -31,6 +31,21 @@ export class Motor {
     set(this.lid.frequency, 380 + pace * 900 + (boosting ? 900 : 0)); set(this.humGain.gain, on * (0.055 + pace * 0.03))
     set(this.skid.gain, on * (drifting && !flying ? 0.1 : 0), 0.04); set(this.wind.gain, on * pace * pace * 0.05); set(this.roar.gain, on * (boosting ? 0.3 : 0), 0.05)
   }
+  /** A light beat made of three waves; quicker in the last lap. bar counts eighth notes. */
+  private beat = 0; private next = 0
+  play(hurry: boolean) {
+    const t = this.ctx.currentTime, eighth = hurry ? 0.19 : 0.22
+    if (!soundOn()) return
+    if (this.next < t - 0.5) this.next = t + 0.05
+    while (this.next < t + 0.15) {
+      const b = this.beat++ % 32, at = this.next - t, root = [98, 98, 116.5, 87.3][b >> 3], tune = [0, 3, 7, 10, 7, 3, 5, 7, 0, 3, 7, 12, 10, 7, 5, 3][b % 16]
+      if (b % 2 === 0) this.blip(root, root, eighth * 0.9, 0.055, 'triangle', at)
+      if (b % 4 === 0) this.blip(120, 45, 0.1, 0.1, 'sine', at)
+      if (b % 4 === 2) this.blip(2400, 1200, 0.03, 0.012, 'square', at)
+      if (b % 8 !== 7) this.blip(root * 4 * 2 ** (tune / 12), root * 4 * 2 ** (tune / 12), eighth * 0.7, 0.016, 'square', at)
+      this.next += eighth
+    }
+  }
   quiet() { for (const g of [this.humGain, this.skid, this.wind, this.roar]) g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1) }
   private blip(f0: number, f1: number, len: number, vol: number, type: OscillatorType, at = 0) {
     if (!soundOn()) return
