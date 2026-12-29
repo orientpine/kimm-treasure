@@ -14,6 +14,8 @@ const ORIGINS = new Set(['https://orientpine.github.io', 'https://ori0a83.taila5
 const MAX_SOCKETS = 300
 /** A phone that vanished mid-goodbye must not keep one of the tunnel's few places. */
 const LINGER_MS = 1000
+/** A connection that asks nothing for this long gives its place to someone who will. */
+const QUIET_MS = 4000
 const MAX_BYTES = 192 * 1024
 /** Requests one address may make: a whole lecture hall can sit behind one, so the burst is generous. */
 const BURST = 400
@@ -22,7 +24,7 @@ const PER_SECOND = 40
 mkdirSync(DATA, { recursive: true })
 const game = new Game(new Store(join(DATA, 'game.sqlite')), loadSpots(join(DATA, 'spots.json')), Number(process.env.DEADLINE_MS ?? DEADLINE))
 
-type Sock = { from: string; asked: number }
+type Sock = { from: string; asked: number; quiet?: Timer }
 let sockets = 0
 const buckets = new Map<string, { left: number; at: number }>()
 const allow = (from: string) => {
@@ -59,8 +61,9 @@ const server = Bun.serve<Sock>({
     maxPayloadLength: MAX_BYTES,
     idleTimeout: 8,
     perMessageDeflate: true,
-    open() { sockets++ },
+    open(ws) { sockets++; ws.data.quiet = setTimeout(() => ws.terminate(), QUIET_MS) },
     message(ws, raw) {
+      clearTimeout(ws.data.quiet)
       if (++ws.data.asked > 1) return ws.close(1008, 'one question')
       let ask: Ask
       try { ask = JSON.parse(String(raw)) } catch { return ws.close(1007, 'json') }
@@ -68,7 +71,7 @@ const server = Bun.serve<Sock>({
       ws.close(1000)
       setTimeout(() => ws.terminate(), LINGER_MS)
     },
-    close() { sockets-- },
+    close(ws) { sockets--; clearTimeout(ws.data.quiet) },
   },
 })
 console.log(`kimm-treasure on ${process.env.SOCKET ?? `127.0.0.1:${server.port}`}${BASE}/ until ${new Date(game.deadline).toISOString()}`)

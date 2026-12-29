@@ -35,3 +35,10 @@ test('the socket answers one question from the game page and nothing else', asyn
   expect((await talk([boards], 'https://example.com')).heard).toEqual([])
   expect((await fetch(`${at}/kimm-treasure/ws`, { headers: { origin: 'https://example.com' } })).status).toBe(403)
 })
+
+test('a connection that never asks anything is let go', async () => {
+  const at = await boot('1'), ws = new WebSocket(`${at.replace('http', 'ws')}/kimm-treasure/ws`, { headers: { origin: at } } as never)
+  const opened = await new Promise<number>(done => { ws.onopen = () => done(performance.now()) })
+  await new Promise(done => { ws.onclose = done })
+  expect(performance.now() - opened).toBeGreaterThan(3500)
+}, 9000)

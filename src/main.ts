@@ -17,7 +17,16 @@ import { clearance, forest, lawn, time } from './trees'
 import { $, big, closed, courseLine, due, mmss, modeName, sense, secs, setMe, showBoards, showModes, showResult, toast } from './ui'
 
 const canvas = $<HTMLCanvasElement>('view')
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+const button = $<HTMLButtonElement>('go')
+const reload = (why: string) => {
+  $('why').textContent = why
+  button.type = 'button'; button.disabled = false; button.textContent = '다시 받기'
+  button.onclick = () => location.reload()
+}
+const renderer = (() => {
+  try { return new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }) }
+  catch (e) { reload('이 브라우저에서는 3D 화면을 그릴 수 없어요. 크롬이나 사파리로 열어 주세요.'); throw e }
+})()
 renderer.toneMapping = THREE.ACESFilmicToneMapping
 renderer.toneMappingExposure = 0.78
 renderer.shadowMap.enabled = true
@@ -75,14 +84,8 @@ vv?.addEventListener('resize', () => {
 })
 resize()
 
-const button = $<HTMLButtonElement>('go')
 manager.onProgress = (_, n, all) => { if (button.disabled) button.textContent = `${Math.round((n / all) * 100)}%` }
 
-const reload = (why: string) => {
-  $('why').textContent = why
-  button.type = 'button'; button.disabled = false; button.textContent = '다시 받기'
-  button.onclick = () => location.reload()
-}
 const [mask, foliage, sky, hdr, bot] = await Promise.all([
   loader.loadAsync('tex/ground.webp'), loader.loadAsync('tex/foliage.webp'), loader.loadAsync('tex/sky.webp'),
   new HDRLoader(manager).loadAsync('tex/sky.hdr'), loadRobot(manager),

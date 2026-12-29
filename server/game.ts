@@ -5,9 +5,7 @@ import { readTrace, Run, seal, settle, type Item } from '../shared/run'
 import type { Store } from './store'
 
 const CLOCK_SLACK_MS = 300
-/** The start signal is dated by its arrival, so a slow network makes the start look later than it was. */
-const SIGNAL_SLACK_MS = 3000
-/** The longest a phone waits for an answer: a signal this slow still counts as unproven, not as too late. */
+/** A start signal is dated by its arrival, so a slow one makes the run look later than it was. Up to the longest a phone waits for an answer, that is doubt and not proof of being late. */
 const SIGNAL_DOUBT_MS = 9000
 const MAX_SAMPLES = 9000
 /** Held runs are approved by another process, so the boards are read again this often. */
@@ -61,9 +59,9 @@ export class Game {
   }
 
   items(run: string, seed: number): Item[] {
-    const rand = seeded(seed), pool = [...this.spots]
+    const rand = seeded(seed), [mound, ...pool] = this.spots, firstSilver = KINDS[0].count
     return settle(run, KINDS.flatMap((k, kind) => Array.from({ length: k.count }, () => kind)).map((kind, id) => {
-      const [[x, z]] = pool.splice(Math.floor(rand() * pool.length), 1)
+      const [x, z] = id === firstSilver ? mound : pool.splice(Math.floor(rand() * pool.length), 1)[0]
       return { id, x, z, kind }
     }))
   }
@@ -104,7 +102,7 @@ export class Game {
       if (run.done) break
     }
     if (!run.done) return refuse('끝까지 달린 기록이 아니에요.')
-    const inTime = now <= this.deadline, inGrace = !inTime && now <= this.deadline + GRACE_MS, endsInTime = (from: number) => from + run.ms <= this.deadline + SIGNAL_SLACK_MS
+    const inTime = now <= this.deadline, inGrace = !inTime && now <= this.deadline + GRACE_MS, endsInTime = (from: number) => from + run.ms <= this.deadline
     const proven = t.goAt !== null && endsInTime(t.goAt), possible = endsInTime(Math.max(t.issuedAt, t.goAt === null ? 0 : t.goAt - SIGNAL_DOUBT_MS))
     const result = { ms: run.ms, score: t.mode === 'hunt' ? run.score : coursePoints(t.mode, run.ms), found: run.found, saved: inTime || (inGrace && proven), held: inGrace && !proven && possible }
     this.store.close(t, result.ms, result.score, now, t.goAt === null ? null : now - t.goAt - run.ms, result.saved, JSON.stringify(result), m.trace)
