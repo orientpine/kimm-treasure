@@ -3,19 +3,19 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const box = mkdtempSync(join(tmpdir(), 'kart-')), port = 20_000 + Math.floor(Math.random() * 20_000), at = `127.0.0.1:${port}/kimm-kart-test`, origin = `http://127.0.0.1:${port}`
-let server: ReturnType<typeof Bun.spawn>
+const box = mkdtempSync(join(tmpdir(), 'kart-'))
+let at = '', origin = '', server: ReturnType<typeof Bun.spawn>
 beforeAll(async () => {
   mkdirSync(join(box, 'dist')); writeFileSync(join(box, 'dist/kart.html'), '<title>race</title>'); writeFileSync(join(box, 'secret.txt'), 'no')
-  const p = Bun.spawn(['bun', join(import.meta.dir, '../server/kart.ts')], { env: { ...process.env, PORT: String(port), SOCKET: '', DEADLINE_MS: String(Date.now() + 3_600_000), DATA_DIR: join(box, 'data'), DIST_DIR: join(box, 'dist') }, stdout: 'pipe', stderr: 'inherit' })
+  const p = Bun.spawn(['bun', join(import.meta.dir, '../server/kart.ts')], { env: { ...process.env, PORT: '0', SOCKET: '', DEADLINE_MS: String(Date.now() + 3_600_000), DATA_DIR: join(box, 'data'), DIST_DIR: join(box, 'dist') }, stdout: 'pipe', stderr: 'inherit' })
   server = p
-  for await (const line of p.stdout.pipeThrough(new TextDecoderStream())) if (line.includes('kart on')) break
+  for await (const line of p.stdout.pipeThrough(new TextDecoderStream())) { const m = line.match(/kart on (127\.0\.0\.1:\d+)/); if (m) { origin = `http://${m[1]}`; at = `${m[1]}/kimm-kart-test`; break } }
 })
 afterAll(() => { server.kill(); rmSync(box, { recursive: true }) })
 
 type Line = { ws: WebSocket; first: Promise<string>; closed: Promise<{ code: number; reason: string }> }
-const line = (path: string, from: string, say: object, as = origin): Line => {
-  const ws = new WebSocket(`ws://${at}${path}`, { headers: { origin: as, 'x-forwarded-for': from } } as never)
+const line = (path: string, from: string, say: object, as = ''): Line => {
+  const ws = new WebSocket(`ws://${at}${path}`, { headers: { origin: as || origin, 'x-forwarded-for': from } } as never)
   ws.onopen = () => ws.send(JSON.stringify(say))
   return { ws, first: new Promise(done => { ws.onmessage = e => done(String(e.data)) }), closed: new Promise(done => { ws.onclose = e => done({ code: e.code, reason: e.reason }) }) }
 }

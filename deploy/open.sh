@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 root="$HOME/.local/share/kimm-kart-test"; mark="$root/opened"; page=https://github.com/orientpine/kimm-treasure.git
 way() { tailscale funnel "$@" >/dev/null; }
 # closing a path that is already closed is fine; one that stays open is not
-shut() { way --https=443 --set-path="$1" off 2>/dev/null || true; if tailscale serve status --json | grep -q "\"$1\""; then echo "$1 길이 닫히지 않았어요."; exit 1; fi; }
+shut() { way --https=443 --set-path="$1" off 2>/dev/null || true; local s; s="$(tailscale serve status --json)" || { echo "터널 상태를 읽지 못했어요."; exit 1; }; if grep -q "\"$1\"" <<<"$s"; then echo "$1 길이 닫히지 않았어요."; exit 1; fi; }
 build() {
   rm -rf dist-open
   bun build ./kart.html --outdir dist-open --minify --define __LAB__=false --define "__HOME__=\"${KART_HOME:-https://ori0a83.taila51692.ts.net/kimm-kart}\"" >/dev/null

@@ -7,11 +7,13 @@ import { pack, SIZE, unpack, type Entry, type Hear, type Say } from '../shared/w
 
 export const SEATS = 8
 /** How long the first one in waits for others, and the countdown everyone sees. */
-export const GATHER_MS = 7000, LIGHTS_MS = 3400
+export const GATHER_MS = 5000, LIGHTS_MS = 3400
 const MAX_ROOMS = 60, MAX_RACE_MS = 5 * 60_000, AFTER_FIRST_MS = 45_000, SEND_EVERY = 3
 /** How long a place is kept for a phone that lost its line. */
 export const KEEP_MS = 3500
 const MISSED = 80
+/** Ticks after which a silent phone's last word no longer tells the others where its kart is; the server's own copy does. */
+const QUIET = 60
 /** Traps one player may have lying about; the game itself never gets near this. */
 const TRAPS = 12
 /** Metres before the line at which a claim to have finished is believed; the server's view of a kart lags a little. */
@@ -65,7 +67,7 @@ export class Room {
       for (const r of race.racers) if (!r.done && human(r.id) && r.k.lap >= race.track.laps && r.k.gone > race.track.length * race.track.laps + NEARLY) { r.done = race.tick; did.push({ t: 'done', who: r.id, tick: race.tick }) }
       if (did.length) this.tell({ t: 'did', list: did })
       if (race.tick % SEND_EVERY === 0) {
-        const all = race.racers.map(r => this.seats.find(s => s.id === r.id)?.last ?? pack(r.id, race.tick, r.k, r.input)), b = new Uint8Array(all.length * SIZE)
+        const all = race.racers.map(r => (race.tick - r.told > QUIET ? null : this.seats.find(s => s.id === r.id)?.last) ?? pack(r.id, race.tick, r.k, r.input)), b = new Uint8Array(all.length * SIZE)
         all.forEach((p, i) => b.set(p, i * SIZE))
         for (const s of this.seats) if (!s.gone) s.send(b)
       }

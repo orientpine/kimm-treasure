@@ -152,3 +152,13 @@ test('a phone whose news was stuck for seconds and then came all at once is beli
   drive(90, false)
   expect(Math.abs(race.find(you)!.k.gone - k.gone)).toBeLessThan(5)
 })
+
+test('when a phone goes quiet the others see its kart where the server has it', () => {
+  const { player, skip, rooms } = setup(), a = player('보는이'), b = player('조용이')
+  skip(GATHER_MS + LIGHTS_MS + 50)
+  const { you } = started(b), race = rooms.rooms[0].race!
+  rooms.message(b.seat, pack(you, race.tick, race.find(you)!.k, IDLE))
+  skip(4000)
+  const seen = unpack(a.bytes.at(-1)!).find(p => p.id === you)!, at = race.find(you)!.k
+  expect(Math.hypot(seen.k.x - at.x, seen.k.z - at.z)).toBeLessThan(3)
+})
