@@ -17,7 +17,9 @@ button { font: inherit; border: 0; cursor: pointer; }
 #wheel { width: 132px; height: 62px; border-radius: 31px !important; left: calc(20px + env(safe-area-inset-left)); bottom: calc(34px + env(safe-area-inset-bottom)); background: rgb(10 20 40 / .32); border: 2px solid rgb(255 255 255 / .55); }
 #wheel::before, #wheel::after { content: ""; position: absolute; top: 50%; margin-top: -8px; border: 8px solid transparent; } #wheel::before { left: 4px; border-right-color: rgb(255 255 255 / .8); border-left-width: 0; } #wheel::after { right: 4px; border-left-color: rgb(255 255 255 / .8); border-right-width: 0; }
 #wheel b { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px; border-radius: 50%; background: rgb(255 255 255 / .88); }
-#drift { width: 116px; height: 116px; right: calc(20px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); display: grid; place-items: center; background: rgb(255 180 0 / .72); border: 3px solid rgb(255 255 255 / .85); font-size: 18px; text-shadow: 0 1px 2px rgb(0 0 0 / .5); }
+#drift { width: 116px; height: 116px; right: calc(20px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); display: grid; place-items: center; background: rgb(255 180 0 / .72); border: 3px solid rgb(255 255 255 / .85); font-size: 19px; }
+#touch > #drift { color: #10131a; }
+#trial { position: fixed; left: 50%; top: calc(8px + env(safe-area-inset-top)); transform: translateX(-50%); padding: 3px 12px; border-radius: 12px; background: rgb(10 20 40 / .55); color: #ffd36b; font-size: 13px; font-weight: 800; pointer-events: none; }
 #drift.on { background: rgb(255 120 0 / .95); transform: scale(.94); }
 #item { width: 76px; height: 76px; right: calc(112px + env(safe-area-inset-right)); bottom: calc(136px + env(safe-area-inset-bottom)); background: rgb(10 20 40 / .4); border: 3px solid rgb(255 255 255 / .6); }
 #item:empty { display: none; }

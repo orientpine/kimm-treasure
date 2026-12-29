@@ -6,7 +6,7 @@ import { clearance, time } from '../trees'
 import { openWorld } from '../world'
 import { Controls } from './controls'
 import { styles, type Look } from './look'
-import { excavator } from './machines'
+import { build } from './machines'
 import { Motor } from './noise'
 import { road } from './road'
 import { Marks, Sparkle } from './sparkle'
@@ -22,7 +22,7 @@ const { renderer, scene, cam, governor, tex, attend, ready, sharpen } = await op
   failed: why => { $('why').textContent = why; go.disabled = false; go.textContent = '다시 받기'; go.onclick = () => location.reload() },
   extra: async () => null,
 })
-const machine = excavator([1, 0.62, 0.02]), sparkle = new Sparkle(), marks = new Marks()
+const machine = build(0, 0), sparkle = new Sparkle(), marks = new Marks()
 scene.add(road(course, tex), machine.root, sparkle.points, marks.mesh)
 
 const streaks = $<HTMLCanvasElement>('streaks'), ink = streaks.getContext('2d')!
@@ -75,7 +75,7 @@ const tick = () => {
 
 const SPARK = [[0.6, 0.6, 0.62], [0.25, 0.7, 1], [1, 0.6, 0.1], [1, 0.25, 0.65]] as const
 const burst = (k: Kart, n: number, c: readonly [number, number, number], size: number) => { for (let i = 0; i < n; i++) sparkle.add(k.x, k.y + 0.3, k.z, (Math.random() - 0.5) * 7, 1 + Math.random() * 3, (Math.random() - 0.5) * 7, c, 0.8, size, 0.35 + Math.random() * 0.3, 1.6, 8) }
-let camA = 0, kick = 0, shake = 0, squash = 0, lean = 0, dive = 0, spin = 0, wobble = 0, camY = 0, narrow = 0
+let camA = 0, kick = 0, shake = 0, squash = 0, lean = 0, dive = 0, wobble = 0, camY = 0, narrow = 0
 
 const draw = (part: number, dt: number) => {
   const mix = (a: number, b: number) => a + (b - a) * part, x = mix(was.x, me.x), y = mix(was.y, me.y), z = mix(was.z, me.z), a = was.a + wrap(me.a - was.a) * part
@@ -85,14 +85,12 @@ const draw = (part: number, dt: number) => {
   const steer = input.steer / 15
   lean += ((me.drift ? -me.drift * 0.13 : steer * -0.06 * pace) - lean) * ease(9)
   dive += ((me.air > 0.1 ? Math.max(-0.3, Math.min(0.35, me.vy * 0.03)) : boosting ? 0.09 : Math.max(-0.2, Math.min(0.2, me.vy * 0.035))) - dive) * ease(me.air > 0.1 ? 4 : 10)
-  squash *= 1 - ease(9); spin += v * dt / 0.36; wobble += dt * (18 + v)
+  squash *= 1 - ease(9); wobble += dt * (18 + v)
   machine.root.position.set(x, y, z)
   machine.root.rotation.set(0, a, 0)
   machine.root.rotateZ(dive)
   machine.body.rotation.x = -lean; machine.body.position.y = Math.sin(wobble) * 0.006 * Math.min(1, pace) - squash * 0.14
-  for (const w of machine.wheels) w.children[0].rotation.z = -spin
-  for (const w of machine.front) w.rotation.y += ((-steer * 0.5 + (me.drift ? me.drift * 0.35 : 0)) - w.rotation.y) * ease(14)
-  if (machine.arm) { machine.arm.rotation.z += ((me.air > 0.1 ? 0.35 : boosting ? -0.14 : squash * -0.4 + Math.sin(wobble * 0.6) * 0.012) - machine.arm.rotation.z) * ease(10); machine.arm.rotation.y += (-steer * 0.22 - machine.arm.rotation.y) * ease(5) }
+  machine.pose({ go: running ? v * dt : 0, pace, steer, drift: me.drift, air: me.air > 0.1, boost: boosting, squash, time: time.value, dt })
 
   // camera: behind where the kart is going, not where it points, so a slide shows its side
   const aim = wrap(a - (v > 3 ? slip : 0) * look.swing)
@@ -164,4 +162,4 @@ void sharpen(() => !running || over)
 if (query.has('tune')) void import('./tune').then(m => m.tune(feel, look))
 if (query.has('qa')) Object.assign(window, { kart: { get me() { return me }, get ticks() { return ticks }, get over() { return over }, get waiting() { return waiting }, get input() { return input }, get tape() { return tape }, play: (t: Input[]) => { replay = t }, sound: () => (motor ??= new Motor()).tap(), begin,
   /** Draws exactly one frame ms later, for films made picture by picture. */
-  film: (ms: number) => { renderer.setAnimationLoop(null); frame(last + ms) }, hint: () => pilot(course, feel, me, { line: 0, skill: 1 }), course, feel, look, cam, renderer, state: () => ({ fps, level: governor.level, info: renderer.info.render }) } })
+  film: (ms: number) => { renderer.setAnimationLoop(null); frame(last + ms) }, hint: () => pilot(course, feel, me, { line: 0, skill: 1 }), course, feel, look, cam, renderer, scene, zooAt: [-172, me.y + 0.6, 138], zoo: () => import('./zoo').then(m => m.zoo(scene, -172, me.y + 0.6, 138)), state: () => ({ fps, level: governor.level, info: renderer.info.render }) } })
