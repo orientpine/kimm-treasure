@@ -59,6 +59,15 @@ test('forged traces are refused: skipped stop, overspeed, walls, more time than 
   expect(why(game.answer({ t: 'finish', token, run: 'nope', trace: '' }))).toContain('시작 기록')
 })
 
+test('a start signal delayed by the network does not cost an honest run', () => {
+  const { game, join, skip } = setup(), me = join('먼데서'), stops = campus.courses[0].stops, d = drive(doorOf(stops[0]), legsOf(stops))
+  const { run } = me.next.find(t => t.mode === 'c1')!
+  skip(3000 + 1500)
+  game.answer({ t: 'go', run, ago: 0 })
+  skip(d.t - 1500)
+  expect(game.answer({ t: 'finish', token: me.token, run, trace: d.text })).toMatchObject({ t: 'result', saved: true })
+})
+
 test('a ticket belongs to its player and a repeated upload is counted once', () => {
   const { store, game, join, skip } = setup()
   const me = join('나'.repeat(2)), other = join('남남'), stops = campus.courses[0].stops

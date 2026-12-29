@@ -5,6 +5,8 @@ import { readTrace, Run, seal, settle, type Item } from '../shared/run'
 import type { Store } from './store'
 
 const CLOCK_SLACK_MS = 300
+/** The start signal is dated by its arrival, so a slow network makes the start look later than it was. */
+const SIGNAL_SLACK_MS = 3000
 const MAX_AGO_MS = 20_000
 const MODES = ['hunt', ...campus.courses.map(c => c.id)]
 const seeded = (s: number) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
@@ -80,10 +82,9 @@ export class Game {
       if (run.done) break
     }
     if (!run.done) return nope('끝까지 달린 기록이 아니에요.')
-    const elapsed = now - (t.goAt ?? t.issuedAt)
-    if (run.ms > elapsed + CLOCK_SLACK_MS) return nope('시간이 맞지 않아 기록으로 넣지 못했어요.')
-    const result = { ms: run.ms, score: t.mode === 'hunt' ? run.score : coursePoints(t.mode, run.ms), found: run.found, saved: now <= this.deadline || (t.goAt !== null && t.goAt + run.ms <= this.deadline && now <= this.deadline + GRACE_MS) }
-    this.store.close(t, result.ms, result.score, now, t.goAt === null ? null : Math.round(elapsed - run.ms), result.saved, JSON.stringify(result))
+    if (run.ms > now - t.issuedAt + CLOCK_SLACK_MS) return nope('시간이 맞지 않아 기록으로 넣지 못했어요.')
+    const result = { ms: run.ms, score: t.mode === 'hunt' ? run.score : coursePoints(t.mode, run.ms), found: run.found, saved: now <= this.deadline || (t.goAt !== null && t.goAt + run.ms <= this.deadline + SIGNAL_SLACK_MS && now <= this.deadline + GRACE_MS) }
+    this.store.close(t, result.ms, result.score, now, t.goAt === null ? null : Math.max(0, now - t.goAt - run.ms), result.saved, JSON.stringify(result))
     if (result.saved) this.boards = this.store.boards()
     return reply(result)
   }

@@ -27,7 +27,7 @@ bun server/winners.ts [확인코드]  # 종합 상위 5명, 확인 코드 주인
 
 달리는 동안에는 서버와 연결을 쥐지 않습니다. 시작할 때와 끝날 때만 1초 안쪽의 짧은 연결을 엽니다. 공개 터널이 한 IP에서 동시에 20개쯤만 받아 주기 때문에, 회사 망 하나에서 100명이 하더라도 막히지 않게 하려는 구조입니다. 신호가 없으면 기록을 기기에 두었다가 다시 보냅니다.
 
-부하 시험: `bun tools/load.ts <ws 주소> 100 60 0`. `load-test` 가지에 올리면 GitHub 러너 10대가 서로 다른 IP에서 같은 시험을 합니다.
+부하 시험: `bun tools/bot_runs.ts > runs.json; python3 tools/load.py runs.json ori0a83.taila51692.ts.net 100 40 0`. `load-test` 가지에 올리면 GitHub 러너 10대가 서로 다른 IP에서 같은 시험을 합니다.
 
 ## 자료 출처
 
