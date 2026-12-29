@@ -96,15 +96,16 @@ let result: { id: string; view: ReturnType<typeof showResult> } | null = null
 const refresh = () => { if (code) showModes(best, begin) }
 const openMenu = () => {
   menuOpen = true; play = null
-  player.locked = true
+  player.locked = true; player.live = false
   ring.set(null); treasures.clear(); ghost.set([]); big('')
   document.exitPointerLock?.()
-  $('menu').hidden = false; $('result').hidden = $('hud').hidden = $('tools').hidden = $('stick').hidden = true
+  $('menu').hidden = false; $('result').hidden = $('hud').hidden = $('tools').hidden = $('stick').hidden = $('hint').hidden = true
   if (code) { $('enter').hidden = true; $('modes').hidden = false }
   refresh(); showBoards()
 }
 const enterWorld = () => {
-  menuOpen = false
+  menuOpen = false; player.live = true
+  $('hint').hidden = !quality.phone || localStorage.getItem('kimm-treasure-hint') === 'done'
   $('menu').hidden = $('result').hidden = true
   $('hud').hidden = $('tools').hidden = false
   $('stick').hidden = !quality.phone
@@ -187,7 +188,7 @@ const sample = (now: number) => {
   for (const e of p.run.step(ms, x, z)) {
     if (e.t === 'pass') {
       const stops = stopsOf(p.run.mode)
-      sounds.stop(); toast(`${stopName(stops[e.i])} 통과 ${secs(e.ms)}초`)
+      sounds.stop(); toast(`${stopName(stops[e.i])} 통과 ${secs(e.ms)}`)
       if (e.i < stops.length - 1) nextGoal()
     } else if (e.t === 'got') {
       treasures.take(e.item.id); sounds.pick(e.item.kind)
@@ -201,7 +202,7 @@ const sample = (now: number) => {
 const finish = (p: Play) => {
   const { mode, ms, score, found } = p.run
   sounds.finish()
-  play = null; player.locked = true; ring.set(null); ghost.set([]); document.exitPointerLock?.()
+  play = null; player.locked = true; player.live = false; ring.set(null); ghost.set([]); $('hint').hidden = true; document.exitPointerLock?.()
   if (mode !== 'hunt' && (!best[mode] || ms < best[mode])) bestTrace(mode).set(p.trace.text)
   $('hud').hidden = $('tools').hidden = $('stick').hidden = true
   result = { id: p.id, view: showResult({ mode, ms, score, found }, code, () => begin(mode), openMenu) }
@@ -236,10 +237,26 @@ $('enter').addEventListener('submit', e => {
     showBoards(a); openMenu(); void flush()
   }).catch(() => { $('why').textContent = '점수 서버가 붐벼요. 잠시 뒤 다시 눌러 주세요.' }).finally(() => { button.disabled = false; button.textContent = '들어가기' })
 })
-$('quit').onclick = openMenu
-$('eye').onclick = () => { player.firstPerson = !player.firstPerson; $('eye').textContent = player.firstPerson ? '3인칭' : '1인칭' }
-const muteLabel = () => { $('mute').textContent = soundOn() ? '소리 끔' : '소리 켬' }
-$('mute').onclick = () => { toggleSound(); muteLabel() }
+/** Acts on touch-down: browsers make no click for a second finger while the first one is on the stick. */
+const press = (id: string, act: () => void) => {
+  $(id).addEventListener('touchstart', e => { e.preventDefault(); act() }, { passive: false })
+  $(id).addEventListener('click', act)
+}
+const switchView = () => {
+  player.firstPerson = !player.firstPerson
+  eyeLabel()
+  toast(player.firstPerson ? '1인칭으로 바꿨어요' : '3인칭으로 바꿨어요', '', 900)
+}
+const eyeLabel = () => { $('eye').textContent = `${player.firstPerson ? '3인칭 보기' : '1인칭 보기'}${quality.phone ? '' : ' (V)'}` }
+eyeLabel()
+press('quit', () => openMenu())
+press('eye', switchView)
+window.addEventListener('keydown', e => { if (e.code === 'KeyV' && !e.repeat && player.live) switchView() })
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) toast('마우스를 움직여 둘러봐요. V는 시점 바꾸기, Esc는 마우스 풀기', '', 3000) })
+const HINT = 'kimm-treasure-hint'
+player.onTurned = () => { if (!$('hint').hidden) { $('hint').hidden = true; localStorage.setItem(HINT, 'done') } }
+const muteLabel = () => { $('mute').textContent = soundOn() ? '소리 끄기' : '소리 켜기' }
+press('mute', () => { toggleSound(); muteLabel() })
 muteLabel()
 $<HTMLInputElement>('nick').value = nick.get()
 setInterval(poll, 15_000 + Math.random() * 5000)

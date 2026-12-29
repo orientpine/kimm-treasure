@@ -60,48 +60,86 @@ export class Player {
   private keys = new Set<string>()
   private stick = { x: 0, y: 0 }
   private zoom = 5.4
+  private turned = 0
+  /** True while the player is in the world rather than in a menu. */
+  live = false
+  onTurned: () => void = () => {}
 
   constructor(canvas: HTMLElement, stickEl: HTMLElement, private walls: Walls) {
     window.addEventListener('keydown', e => { if (!(e.target instanceof HTMLInputElement)) this.keys.add(e.code) })
     window.addEventListener('keyup', e => this.keys.delete(e.code))
     window.addEventListener('blur', () => this.keys.clear())
-    this.look(canvas)
-    this.thumb(stickEl)
+    this.mouse(canvas)
+    this.touch(stickEl)
   }
 
-  private look(el: HTMLElement) {
-    let id = -1, x = 0, y = 0
-    const turn = (dx: number, dy: number, k: number) => { this.yaw -= dx * k; this.pitch = Math.max(-0.5, Math.min(1.1, this.pitch + dy * k)) }
-    el.addEventListener('pointerdown', e => {
-      if (id !== -1) return
-      id = e.pointerId; x = e.clientX; y = e.clientY
-      if (e.pointerType === 'mouse' && document.pointerLockElement !== el) Promise.resolve(el.requestPointerLock?.()).catch(() => {})
-      else el.setPointerCapture(id)
+  private turn(dx: number, dy: number, k: number) {
+    this.yaw -= dx * k
+    this.pitch = Math.max(-0.5, Math.min(1.1, this.pitch + dy * k))
+    if ((this.turned += Math.abs(dx)) > 60) this.onTurned()
+  }
+
+  /** Hold and drag always turns the view; a plain click also hands the mouse over where the browser allows it. */
+  private mouse(el: HTMLElement) {
+    let held = false, moved = 0
+    el.addEventListener('mousedown', e => { if (e.button === 0) { held = true; moved = 0 } })
+    window.addEventListener('mousemove', e => {
+      if (document.pointerLockElement === el) return this.turn(e.movementX, e.movementY, 0.0023)
+      if (!held || !this.live) return
+      moved += Math.abs(e.movementX) + Math.abs(e.movementY)
+      this.turn(e.movementX, e.movementY, 0.005)
     })
-    el.addEventListener('pointermove', e => {
-      if (document.pointerLockElement === el) return turn(e.movementX, e.movementY, 0.0023)
-      if (e.pointerId !== id) return
-      turn(e.clientX - x, e.clientY - y, e.pointerType === 'mouse' ? 0.004 : 0.0062)
-      x = e.clientX; y = e.clientY
+    window.addEventListener('mouseup', () => {
+      if (held && moved < 4 && this.live && el.requestPointerLock) Promise.resolve(el.requestPointerLock()).catch(() => { /* refused: dragging still turns the view */ })
+      held = false
     })
-    const up = (e: PointerEvent) => { if (e.pointerId === id) id = -1 }
-    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up)
     el.addEventListener('wheel', e => { this.zoom = Math.max(3, Math.min(11, this.zoom + e.deltaY * 0.004)) }, { passive: true })
     el.addEventListener('contextmenu', e => e.preventDefault())
   }
 
-  private thumb(el: HTMLElement) {
-    const nub = el.firstElementChild as HTMLElement
-    let id = -1, cx = 0, cy = 0
-    const set = (e: PointerEvent) => {
-      const R = el.clientWidth / 2, dx = e.clientX - cx, dy = e.clientY - cy, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / (R * 0.62))
-      this.stick = { x: (dx / d) * k, y: (dy / d) * k }
-      nub.style.transform = `translate(${(dx / d) * Math.min(d, R * 0.62)}px, ${(dy / d) * Math.min(d, R * 0.62)}px)`
+  /**
+   * Touch events rather than pointer events or clicks: a finger on the stick must not stop the other hand from turning
+   * the view, and iOS cancels pointers as soon as it takes two fingers for a pinch. Left part of the screen runs, the rest looks.
+   */
+  private touch(stick: HTMLElement) {
+    const nub = stick.firstElementChild as HTMLElement, fingers = new Map<number, { run: boolean; x: number; y: number }>()
+    const reset = () => { this.stick = { x: 0, y: 0 }; nub.style.transform = ''; stick.style.left = stick.style.top = stick.style.bottom = '' }
+    const drop = (id: number) => { if (fingers.get(id)?.run) reset(); fingers.delete(id) }
+    const push = (f: { x: number; y: number }, t: Touch) => {
+      const R = stick.clientWidth * 0.31, dx = t.clientX - f.x, dy = t.clientY - f.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / R)
+      this.stick = d < 6 ? { x: 0, y: 0 } : { x: (dx / d) * k, y: (dy / d) * k }
+      nub.style.transform = `translate(${(dx / d) * Math.min(d, R)}px, ${(dy / d) * Math.min(d, R)}px)`
     }
-    el.addEventListener('pointerdown', e => { id = e.pointerId; el.setPointerCapture(id); const b = el.getBoundingClientRect(); cx = b.left + b.width / 2; cy = b.top + b.height / 2; set(e) })
-    el.addEventListener('pointermove', e => { if (e.pointerId === id) set(e) })
-    const up = (e: PointerEvent) => { if (e.pointerId === id) { id = -1; this.stick = { x: 0, y: 0 }; nub.style.transform = '' } }
-    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up)
+    const listen = (type: 'touchstart' | 'touchmove' | 'touchend' | 'touchcancel', fn: (e: TouchEvent) => void) => document.addEventListener(type, e => {
+      if (!this.live) { for (const id of [...fingers.keys()]) drop(id); return }
+      if ((e.target as Element).closest?.('button, a, input')) return
+      if (e.cancelable) e.preventDefault()
+      fn(e)
+    }, { passive: false })
+    listen('touchstart', e => {
+      const down = new Set([...e.touches].map(t => t.identifier))
+      for (const id of [...fingers.keys()]) if (!down.has(id)) drop(id)
+      for (const t of e.changedTouches) {
+        const run = t.clientX < innerWidth * 0.42 && ![...fingers.values()].some(f => f.run)
+        fingers.set(t.identifier, { run, x: t.clientX, y: t.clientY })
+        if (!run) continue
+        const r = stick.clientWidth / 2
+        stick.hidden = false
+        stick.style.left = `${Math.max(4, t.clientX - r)}px`; stick.style.top = `${Math.min(innerHeight - r * 2 - 4, t.clientY - r)}px`; stick.style.bottom = 'auto'
+      }
+    })
+    listen('touchmove', e => {
+      for (const t of e.changedTouches) {
+        const f = fingers.get(t.identifier)
+        if (!f) continue
+        if (f.run) { push(f, t); continue }
+        this.turn(t.clientX - f.x, t.clientY - f.y, 0.0068)
+        f.x = t.clientX; f.y = t.clientY
+      }
+    })
+    const lift = (e: TouchEvent) => { for (const t of e.changedTouches) drop(t.identifier) }
+    listen('touchend', lift); listen('touchcancel', lift)
+    document.addEventListener('gesturestart', e => { if (this.live) e.preventDefault() })
   }
 
   place(x: number, z: number, look?: Pt) {
