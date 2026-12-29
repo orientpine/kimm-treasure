@@ -148,12 +148,12 @@ const race0 = (list?: Entry[], seed?: number) => {
 let replayAt = 0
 /** The first race on a phone teaches one thing at a time, and waits until it has been done. */
 let learn = 9, learnAt = 0
-const LESSONS: [string, () => boolean][] = [['<b>왼쪽</b>에 엄지를 대고 좌우로 밀어요', () => Math.abs(input.steer) > 5], ['굽은 길에서 <b>오른쪽을 누른 채</b> 돌면 미끄러지며 게이지가 차요', () => me.k.drift !== 0 && me.k.slid > 0.05], ['게이지가 가득 차면 <b>부스터</b>가 하나 생겨요. 두 개까지 모여요', () => me.k.stock > 0], ['곧은 길이나 오르막에서 <b>부스터 단추</b>를 눌러요!', () => me.k.boost > 0]]
+const LESSONS: [string, () => boolean][] = [['<b>왼쪽</b>에 엄지를 대고 좌우로 밀어요', () => Math.abs(input.steer) > 5], ['굽은 길에서 <b>오른쪽을 누른 채</b> 돌면 미끄러지며 게이지가 차요', () => me.k.drift !== 0 && me.k.slid > 0.05], ['길게 미끄러진 뒤 <b>떼면</b> 짧은 부스터가 나가요', () => me.k.kick > 0], ['게이지가 가득 차면 <b>부스터</b>가 하나 생겨요. 두 개까지 모여요', () => me.k.stock > 0], ['곧은 길이나 오르막에서 <b>부스터 단추</b>를 눌러요!', () => me.k.boost > 0]]
 const teach = () => {
   const l = LESSONS[learn], el = $('teach')
   if (!l || over) { el.hidden = true; return }
   if (el.hidden || learnAt === 0) { el.innerHTML = l[0]; el.hidden = false; learnAt = race.tick || 1 }
-  if (!l[1]() && race.tick - learnAt < 60 * (learn === 2 ? 30 : 14)) return
+  if (!l[1]() && race.tick - learnAt < 60 * (learn === 3 ? 30 : 14)) return
   learn++; learnAt = 0; el.hidden = true
   if (learn === LESSONS.length) save('knows', '1')
 }
@@ -221,7 +221,7 @@ const tick = (at: number) => {
   const lv = level(k.charge), lap = k.lap, events = race.advance()
   if (k.drift && !was.drift) motor?.hop()
   if (k.drift && level(k.charge) > lv) motor?.charge(lv + 1)
-  if (k.spark === 1) motor?.puff()
+  if (k.spark === 1) { motor?.puff(); kick = Math.max(kick, 0.6); buzz(15) }
   if (k.spark === 2) { motor?.ready(); buzz(18); if (!quality.phone && !told) { told = true; say('부스터 하나! 곧은 길에서 ↑ 나 W', 2600) } }
   if (k.spark === 3) { motor?.launch(3); kick = 1; buzz(25) }
   if (k.hit > 3) { motor?.bump(k.hit); shake = Math.max(shake, Math.min(1, k.hit / 14)); buzz(30); burst(k.x, k.y + 0.3, k.z, 9, [1, 0.75, 0.3], 0.12) }
@@ -257,7 +257,7 @@ const draw = (part: number, dt: number) => {
   for (const a of avatars) a.draw(part, dt, time.value, feel, running && waiting === 0, cam.position, sparkle, marks)
   ghost?.avatar.draw(part, dt, time.value, feel, running && waiting === 0, cam.position, sparkle, marks)
   things.draw(time.value)
-  const k = me.k, { x, y, z, a } = mine, v = speedOf(k), pace = v / feel.top, boosting = k.boost > 0, ease = (n: number) => 1 - Math.exp(-dt * n)
+  const k = me.k, { x, y, z, a } = mine, v = speedOf(k), pace = v / feel.top, boosting = k.boost > 0, bursting = k.kick > 0 && !boosting, ease = (n: number) => 1 - Math.exp(-dt * n)
   const fx = Math.cos(a), fz = -Math.sin(a), slip = Math.atan2(k.vx * -fz + k.vz * fx, Math.max(1, k.vx * fx + k.vz * fz)), air = k.air > 0.1
 
   // camera: behind where the kart is going, not where it points, so a slide shows its side
@@ -272,12 +272,12 @@ const draw = (part: number, dt: number) => {
   cam.position.y = Math.max(cam.position.y, heightAt(cam.position.x, cam.position.z) + 0.7)
   cam.lookAt(x + ca * look.ahead, camY + 0.75 - tall * 0.35 - (running ? 0 : 0.9), z + sa * look.ahead)
   cam.rotateZ(mine.leaning * -look.lean * 4)
-  const fov = look.fov + tall * 16 + look.fovTop * Math.min(1.2, pace) ** 2 + look.fovBoost * Math.max(kick, boosting ? 0.6 : 0)
+  const fov = look.fov + tall * 16 + look.fovTop * Math.min(1.2, pace) ** 2 + look.fovBoost * Math.max(kick, boosting ? 0.6 : bursting ? 0.35 : 0)
   cam.fov += (fov - cam.fov) * ease(6); cam.updateProjectionMatrix()
   clearance.value = back + 1.5
   sparkle.update(dt)
 
-  const rush = running && look.lines > 0 ? Math.max(0, (boosting ? 0.95 : 0) + (pace - 0.78) * 1.9) * look.lines : 0
+  const rush = running && look.lines > 0 ? Math.max(0, (boosting ? 0.95 : bursting ? 0.6 : 0) + (pace - 0.78) * 1.9) * look.lines : 0
   ink.clearRect(0, 0, streaks.width, streaks.height)
   if (rush > 0.05) {
     const w = streaks.width, h = streaks.height, cx = w / 2, cy = h * 0.44, R = Math.hypot(w, h) / 2
@@ -293,7 +293,7 @@ const draw = (part: number, dt: number) => {
     $('speed').firstElementChild!.textContent = String(Math.round(v * 3.6))
     if (mode === 'party') { const p = race.place(ME); if (p !== shown) { shown = p; $('place').innerHTML = `<b>${p}</b>위`; $('place').dataset.p = String(p) } }
     chart.draw(race, ME)
-    motor?.run(Math.min(1.5, pace), k.drift !== 0, boosting, air)
+    motor?.run(Math.min(1.5, pace), k.drift !== 0, boosting || bursting, air)
     if (waiting === 0 && !over && !document.hidden) motor?.play(k.lap === course.laps - 1)
   }
   attend(x, z, camA - Math.PI / 2)
@@ -337,7 +337,7 @@ const modes = () => { $('ghosts').hidden = mode !== 'solo' }
 pick('modes', () => mode, v => { if (readying) return; mode = v as typeof mode; save('mode', v); modes() })
 pick('ghosts', () => chosen, v => { chosen = v; save('ghost', v) })
 modes()
-$('how').innerHTML = quality.phone ? '저절로 달려요. <b>왼쪽 엄지</b>로 방향, 굽은 길에서 <b>오른쪽을 누르면</b> 미끄러지며 게이지가 차요. 모인 <b>부스터</b>는 곧은 길에서!' : '방향키나 A, D로 방향, <b>스페이스를 누른 채</b> 돌면 미끄러지며 게이지가 차요. 모인 <b>부스터</b>는 <b>↑ 나 W</b>, 아이템은 <b>시프트</b>'
+$('how').innerHTML = quality.phone ? '저절로 달려요. <b>왼쪽 엄지</b>로 방향, 굽은 길에서 <b>오른쪽을 누르면</b> 미끄러지고, 떼면 짧은 부스터! 게이지로 모은 <b>큰 부스터</b>는 곧은 길에서!' : '방향키나 A, D로 방향, <b>스페이스를 누른 채</b> 돌면 미끄러지고, 떼면 짧은 부스터! 게이지로 모은 <b>큰 부스터</b>는 <b>↑ 나 W</b>, 아이템은 <b>시프트</b>'
 const label = () => { $('mute').textContent = soundOn() ? '소리 끄기' : '소리 켜기' }
 $('mute').onclick = () => { toggleSound(); label() }; label()
 // while the other thumb steers, a second finger makes no click

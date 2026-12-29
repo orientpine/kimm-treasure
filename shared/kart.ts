@@ -36,8 +36,10 @@ export type Feel = {
   fill: number; hold: number
   /** Part of the top speed lost while sliding where the road does not bend that way. */
   scrub: number
-  /** Seconds a booster burns, and of the small push for letting go of a drift that filled at least kickFrom of the gauge. */
-  boost: number; kick: number; kickFrom: number
+  /** Seconds a booster burns. */
+  boost: number
+  /** The short burst for letting go of a drift: seconds after the least and after a long one, the parts of the gauge the drift must have filled for each, and its top speed. Tapping fills nothing and so gives nothing. */
+  burst: [number, number]; burstFrom: [number, number]; burstTop: number
   /** Speed into a wall, in m/s, that puts a booster out. */
   snuff: number
   /** Part of the top speed lost per unit of climb; a booster does not feel it. */
@@ -50,7 +52,7 @@ export type Feel = {
 }
 export const FEEL: Feel = {
   top: 26, accel: 17, grass: 0.58, turnSlow: 2.6, turnFast: 1.6, grip: 12, slide: 2.1, driftTurn: 1.35, driftSteer: 1.15,
-  fill: 0.25, hold: 2, scrub: 0.2, boost: 2, kick: 0.3, kickFrom: 0.06, climb: 1.2, snuff: 3, boostTop: 1.42, boostAccel: 45, hop: 3.4, trick: 0.15, guide: 0.9,
+  fill: 0.25, hold: 2, scrub: 0.2, boost: 2, burst: [0.5, 0.7], burstFrom: [0.09, 0.3], burstTop: 1.2, climb: 1.2, snuff: 3, boostTop: 1.42, boostAccel: 45, hop: 3.4, trick: 0.15, guide: 0.9,
 }
 
 /** steer is -15 (full left) to 15 (full right), so that a finger and a server agree on it exactly. */
@@ -149,7 +151,7 @@ export const step = (t: Track, f: Feel, k: Kart, input: Input) => {
   if (press && k.air > 0.12 && f.trick && !stunned) k.trick = true
   if (input.drift && k.armed && ground && !stunned && !k.drift && fwd > f.top * 0.4 && Math.abs(steer) > 0.2) { k.drift = steer > 0 ? 1 : -1; k.armed = false; k.slid = 0; k.vy = f.hop; k.air = 0.0001 }
   if (k.drift && (!input.drift || stunned || fwd < f.top * 0.3)) {
-    if (!input.drift && !stunned && k.slid >= f.kickFrom) { k.kick = f.kick; k.spark = 1 }
+    if (!input.drift && !stunned && k.slid >= f.burstFrom[0]) { k.kick = f.burst[0] + (f.burst[1] - f.burst[0]) * clamp((k.slid - f.burstFrom[0]) / (f.burstFrom[1] - f.burstFrom[0]), 0, 1); k.spark = 1 }
     k.drift = 0; k.slid = 0
   }
   if (input.fire && !k.lit && k.stock > 0 && k.boost <= 0.2 && !stunned) { k.stock--; k.boost = f.boost; fill(f, k, 0); k.spark = 3 }
@@ -173,9 +175,9 @@ export const step = (t: Track, f: Feel, k: Kart, input: Input) => {
   k.a = wrap(k.a + turn * dt * (ground ? 1 : 0.55))
 
   const boosting = k.boost > 0 && !stunned, pushed = k.kick > 0 && !stunned && !boosting, n = t.line.length, rise = (t.line[(k.at + 2) % n].y - t.line[k.at].y) / (STEP * 2)
-  const top = (boosting ? f.top * f.boostTop : pushed ? f.top * 1.12 : f.top * (1 - f.climb * clamp(rise, 0, 0.15))) * (k.off ? f.grass : 1) * (1 - f.scrub * (1 - bend))
+  const top = (boosting ? f.top * f.boostTop : pushed ? f.top * f.burstTop : f.top * (1 - f.climb * clamp(rise, 0, 0.15))) * (k.off ? f.grass : 1) * (1 - f.scrub * (1 - bend))
   if (ground || boosting) {
-    const push = stunned ? 0 : input.brake ? -28 : boosting ? f.boostAccel : pushed ? f.boostAccel * 0.5 : f.accel * (1 - clamp(fwd / f.top, 0, 1) * 0.55)
+    const push = stunned ? 0 : input.brake ? -28 : boosting ? f.boostAccel : pushed ? f.boostAccel * 0.8 : f.accel * (1 - clamp(fwd / f.top, 0, 1) * 0.55)
     if (push < 0) fwd = Math.max(fwd > 0 ? 0 : fwd, fwd + push * dt)
     else if (fwd < top) fwd = Math.min(top, fwd + push * dt)
     if (fwd > top) fwd += (top - fwd) * Math.min(1, dt * (k.off ? 5 : 1.6))

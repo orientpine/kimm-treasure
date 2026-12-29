@@ -93,3 +93,18 @@ test('the gauge only fills in bends, keeps what it has, and turns into at most t
   for (let i = 0; i < 200; i++) step(t, FEEL, k, { ...IDLE, fire: true })
   expect([k.stock, k.charge]).toEqual([2, 0])
 })
+
+test('letting go of a long drift gives a short burst, tapping gives none, and it stays weaker than a booster', () => {
+  const t = tracks[0], bendy = t.line.findIndex((_, i) => t.line.slice(i, i + 12).every(s => Math.abs(s.bend) > 0.02)), s = t.line[bendy], side = s.bend > 0 ? -1 : 1
+  const after = (held: number) => {
+    const k = spawn(t, 0)
+    Object.assign(k, { x: s.x, y: s.y, z: s.z, vx: s.dx * 24, vz: s.dz * 24, at: bendy, a: Math.atan2(-s.dz, s.dx) })
+    for (let i = 0; i < held; i++) step(t, FEEL, k, { ...IDLE, steer: 8 * side, drift: true })
+    step(t, FEEL, k, IDLE)
+    return k.kick
+  }
+  expect(after(12)).toBe(0)
+  expect(after(60)).toBeGreaterThanOrEqual(FEEL.burst[0])
+  expect(after(60)).toBeLessThanOrEqual(FEEL.burst[1])
+  expect(FEEL.burst[1] * (FEEL.burstTop - 1)).toBeLessThan((FEEL.boost * (FEEL.boostTop - 1)) / 3)
+})

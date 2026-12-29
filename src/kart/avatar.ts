@@ -72,14 +72,14 @@ export class Avatar {
     const glide = Math.exp(-dt * 7)
     this.ox *= glide; this.oy *= glide; this.oz *= glide; this.oa *= glide
     const x = this.x = mix(was.x, k.x) + this.ox, y = this.y = mix(was.y, k.y) + this.oy, z = this.z = mix(was.z, k.z) + this.oz, a = this.a = was.a + wrap(k.a - was.a) * part + this.oa
-    const v = speedOf(k), pace = v / feel.top, boost = k.boost > 0, air = k.air > 0.1, steer = racer.input.steer / 15, m = this.machine
+    const v = speedOf(k), pace = v / feel.top, boost = k.boost > 0, burst = k.kick > 0 && !boost, air = k.air > 0.1, steer = racer.input.steer / 15, m = this.machine
     this.lean += ((k.drift ? -k.drift * 0.13 : steer * -0.06 * pace) - this.lean) * ease(9)
     this.dive += ((air ? Math.max(-0.3, Math.min(0.35, k.vy * 0.03)) : boost ? 0.09 : Math.max(-0.2, Math.min(0.2, k.vy * 0.035))) - this.dive) * ease(air ? 4 : 10)
     const dirt = this.track.dirt, rough = k.off || this.squash > 0.12 || (!!dirt && k.at > dirt[0] && k.at < dirt[1])
     this.squash *= 1 - ease(9); this.wobble += dt * (18 + v); this.spin = k.stun > 0 ? this.spin + dt * 14 : 0
     m.root.position.set(x, y, z); m.root.rotation.set(0, a + this.spin, 0); m.root.rotateZ(this.dive)
     m.body.rotation.x = -this.lean; m.body.position.y = Math.sin(this.wobble) * 0.006 * Math.min(1, pace) - this.squash * 0.14
-    m.pose({ go: moving ? v * dt : 0, pace, steer, drift: k.drift, air, boost, squash: this.squash, time, dt, rough })
+    m.pose({ go: moving ? v * dt : 0, pace, steer, drift: k.drift, air, boost: boost || burst, squash: this.squash, time, dt, rough })
     if (this.under) this.under.visible = !air
     this.shield.visible = racer.shield > 0; this.shield.scale.setScalar(1 + Math.sin(time * 9) * 0.03)
     const far = Math.hypot(x - eye.x, z - eye.z)
@@ -101,7 +101,8 @@ export class Avatar {
     } else { marks.lift(id + ',-1'); marks.lift(id + ',1') }
     if (trail === 'clean' && v > 5 && Math.random() < (rough ? 0.7 : 0.25) * few) sparkle.add(bx - fx * 0.2, y + 2.15, bz - fz * 0.2, k.vx * 0.25 + (Math.random() - 0.5), 0.8, k.vz * 0.25 + (Math.random() - 0.5), [0.72, 0.95, 1], 0.4, 0.5, 0.35, 2)
     if (k.off && k.air <= 0 && v > 5 && !trail && Math.random() < 0.7 * few) sparkle.add(bx, y + 0.2, bz, (Math.random() - 0.5) * 3, 1.5, (Math.random() - 0.5) * 3, [0.45, 0.4, 0.24], 0.6, 0.55, 0.6, 2.4, 3)
-    if (k.kick > 0 && !boost) for (const s of [-0.28, 0.28]) if (Math.random() < 0.6 * few) sparkle.add(bx + ax * s - fx * 0.3, y + 0.7, bz + az * s - fz * 0.3, k.vx * 0.7, 0.3, k.vz * 0.7, [0.75, 0.95, 1], 0.7, 0.22, 0.14, 0.3)
+    // a blue flame, shorter and slimmer than the orange one of a booster
+    if (burst) for (const s of [-0.28, 0.28]) for (let i = 0; i < 2; i++) if (Math.random() < few) sparkle.add(bx + ax * s - fx * 0.3, y + 0.7, bz + az * s - fz * 0.3, k.vx * 0.7 + (Math.random() - 0.5), 0.3, k.vz * 0.7 + (Math.random() - 0.5), i ? [0.95, 0.98, 1] : [0.25, 0.6, 1], 0.95, i ? 0.2 : 0.36, 0.17, 0.3)
     if (boost) for (const s of [-0.28, 0.28]) if (Math.random() < few) sparkle.add(bx + ax * s - fx * 0.35, y + 0.75, bz + az * s - fz * 0.35, k.vx * 0.72, 0.4, k.vz * 0.72, trail === 'field' ? [0.3, 0.7, 1] : Math.random() < 0.5 ? [1, 0.72, 0.2] : [1, 0.36, 0.08], 0.95, 0.42, 0.2, 0.3)
   }
 }

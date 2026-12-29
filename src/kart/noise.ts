@@ -57,7 +57,8 @@ export class Motor {
   charge(l: number) { this.blip(520 + l * 180, 780 + l * 260, 0.12, 0.09, 'square') }
   /** The gauge has turned into a booster. */
   ready() { [740, 988, 1480].forEach((f, i) => this.blip(f, f * 1.01, 0.13, 0.09, 'triangle', i * 0.06)) }
-  puff() { this.blip(300, 520, 0.12, 0.07, 'sawtooth') }
+  /** The short burst after a drift. */
+  puff() { this.blip(240, 860, 0.2, 0.12, 'sawtooth'); this.blip(1500, 600, 0.1, 0.05, 'square') }
   launch(l: number) { this.blip(180, 900 + l * 300, 0.35, 0.14, 'sawtooth') }
   hop() { this.blip(210, 330, 0.09, 0.08, 'triangle') }
   bump(v: number) { this.blip(130, 45, 0.18, Math.min(0.4, 0.08 + v * 0.02), 'triangle') }
