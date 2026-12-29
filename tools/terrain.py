@@ -11,7 +11,7 @@ from scipy import ndimage as nd, sparse as sp
 from scipy.sparse.linalg import spsolve
 
 SEA = 61.5  # metres above sea level at y = 0
-FINE = dict(x0=-308.0, z0=-352.0, step=8/3, nx=229, nz=247)     # play area
+FINE = dict(x0=-308.0, z0=-384.0, step=8/3, nx=229, nz=259)     # play area
 COARSE = dict(x0=-900.0, z0=-1104.0, step=16.0, nx=126, nz=116)  # surroundings
 
 # px: control points as (reference px, metres above sea level); the grade is smooth between them
@@ -40,6 +40,11 @@ SPOTS = [(-188, 118, 57.0), (-175, 100, 56.9), (-150, 92, 57.4), (-140, 105, 58.
  (10, 120, 64.0), (40, 135, 65.0), (-20, 125, 63.4), (60, 160, 69.0), (20, 160, 67.5), (-6, 121, 64.8), (8, 118, 64.8), (28, 112, 64.6), (-22, 122, 63.6), (62, 262, 75.0), (100, 268, 76.0)]
 # the stream that crosses the campus: x, z, bed level
 STREAM = [(34, -262, 58.6), (18, -196, 57.6), (-14, -128, 56.5), (-42, -76, 55.9), (-66, -38, 55.4), (-92, -8, 55.0), (-124, 28, 54.7), (-148, 53, 54.5), (-170, 67, 54.4), (-196, 80, 54.2), (-222, 93, 53.9), (-252, 107, 53.6), (-292, 120, 53.2)]
+
+# The autonomy test bed between S8-1 and the boulevard. Its own frame: s metres north-east along the yard, t metres towards the boulevard.
+YARD = dict(o=(201.5, -324.4), u=(.8545, -.5195), level=61.1, mound=(7, 7.2))
+def yard(s, t): (ox, oz), (a, b) = YARD['o'], YARD['u']; return (ox + a*s + b*t, oz + b*s - a*t)
+def yard_frame(X, Z): (ox, oz), (a, b) = YARD['o'], YARD['u']; return (X-ox)*a + (Z-oz)*b, (X-ox)*b - (Z-oz)*a
 
 def read_glo30(path, lat, lon):
     """Window of a Copernicus GLO-30 COG tile (N36 E127); returns a sampler of metres above sea level."""
@@ -113,11 +118,12 @@ def build(glo, latlon, roads, city, buildings, neighbours):
             mark((D < 3) & (road > 3.5), V, 4)
         for b in buildings:
             if b['code'] in PADS: mark(inside(X, Z, b['poly']) | (seg(X, Z, [(*p, 0) for p in b['poly'] + b['poly'][:1]])[0] < 2.8), PADS[b['code']], 6)
+        s, t = yard_frame(X, Z); mark((s > -40) & (s < 54) & (t > -9) & (t < 16) & ((s > -4) | (t < 1)), YARD['level'], 5)
         if fine:  # the fine patch continues the coarse one without a crack
             C, (cx, cz) = out[0], (COARSE['x0'], COARSE['z0'])
             edge = nd.map_coordinates(C, [(Z-cz)/16, (X-cx)/16], order=1, mode='nearest'); prior = np.where(w > 0, prior, .5*prior + .5*edge)
             rim = np.zeros(X.shape, bool); rim[[0, -1]] = True; rim[:, [0, -1]] = True; mark(rim, edge, 1e4)
         w0 = np.full(X.shape, .004 if fine else .05); h = solve(g, prior, w0, (lev, w), .35 if fine else .1)
-        if fine: h[rim] = edge[rim]
+        if fine: h[rim] = edge[rim]; ms, mt = YARD['mound']; h += 1.9*np.exp(-((s-ms)/4)**4 - ((t-mt)/5.2)**4)
         out.append(h)
     return [dict(**g, data=np.round((h - SEA)*100).astype(int)) for g, h in zip((COARSE, FINE), out)]

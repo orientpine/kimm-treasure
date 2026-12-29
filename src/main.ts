@@ -307,7 +307,7 @@ const frame = (now: number) => {
 
   mine.root.visible = !menuOpen && !player.firstPerson
   mine.pose(player.pos.x, player.pos.y, player.pos.z, player.facing, v, dt)
-  treasures.update(time.value, dt); ring.update(player.pos.x, player.pos.z, time.value); things.move(time.value)
+  treasures.update(time.value, dt); ring.update(player.pos.x, player.pos.z, time.value);
 
   let fx = player.pos.x, fz = player.pos.z
   if (menuOpen) {

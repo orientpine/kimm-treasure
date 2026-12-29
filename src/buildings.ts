@@ -4,9 +4,9 @@ import { board, FONT } from './gate'
 import type { Textures } from './ground'
 import { Mesher, rng, type RGB, type V3 } from './mesher'
 
-type Mat = 'tile' | 'render' | 'metal' | 'glass' | 'frame' | 'roof' | 'panel'
-type Style = { mat: Mat; wall: RGB; base: RGB; bay: number; win: [number, number]; sill: number; frame: RGB; every?: number; miss?: number; tall?: number; glass?: RGB; stripe?: RGB }
-type Skin = WallStyle | 'curtain'
+type Mat = 'tile' | 'render' | 'metal' | 'glass' | 'frame' | 'panel'
+type Style = { mat: Mat; wall: RGB; base: RGB; bay: number; win: [number, number]; sill: number; frame: RGB; every?: number; miss?: number; tall?: number; glass?: RGB; stripe?: RGB; bars?: number; clad?: boolean }
+type Skin = Exclude<WallStyle, 'none'> | 'curtain'
 
 const STYLES: Record<Exclude<Skin, 'curtain'>, Style> = {
   stone: { mat: 'tile', wall: [0.98, 0.96, 0.92], base: [0.9, 0.88, 0.84], bay: 3.9, win: [2.1, 2.05], sill: 0.95, frame: [0.05, 0.09, 0.1] },
@@ -14,6 +14,8 @@ const STYLES: Record<Exclude<Skin, 'curtain'>, Style> = {
   panel: { mat: 'tile', wall: [1, 1, 1.01], base: [0.86, 0.86, 0.88], bay: 3, win: [2, 1.7], sill: 1.15, tall: 2.5, glass: [0.55, 1.3, 1.05], frame: [0.8, 0.82, 0.82], stripe: [0.66, 0.67, 0.83] },
   slab: { mat: 'tile', wall: [0.92, 0.93, 0.94], base: [0.92, 0.93, 0.94], bay: 1.7, win: [0.85, 2.6], sill: 0.75, miss: 5, glass: [0.55, 0.85, 1.25], frame: [0.3, 0.36, 0.44] },
   metal: { mat: 'metal', wall: [1.25, 1.28, 1.3], base: [0.55, 0.56, 0.57], bay: 4.6, win: [2.6, 1.1], sill: 2.1, frame: [0.7, 0.72, 0.74], every: 2 },
+  // big test halls: pale horizontal panels, wide windows in two rows, ribbed bays and white downpipes
+  lab: { mat: 'render', wall: [0.93, 0.94, 0.94], base: [0.86, 0.87, 0.87], bay: 9.2, win: [7, 1.9], sill: 1.9, glass: [0.8, 0.85, 0.85], frame: [0.88, 0.89, 0.89], bars: 7, clad: true },
   dorm: { mat: 'render', wall: [0.98, 0.92, 0.82], base: [0.4, 0.24, 0.13], bay: 3.2, win: [2.1, 1.6], sill: 0.95, glass: [0.6, 0.95, 1.1], frame: [0.82, 0.82, 0.8] },
   dark: { mat: 'render', wall: [0.42, 0.43, 0.45], base: [0.3, 0.3, 0.32], bay: 3.6, win: [2.8, 2.0], sill: 0.7, frame: [0.05, 0.05, 0.06] },
 }
@@ -43,14 +45,14 @@ const strip = (poly: Pt[], d: Pt, lo: number, hi: number) => {
 }
 
 class Chunk {
-  m = Object.fromEntries((['tile', 'render', 'metal', 'glass', 'frame', 'roof', 'panel'] as Mat[]).map(k => [k, new Mesher()])) as Record<Mat, Mesher>
+  m = Object.fromEntries((['tile', 'render', 'metal', 'glass', 'frame', 'panel'] as Mat[]).map(k => [k, new Mesher()])) as Record<Mat, Mesher>
 }
 type Sign = { x: number; y: number; z: number; yaw: number; w: number; code: string; old: string }
 
 type Look = {
   wall?: RGB; base?: RGB; stripe?: RGB | null; ends?: RGB; every?: number
   /** 'v' cuts the outline into strips from its south side, 'u' from its west end: from, to (0..1), height, storeys, wall style, roof */
-  cut?: { axis: 'u' | 'v'; parts: [number, number, number, number, WallStyle, string][] }
+  cut?: { axis: 'u' | 'v'; parts: [number, number, number, number, Skin, string][] }
   /** outline corner where a stair tower rises over the roof */
   tower?: number
   vents?: number
@@ -124,11 +126,16 @@ export const buildCampus = (tex: Textures, sky: THREE.Texture, turn: number) => 
     face(m, 0, L, top, top + 0.8, st.wall)
     face(c.m.frame, 0, L, top + 0.72, top + 0.84, [0.72, 0.72, 0.7], 0.05)
     if (st.stripe) for (let j = 1; j <= floors; j++) face(c.m.frame, 0, L, y0 + j * fh - (j === floors ? 0.75 : 0.2), y0 + j * fh + (j === floors ? -0.35 : 0.12), st.stripe, 0.025)
+    if (st.clad) {
+      for (let y = y0 + 1; y < top; y += 0.95) face(c.m.frame, 0, L, y, y + 0.035, [0.6, 0.62, 0.63], 0.02)
+      for (let i = 0; i <= bays; i++) { const p = at(Math.max(0.2, Math.min(L - 0.2, pad + i * st.bay)), 0, 0.14); c.m.frame.box(p[0], y0, p[2], 0.2, h, 0.2, Math.atan2(n[0], n[2]), [0.9, 0.91, 0.91]) }
+    }
     const doorBay = door === null ? -1 : Math.max(0, Math.min(bays - 1, Math.floor((door * L - pad) / st.bay)))
     for (let j = 0; j < floors; j++) for (let i = 0; i < bays; i++) {
       const s0 = pad + i * st.bay, s1 = s0 + st.bay, y1 = y0 + j * fh, y2 = y1 + fh
       const wallC = j === 0 && (skin === 'dorm' || look.base) ? st.base : st.wall
       const isDoor = j === 0 && i === doorBay
+      if (st.clad && !isDoor && i % 3 === 1) { if (!j) { face(c.m.metal, s0 + 0.3, s1 - 0.3, y0, top, [0.62, 0.64, 0.67], 0.05); face(m, s0, s1, y0, top, st.wall) } continue }
       const shutter = !isDoor && skin === 'metal' && j === 0 && (i * 7 + Math.floor(L)) % 5 === 2 && fh > 3
       if (!isDoor && !shutter && ((st.every && (i + j) % st.every) || (st.miss && (i * 3 + j * 2) % st.miss === 0))) { face(m, s0, s1, y1, y2, wallC); continue }
       const w = isDoor ? Math.min(st.bay - 0.3, 3) : shutter ? 3.6 : st.win[0], ph = isDoor ? Math.min(fh - 0.4, 2.7) : shutter ? Math.min(fh - 0.5, 3.4) : Math.min(j === 0 && st.tall ? st.tall : st.win[1], fh - 0.9)
@@ -137,7 +144,7 @@ export const buildCampus = (tex: Textures, sky: THREE.Texture, turn: number) => 
       if (lowY > y1) face(m, a0, a1, y1, lowY, wallC)
       face(m, a0, a1, lowY + ph, y2, wallC)
       if (shutter) { face(c.m.metal, a0, a1, lowY, lowY + ph, [0.75, 0.8, 0.88], -0.15); continue }
-      hole(a0, a1, lowY, lowY + ph, isDoor ? 0.6 : 0.36, st.frame, isDoor ? 4 : w < 1.2 ? 1 : 2, !isDoor, st.glass)
+      hole(a0, a1, lowY, lowY + ph, isDoor ? 0.6 : 0.36, st.frame, isDoor ? 4 : st.bars ?? (w < 1.2 ? 1 : 2), !isDoor, st.glass)
       if (skin === 'metal' || isDoor) continue
       face(c.m.frame, a0 - 0.08, a1 + 0.08, lowY - 0.09, lowY, [0.8, 0.8, 0.78], 0.05)
     }
@@ -152,13 +159,13 @@ export const buildCampus = (tex: Textures, sky: THREE.Texture, turn: number) => 
 
   const roofTop = (c: Chunk, poly: Pt[], y: number, roof: string, skin: Skin) => {
     const col = ROOFS[roof] ?? ROOFS.white
-    c.m[skin === 'metal' ? 'metal' : 'roof'].flat(poly, y, skin === 'metal' ? [col[0] * 1.3, col[1] * 1.3, col[2] * 1.3] : col)
+    c.m[skin === 'metal' ? 'metal' : 'render'].flat(poly, y, skin === 'metal' ? [col[0] * 1.3, col[1] * 1.3, col[2] * 1.3] : col)
     for (let i = 0; i < poly.length; i++) {
       const a = poly[i], b = poly[(i + 1) % poly.length], L = Math.hypot(b[0] - a[0], b[1] - a[1])
       if (L < 0.3 || skin === 'curtain') continue
       const nx = ((b[1] - a[1]) / L) * 0.3, nz = (-(b[0] - a[0]) / L) * 0.3
-      c.m.roof.quad([[a[0] - nx, y, a[1] - nz], [b[0] - nx, y, b[1] - nz], [b[0] - nx, y + 0.8, b[1] - nz], [a[0] - nx, y + 0.8, a[1] - nz]], [-nx / 0.3, 0, -nz / 0.3], [[0, 0], [L, 0], [L, 1], [0, 1]], [0.75, 0.74, 0.7])
-      c.m.roof.quad([[a[0], y + 0.8, a[1]], [b[0], y + 0.8, b[1]], [b[0] - nx, y + 0.8, b[1] - nz], [a[0] - nx, y + 0.8, a[1] - nz]], [0, 1, 0], [[0, 0], [L, 0], [L, 1], [0, 1]], [0.8, 0.79, 0.76])
+      c.m.render.quad([[a[0] - nx, y, a[1] - nz], [b[0] - nx, y, b[1] - nz], [b[0] - nx, y + 0.8, b[1] - nz], [a[0] - nx, y + 0.8, a[1] - nz]], [-nx / 0.3, 0, -nz / 0.3], [[0, 0], [L, 0], [L, 1], [0, 1]], [0.75, 0.74, 0.7])
+      c.m.render.quad([[a[0], y + 0.8, a[1]], [b[0], y + 0.8, b[1]], [b[0] - nx, y + 0.8, b[1] - nz], [a[0] - nx, y + 0.8, a[1] - nz]], [0, 1, 0], [[0, 0], [L, 0], [L, 1], [0, 1]], [0.8, 0.79, 0.76])
     }
     const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]), inside = (x: number, z: number, r: number) => {
       const test = (px: number, pz: number) => { let hit = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [ax, az] = poly[i], [bx, bz] = poly[j]; if (az > pz !== bz > pz && px < ((bx - ax) * (pz - az)) / (bz - az) + ax) hit = !hit } return hit }
@@ -225,6 +232,7 @@ export const buildCampus = (tex: Textures, sky: THREE.Texture, turn: number) => 
   const boards = new THREE.Group()
 
   for (const b of [...campus.buildings, ...campus.neighbours]) {
+    if (b.style === 'none') continue
     look = LOOKS[b.code] ?? {}
     if (b.code === 'R1') { headquarters(b); continue }
     if (b.code === 'R2') { mechatronics(b); continue }
@@ -267,6 +275,10 @@ export const buildCampus = (tex: Textures, sky: THREE.Texture, turn: number) => 
       }
     }
     const h = look.cut ? Math.max(...look.cut.parts.map(q => q[2])) : b.h
+    if (b.code === 'S8-1') {
+      const f = along(p[8], p[7]), side = f.n[0] * (p[0][0] - p[8][0]) + f.n[2] * (p[0][1] - p[8][1]) > 0 ? -1 : 1, sign = board(4.6, 1.5, (g, W, H) => { g.fillStyle = '#c9d0d4'; g.fillRect(0, 0, W, H); g.fillStyle = '#f4f6f6'; g.fillRect(0, H * 0.62, W, H * 0.38); g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = `800 ${H * 0.44}px ${FONT}`; g.fillText('시험장', W / 2, H * 0.48); g.fillStyle = '#22272c'; g.font = `700 ${H * 0.2}px ${FONT}`; g.fillText('한국기계연구원', W / 2, H * 0.88) })
+      sign.position.set(...f.at(f.L / 2, y! + 7, 0.12 * side)); sign.rotation.y = Math.atan2(f.n[0] * side, f.n[2] * side); boards.add(sign)
+    }
     if (look.tower !== undefined) stair(p, look.tower, y!, h)
     if (look.vents) vent(look.cut ? strip(p, [0, 1], -1e4, 1e4) : p, y!, look.cut!.parts.reduce((m, q) => (q[3] < m[3] ? q : m))[2], look.vents)
     if (look.crown) crown(p, y!, b.h, look.crown)
@@ -384,7 +396,7 @@ export const buildCampus = (tex: Textures, sky: THREE.Texture, turn: number) => 
       q('frame', y + h - 0.5, y + h - 0.36, [0.6, 0.6, 0.58], 0.12)
       if (off < 0.36 && i % 2) { const px = a[0] - n[0] * 0.2, pz = a[1] - n[2] * 0.2; c.m.frame.box(px, y, pz, 0.09, 9.2, 0.09, -mid, [0.06, 0.1, 0.11]) }
     }
-    c.m.roof.flat(ring, y + h - 0.6, [0.18, 0.36, 0.33])
+    c.m.render.flat(ring, y + h - 0.6, [0.18, 0.36, 0.33])
     for (let i = 0; i < 26; i++) { const t = (i / 26) * Math.PI * 2; c.m.tile.box(cx + Math.cos(t) * (R - 0.2), y + h, cz + Math.sin(t) * (R - 0.2), 0.45, 0.42, 1.3, -t, STYLES.stone.wall) }
     c.m.render.drum(cx, cz, y + h - 0.6, y + h + 1, 2.1, 2.1, 20, [0.6, 0.62, 0.62]); c.m.frame.drum(cx, cz, y + h + 1, y + h + 2.7, 2.3, 0, 20, [0.42, 0.5, 0.52])
     // balconies stacked on the west ends, plant on the roofs, the roof sign over the court
@@ -426,7 +438,6 @@ export const buildCampus = (tex: Textures, sky: THREE.Texture, turn: number) => 
     metal: new THREE.MeshStandardMaterial({ ...map('metal', 2.4, 0.55), vertexColors: true, roughness: 0.55, metalness: 0.15 }),
     glass: new THREE.MeshStandardMaterial({ color: 0x66787b, vertexColors: true, roughness: 0.04, metalness: 0.92, envMap: sky, envMapIntensity: 0.95, envMapRotation: new THREE.Euler(0, turn, 0) }),
     frame: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 }),
-    roof: new THREE.MeshStandardMaterial({ ...map('render', 6), vertexColors: true, roughness: 0.9 }),
     panel: new THREE.MeshStandardMaterial({ color: 0x0b1a33, map: solarCells(), roughness: 0.18, metalness: 0.4, side: THREE.DoubleSide }),
   }
   // a little of the wall's own colour stands in for light that pale ground throws into the shade

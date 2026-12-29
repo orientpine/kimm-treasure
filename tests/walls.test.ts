@@ -1,10 +1,12 @@
 import { expect, test } from 'bun:test'
-import { campus, doorOf, inPoly, type Pt } from '../shared/campus'
-import { blocked, DOOR_R, SPEED } from '../shared/rules'
+import { campus, doorOf, inPoly, yardAt, type Pt } from '../shared/campus'
+import { blocked, DOOR_R, PICK_R, SPEED } from '../shared/rules'
 import { Run } from '../shared/run'
+import { rollSpots } from '../server/spots'
+import { posts } from '../src/obstacles'
 import { Walls } from '../src/player'
 
-const walls = new Walls([]), STEP = SPEED / 60
+const walls = new Walls(posts()), STEP = SPEED / 60
 const seeded = (s: number) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646
 const walk = (from: Pt, dir: number, seconds: number): Pt => {
   let [x, z] = from
@@ -56,4 +58,10 @@ test('every door ring can be entered on foot from the gate', () => {
     const [x, z] = doorOf(code)
     expect([code, reach.some(p => Math.hypot(p[0] - x, p[1] - z) < DOOR_R - 1)]).toEqual([code, true])
   }
+})
+
+test('every treasure spot can be picked up from somewhere a player can stand', () => {
+  const near = ([x, z]: Pt, d: number) => reach.some(p => Math.hypot(p[0] - x, p[1] - z) < d)
+  for (const seed of [3, 7]) expect(rollSpots(seeded(seed)).filter(s => !near(s, PICK_R))).toEqual([])
+  expect(near(yardAt(...campus.yard.mound), PICK_R)).toBe(true)
 })

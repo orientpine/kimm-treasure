@@ -66,7 +66,7 @@ B = [
  ('S6','6동',clip(s67,*cut,False),12.6,3,'panel','beige',(1090,724)),
  ('S7','7동',clip(s67,*cut,True),12.6,3,'panel','beige',(1040,582)),
  ('S8','8동',F(938471624),12,3,'panel','mint',(1008,572)),
- ('S8-1','실험8',F(938471623),11,2,'metal','white',(1106,470)),
+ ('S8-1','실험8',F(938471623),11,2,'lab','white',(1106,470)),
  ('','실험시설',F(938471622),9,2,'metal','olive',None),
  ('L1','11동',F(938471597),12.6,3,'panel','teal',(318,1158)),
  ('L2A','14A동',F(474323835),16.5,4,'slab','solar',(238,984)),
@@ -148,6 +148,11 @@ PLAZA += [[mpx(*q) for q in [(-22.5,64),(-6,60),(-4,94),(-19,112),(-23,109),(-21
 LAWN = []
 # paving that cuts into asphalt: the entrance apron of R1
 BEDS = [[mpx(*q) for q in [(-22.5,64),(-6,60),(-4,94),(-19,112),(-23,109),(-21.4,99),(-20.6,88),(-21.4,77)]]]
+# test bed parts in its own frame: s from, s to, t from, t to
+YARD = {'south':(0,38.5,-.15,.15),'west':(-.15,.15,0,14.4),'north':(0,52.2,14.25,14.55),'east':(52,52.3,-3.8,14.4),'cabin':(46.4,51.4,1.3,11.1),
+ 'shedNorth':(43,52,-4,-3.8),'shedBack':(51.8,52,-12.6,-4),'shedSouth':(43,52,-12.6,-12.4),'shedFront':(42.8,43,-12.6,-8.6),'store':(-12.5,-2.5,-1.6,1),'digger':(20.2,27.2,3.7,6.9)}
+ASPHALT = [[(-39,-7.6),(43,-7.6),(43,-12.4),(52,-12.4),(52,14.4),(38,14.4),(38,.6),(-.6,.6),(-.6,-1.9),(-39,-1.9)],[(0,0),(39.5,0),(39.5,14.4),(0,14.4)]]
+GATEHOUSE = (25,39,10.6,15.4)  # pavilion behind the gate beam: metres in from the start line, metres right of the road centre
 WALKS = {'L2D','L5-2','R3','L1','L5','L5-1','R1-1','R1-2','S2','S3','S5','S6','S7','L2A','L3-1'}
 ISLAND = [(mpx(-29,88.5),14),((265,977),14)]
 # brick footpaths of the gate park, 2.6 m wide
@@ -169,11 +174,13 @@ WOODS = [
 WOODS = [[mpx(*q) for q in w] for w in WOODS]
 YARDS = [[mpx(*q) for q in w] for w in [
  [(-140,-10),(-78,-66),(-70,-58),(-134,2)], [(20,-140),(118,-168),(126,-146),(30,-116)], [(94,-206),(196,-236),(200,-226),(98,-196)], [(188,-30),(222,-40),(226,-60),(196,-52)], [(-214,84),(-160,42),(-154,48),(-206,90)]]]
-# what still stands of the maglev test loop: the stretch by the stream and the one along the L buildings
-TRACK = [[(1012,372),(975,408),(935,448),(890,520),(862,565),(800,662),(740,760),(690,846),(645,935),(600,1010),(572,1052)],
+# where the maglev test line stood until it was taken down: kept clear of trees
+CLEARED = [[(1012,372),(975,408),(935,448),(890,520),(862,565),(800,662),(740,760),(690,846),(645,935),(600,1010),(572,1052)],
  [(250,1230),(224,1186),(210,1135),(214,1090),(234,1052),(270,1018),(320,970),(420,872),(510,786),(620,680),(720,590),(800,522),(846,484)]]
-STATION = [(612,992),(570,1056)]
+PLATFORM = [(612,992),(570,1056)]
 BOUND = [(228,1356),(206,1290),(176,1210),(140,1110),(132,1010),(116,955),(220,878),(360,790),(500,700),(640,610),(760,524),(838,470),(866,462),(900,462),(980,398),(1050,330),(1088,318),(1190,306),(1262,400),(1200,512),(1212,560),(1246,590),(1330,684),(1216,716),(1254,890),(1180,914),(1060,932),(930,990),(850,1030),(906,1110),(944,1160),(950,1192),(1070,1190),(1220,1190),(1244,1290),(1120,1316),(1000,1322),(1010,1370),(1080,1440),(1090,1500),(1064,1600),(980,1624),(780,1590),(772,1500),(716,1400),(690,1390),(560,1450),(350,1580),(300,1480),(250,1390)]
+WOODED = BOUND
+BOUND = [q for p in BOUND for q in ([p] if p != (1190,306) else [mpx(*terrain.yard(*c)) for c in ((-1,14.9),(52.7,14.9),(52.7,-13.6))])]
 SPAWN = mpx(-233.6, 162.7)
 
 W = H = 1792
@@ -284,9 +291,9 @@ for i, name, stops in COURSES:
 
 # --- trees: dart throwing over the tree mask, spacing by surroundings
 block = (nd.binary_dilation(bm > .3, iterations=9) | (R > .2) | (G > .3) | (lawn > .5) | (band([(5, [mpx(*q[:2]) for q in terrain.STREAM])]) > .5))
-tm = mask(lambda d: [stroke(d, smooth(t), 7) for t in TRACK]) > .3
-sm2 = mask(lambda d: stroke(d, STATION, 16)) > .3
-binb = mask(lambda d: d.polygon(sc(BOUND), fill=255)) > .5
+tm = mask(lambda d: [stroke(d, smooth(t), 7) for t in CLEARED]) > .3
+sm2 = mask(lambda d: stroke(d, PLATFORM, 16)) > .3
+binb = mask(lambda d: d.polygon(sc(WOODED), fill=255)) > .5
 near = nd.binary_dilation(binb, iterations=50)
 taken = {}; trees = []
 def free(x, y, r):
@@ -336,6 +343,7 @@ for b in buildings:
     end = next(q for q in ((far_x[i], far_z[i]) for i in near_cells) if clear_way(q)); L = math.hypot(end[0]-x, end[1]-z) or 1
     walks.append((b['code'], [door_foot(b['poly'], x, z), (x, z), (end[0] + (end[0]-x)/L*.8, end[1] + (end[1]-z)/L*.8)]))
 G = np.maximum(G, band([(3, [mpx(*q) for q in w]) for _, w in walks])*(1 - lawn)); FB = FB*(G < .45)
+R = np.maximum(R, paint(lots([[mpx(*terrain.yard(*q)) for q in p] for p in ASPHALT]))); G = G*(R < .5); FB = FB*(R < .4)
 ground = np.stack([R, G, FB], 2)
 Image.fromarray((ground*255).astype(np.uint8)).save(f'{out}/public/tex/ground.webp', lossless=True, method=6)
 # trees step aside from a walk, further at L1 where two stood in front of the door
@@ -346,7 +354,9 @@ for t in [t for t in trees if t not in kept]:
     ok = lambda x, z: not busy[int(z/S+OY), int(x/S+OX)] and all(off(x, z, w) > (7 if c == 'L1' else 2.8) for c, w in walks) and all(math.hypot(x-o[0], z-o[1]) > 5 for o in kept)
     to = next((q for q in spots if ok(*q)), None); print('tree', t[:2], '->', to and [round(float(v), 1) for v in to])
     if to: kept.append([round(float(to[0]), 2), round(float(to[1]), 2), *t[2:]])
-trees = kept
+def in_yard(x, z): s, t = terrain.yard_frame(x, z); return -40 < s < 54 and -14 < t < 17
+trees = [t for t in kept if not in_yard(t[0], t[1])]
+for s, t, size in ((56,-10,1.05),(57.5,-5,.95),(56.5,.5,1.1),(58.5,5,1),(56.5,10,.9),(61,-8,1.15),(62,-1,1),(61.5,7,1.1),(48,-17,.95),(53,-16,1.05)): trees.append([*(round(float(v), 2) for v in terrain.yard(s, t)), 0, size])
 cars = []
 for _, rows in PARK:
     for x1, y1, x2, y2 in rows:
@@ -362,11 +372,15 @@ def latlon(x, z):
     return np.degrees(np.arctan(np.sinh(np.pi*(1 - 2*Y)))), X*360 - 180
 la, lo = latlon(np.array([-920, 1120]), np.array([760, -1120]))
 heights = terrain.build(terrain.read_glo30(f'{ref}/glo30.tif', la, lo), latlon, [(w, [m(p) for p in ps]) for w, _, ps in ROADS], [(w, [m(p) for p in ps]) for w, ps in CITY], buildings, neigh)
+# walls that are not buildings: the server and the player's feet treat them alike, the renderer draws them elsewhere
+rect = lambda at, r: [[round(float(v), 2) for v in at(*q)] for q in ((r[0], r[2]), (r[1], r[2]), (r[1], r[3]), (r[0], r[3]))]
+gx, gz = m(doors['GATE']); by_gate = lambda along, right: (gx - .6 + .944*along + .331*right, gz - 1.4 - .331*along + .944*right)
+for poly in [rect(terrain.yard, r) for r in YARD.values()] + [rect(by_gate, GATEHOUSE)]: buildings.append(dict(code='', old='', poly=poly, h=3, floors=1, style='none', roof='white'))
 data = dict(
- origin=[36.3970, 127.3588], px=[OX, OY, S], buildings=buildings, neighbours=neigh,
+ yard=dict(o=terrain.YARD['o'], u=terrain.YARD['u'], mound=terrain.YARD['mound'], parts=YARD), gatehouse=GATEHOUSE, origin=[36.3970, 127.3588], px=[OX, OY, S], buildings=buildings, neighbours=neigh,
  roads=[dict(w=w, kind=k, pts=[m(p) for p in ps]) for w, k, ps in roads], city=[dict(w=w, pts=[m(p) for p in ps]) for w, ps in city],
  parks=[dict(poly=[m(p) for p in poly], rows=[[*m(r[:2]), *m(r[2:])] for r in rows]) for poly, rows in PARK],
- tracks=[[m(p) for p in t] for t in TRACK], station=[m(p) for p in STATION], bound=[m(p) for p in BOUND], spawn=m(SPAWN),
+ bound=[m(p) for p in BOUND], spawn=m(SPAWN),
  gate=m(doors['GATE']), courses=courses, trees=trees, cars=cars,
  stream=[[round(x, 1), round(z, 1)] for x, z, _ in terrain.STREAM],
  heights=[dict(x0=h['x0'], z0=h['z0'], step=h['step'], nx=h['nx'], nz=h['nz'], delta=np.diff(h['data'].ravel(), prepend=0).tolist()) for h in heights])
@@ -381,6 +395,6 @@ for b in buildings+neigh:
     if b['code']: d.text((sum(p[0] for p in pts)/len(pts)-10, sum(p[1] for p in pts)/len(pts)-5), b['code'], fill='red')
 for t in trees: x, y = t[0]/S+OX, t[1]/S+OY; d.ellipse([x-3,y-3,x+3,y+3], fill=[(20,70,40),(40,110,40),(70,140,50)][t[2]])
 for c in cars: x, y = c[0]/S+OX, c[1]/S+OY; d.rectangle([x-2,y-2,x+2,y+2], fill='white')
-[d.line(smooth(t), fill='blue', width=4) for t in TRACK]; d.line(BOUND+BOUND[:1], fill='magenta', width=2)
+d.line(BOUND+BOUND[:1], fill='magenta', width=2)
 for c, p in doors.items(): d.ellipse([p[0]-4,p[1]-4,p[0]+4,p[1]+4], fill='yellow', outline='red')
 pv.crop((60,300,1360,1640)).save(f'{ref}/preview.jpg', quality=88)
