@@ -82,6 +82,8 @@ test('a phone whose line breaks for a moment gets its own place back and hears w
   const { you, key } = started(b)
   rooms.leave(b.seat)
   skip(1500)
+  const owner = rooms.rooms[0].race!.find(started(a).you)!.k, boxes = rooms.rooms[0].race!.boxes, near = boxes.findIndex(o => Math.hypot(o.x - owner.x, o.z - owner.z) < 150)
+  rooms.message(a.seat, JSON.stringify({ t: 'did', list: [{ t: 'took', who: started(a).you, box: near }] }))
   rooms.message(a.seat, JSON.stringify({ t: 'did', list: [{ t: 'used', who: started(a).you, item: 'shield', prey: -1 }] }))
   const heard: Hear[] = [], again = rooms.seat(m => { if (typeof m === 'string') heard.push(JSON.parse(m)) }, () => {})
   expect(rooms.message(again, JSON.stringify({ t: 'back', key, why: '1006' }))).toBe(true)
@@ -161,4 +163,16 @@ test('when a phone goes quiet the others see its kart where the server has it', 
   skip(4000)
   const seen = unpack(a.bytes.at(-1)!).find(p => p.id === you)!, at = race.find(you)!.k
   expect(Math.hypot(seen.k.x - at.x, seen.k.z - at.z)).toBeLessThan(3)
+})
+
+test('an item can only be used after a box was taken nearby', () => {
+  const { player, skip, rooms } = setup(), a = player('요술이'), b = player('구경이')
+  skip(GATHER_MS + LIGHTS_MS + 50)
+  const { you } = started(a), race = rooms.rooms[0].race!, heard = () => b.heard.flatMap(m => (m.t === 'did' ? m.list : [])).filter(e => e.t === 'used' && e.who === you).length
+  const say = (e: object) => rooms.message(a.seat, JSON.stringify({ t: 'did', list: [e] })), use = { t: 'used', who: you, item: 'magnet', prey: -1 }, k = race.find(you)!.k
+  const far = race.boxes.findIndex(o => Math.hypot(o.x - k.x, o.z - k.z) > 200), near = race.boxes.reduce((n, o, i) => (Math.hypot(o.x - k.x, o.z - k.z) < Math.hypot(race.boxes[n].x - k.x, race.boxes[n].z - k.z) ? i : n), 0)
+  say(use); say({ t: 'took', who: you, box: far }); say(use)
+  expect(heard()).toBe(0)
+  say({ t: 'took', who: you, box: near }); say(use); say(use)
+  expect(heard()).toBe(1)
 })

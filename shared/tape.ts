@@ -38,13 +38,24 @@ export const pathOf = (t: Track, tape: Input[]) => {
 export type Spot = { x: number; y: number; z: number; a: number; drift: number; boost: boolean }
 export const readPath = (text: string): Spot[] => text.split(',').map(p => { const [x, y, z, a, f] = p.split(' ').map(v => parseInt(v, 36)); return { x: x / 20, y: y / 20, z: z / 20, a: a / 100, drift: (f % 3) - 1, boost: f > 2 } }).filter(s => Number.isFinite(s.x + s.y + s.z + s.a))
 
-/** Every three moves in a row, with how long each was held. Two people never share many; a copy shares most, wherever it was nudged or shifted. */
-export const movesOf = (text: string) => { const p = text.split(','), out = new Set<string>(); for (let i = 2; i < p.length; i++) out.add(p[i - 2] + ' ' + p[i - 1] + ' ' + p[i]); return out }
-export const sameHand = (a: Set<string>, b: Set<string>) => {
-  const [few, many] = a.size < b.size ? [a, b] : [b, a]
-  let same = 0
-  for (const v of few) if (many.has(v)) same++
-  return few.size > 8 && same > few.size * 0.3
+/** At most this many prints are kept of one run, so a run can never take more than a few kilobytes. */
+const PRINTS = 1024
+/** Every three moves in a row, with how long each was held, as sorted hashes. Of a long run only the smallest are kept: the same ones for any two runs that share them. */
+export const movesOf = (text: string) => {
+  const p = text.split(','), all = new Set<number>()
+  for (let i = 2; i < p.length; i++) { let h = 2166136261; for (const c of `${p[i - 2]} ${p[i - 1]} ${p[i]}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 15; all.add(Math.imul(h, 2246822519) >>> 0) }
+  return Uint32Array.from(all).sort().slice(0, PRINTS)
+}
+/** Two people never share many of these; a copy shares most, wherever it was nudged or shifted. */
+export const sameHand = (a: Uint32Array, b: Uint32Array) => {
+  // beyond the last print of a cut-off run nothing is known about it
+  const end = Math.min(a.length < PRINTS ? Infinity : a[a.length - 1], b.length < PRINTS ? Infinity : b[b.length - 1])
+  let i = 0, j = 0, same = 0
+  while (i < a.length && j < b.length && a[i] <= end && b[j] <= end) { if (a[i] === b[j]) { same++; i++; j++ } else if (a[i] < b[j]) i++; else j++ }
+  while (i < a.length && a[i] <= end) i++
+  while (j < b.length && b[j] <= end) j++
+  const few = Math.min(i, j)
+  return few > 8 && same > few * 0.3
 }
 
 /** Drives a tape again. Ticks to the finish, or null when it never gets there. */

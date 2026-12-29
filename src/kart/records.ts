@@ -10,7 +10,7 @@ export type Outcome = { ms: number; rank: number; best: boolean; held: boolean; 
 export class Records {
   private tickets = new Map<string, Ticket>()
   private boards: Standing['boards'] = {}; private skew = 0; private phase: Standing['phase'] = 'open'; private waiting = 0
-  private tab = 'total'; private joined = ''
+  private tab = 'total'; private joined = ''; private asked = ''
   private hear = new Map<string, (o: Outcome | string) => void>()
   stale = false
 
@@ -26,13 +26,13 @@ export class Records {
 
   /** Gets a nickname on the boards. Returns why not, or ''. */
   async join(name: string) {
-    if (name === this.joined) return ''
+    if (name === this.asked) return ''
     if (!token.get()) token.set(newToken())
     const a = await ask({ t: 'join', nick: name, token: token.get() }, 12_000).catch(() => null)
     if (!a) return '서버와 연결이 안 돼요. 기록은 이 기기에만 남아요.'
     if (a.t === 'nope') return a.why
     if (a.t !== 'welcome' || !this.take(a)) return ''
-    this.joined = a.nick; nick.set(a.nick)
+    this.joined = a.nick; this.asked = name; nick.set(a.nick)
     $('mycode').hidden = false; $('mycode').replaceChildren('상품 확인 코드 ', Object.assign(document.createElement('b'), { textContent: a.code }), ' 1등이면 이 코드로 본인을 확인해요. 적어 두고 남에게 보여 주지 마세요.')
     for (const t of a.next) this.tickets.set(t.mode, t)
     this.show(); void this.flush()
@@ -41,8 +41,8 @@ export class Records {
   async poll() { const a = await ask({ t: 'boards' }, 5000).catch(() => null); if (a?.t === 'boards') this.take(a); if (unsent()) void this.flush() }
 
   /** A ticket for this start, or null for a run that stays off the boards. */
-  start(mode: string, startsAt: number) {
-    if (!this.joined || this.closed || this.stale) return null
+  start(name: string, mode: string, startsAt: number) {
+    if (!this.joined || name !== this.asked && name !== this.joined || this.closed || this.stale) return null
     const t = this.tickets.get(mode)
     if (!t) { void this.refill(mode); return null }
     this.tickets.delete(mode); void this.refill(mode)
@@ -55,7 +55,7 @@ export class Records {
     this.hear.set(run, told); keep({ run, trace, mode, worth: -ms }); void this.flush()
   }
   private async flush() {
-    const failed = await sendKept(r => { if (this.take(r)) this.tell(r.run, { ms: r.ms, rank: r.rank, best: r.saved && r.best === r.ms, held: r.held, saved: r.saved }); for (const t of r.next) if (!this.tickets.has(t.mode)) this.tickets.set(t.mode, t) }, (run, why) => this.tell(run, why))
+    const failed = await sendKept(r => { this.take(r); this.tell(r.run, { ms: r.ms, rank: r.rank, best: r.saved && r.best === r.ms, held: r.held, saved: r.saved }); if (!this.stale) for (const t of r.next) if (!this.tickets.has(t.mode)) this.tickets.set(t.mode, t) }, (run, why) => this.tell(run, why))
     // whatever is still here has not been answered; saying so once is enough
     if (failed) for (const run of [...this.hear.keys()]) this.tell(run, '')
   }

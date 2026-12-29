@@ -90,9 +90,16 @@ test('nobody can win with what the ghosts show: no buttons in it, and a copied r
 
 test('stored runs are read once, not for every new one, so live races are not held up', () => {
   let reads = 0
-  const judge = new Laps(), others = Array.from({ length: 50 }, (_, i) => ({ run: `r${i}`, get trace() { reads++; return quick.short.text } }))
+  const judge = new Laps(), others = Array.from({ length: 50 }, (_, i) => ({ run: `r${i}`, trace: () => { reads++; return quick.short.text } }))
   for (let i = 0; i < 5; i++) expect(judge.copied(slow.short.text, others)).toBe(false)
   expect(reads).toBe(50)
+})
+
+test('what is remembered of a run stays small however much it steers', () => {
+  const noisy = (seed: number) => writeTape(Array.from({ length: 20_000 }, (_, n) => ({ ...slow.short.tape[0], steer: ((n * 7919 + seed * 104_729) % 31) - 15 })))
+  const prints = movesOf(noisy(1))
+  expect(prints.byteLength).toBeLessThanOrEqual(4096)
+  expect(sameHand(prints, movesOf(noisy(1)))).toBe(true)
 })
 
 test('records driven under older rules leave the boards', () => {

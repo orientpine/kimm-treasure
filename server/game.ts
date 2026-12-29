@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import { cleanNick, GRACE_MS, MAX_AGO_MS, MAX_RUN_MS, MAX_TRACE, type Answer, type Ask, type Boards, type Sealed, type Standing, type Ticket } from '../shared/rules'
-import type { Store, Ticket as Issued } from './store'
+import type { Kept, Store, Ticket as Issued } from './store'
 
 const CLOCK_SLACK_MS = 300
 /** A start signal is dated by its arrival, so a slow one makes the run look later than it was. Up to the longest a phone waits for an answer, that is doubt and not proof of being late. */
@@ -21,7 +21,7 @@ export type Judge = {
   /** Turns a stored run into something to race against that cannot be handed in again. Contests without ghosts leave it out. */
   ghost?: (mode: string, run: string, trace: string) => string
   /** Whether a run was copied from another player's. */
-  copied?: (trace: string, others: { run: string; trace: string }[]) => boolean
+  copied?: (trace: string, others: Kept[]) => boolean
   check: (t: Issued, trace: string, longest: number) => { ms: number; score: number; found: number } | string
 }
 

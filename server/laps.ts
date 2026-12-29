@@ -3,7 +3,7 @@ import { TICK } from '../shared/kart'
 import { movesOf, msOf, pathOf, readTape, rerun, RULES, sameHand } from '../shared/tape'
 import { track, tracks } from '../shared/tracks'
 import type { Judge } from './game'
-import type { Ticket } from './store'
+import type { Kept, Ticket } from './store'
 
 const MOST = MAX_RUN_MS / 1000 / TICK
 
@@ -21,11 +21,11 @@ export class Laps implements Judge {
     return p
   }
   /** Reading a stored tape is the slow part, and live races share this process, so what was read once is kept. */
-  private read = new Map<string, Set<string>>()
-  copied(trace: string, others: { run: string; trace: string }[]) {
+  private read = new Map<string, Uint32Array>()
+  copied(trace: string, others: Kept[]) {
     const mine = movesOf(trace)
-    if (this.read.size > 2000) this.read.clear()
-    return others.some(o => { let m = this.read.get(o.run); if (!m) this.read.set(o.run, m = movesOf(o.trace)); return sameHand(mine, m) })
+    if (this.read.size > 4000) this.read.clear()
+    return others.some(o => { let m = this.read.get(o.run); if (!m) this.read.set(o.run, m = movesOf(o.trace())); return sameHand(mine, m) })
   }
   check(t: Ticket, trace: string, longest: number) {
     const tape = readTape(trace, MOST)
