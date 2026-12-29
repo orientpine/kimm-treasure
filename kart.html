@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="robots" content="noindex,nofollow">
-<title>기계연 중장비 레이스 (시험판)</title>
-<meta name="description" content="굴착기, 트랙터, 지게차, 네 발 로봇으로 기계연 캠퍼스를 달려요. 여덟 대가 붙는 한 판 2분!">
+<title>기계연 레이스 (시험판)</title>
+<meta name="description" content="자기부상열차, 휴머노이드, 모핑휠 휠체어로 기계연 캠퍼스를 달려요. 여덟 대가 붙는 한 판 2분!">
 <meta property="og:type" content="website">
-<meta property="og:title" content="기계연 중장비 레이스 (시험판)">
-<meta property="og:description" content="굴착기, 트랙터, 지게차, 네 발 로봇으로 기계연 캠퍼스를 달려요. 여덟 대가 붙는 한 판 2분!">
+<meta property="og:title" content="기계연 레이스 (시험판)">
+<meta property="og:description" content="자기부상열차, 휴머노이드, 모핑휠 휠체어로 기계연 캠퍼스를 달려요. 여덟 대가 붙는 한 판 2분!">
 <meta property="og:image" content="https://ori0a83.taila51692.ts.net/kimm-kart-test/og-kart.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -40,17 +40,16 @@
 <div id="note" role="status"></div>
 <div id="wait" role="status" hidden></div>
 <main id="menu">
-  <h1>기계연 중장비 레이스</h1>
+  <h1>기계연 레이스</h1>
   <p id="how"></p>
   <ol id="results" hidden></ol>
   <div id="modes" class="choose" role="group" aria-label="달리기 방식"><button type="button" value="party">같이 달리기<small>여덟 대, 아이템</small></button><button type="button" value="solo">기록전<small>혼자, 아이템 없음</small></button></div>
-  <div id="courses" class="choose" role="group" aria-label="코스"><button type="button" value="short">본관 한 바퀴<small>세 바퀴, 1분 20초쯤</small></button><button type="button" value="long">언덕과 흙길<small>두 바퀴, 2분쯤</small></button></div>
-  <div id="machines" class="choose four" role="group" aria-label="탈것 (성능은 모두 같아요)"></div>
+  <div id="garage"><div id="machines" role="group" aria-label="탈것 (성능은 모두 같아요)"></div><p id="about"></p></div>
   <input id="nick" maxlength="10" autocomplete="off" placeholder="닉네임 (안 써도 돼요)" aria-label="닉네임">
   <p id="why" role="alert"></p>
   <div id="ghosts" class="choose four" role="group" aria-label="유령 차" hidden><button type="button" value="top">1등<small>유령 차</small></button><button type="button" value="above">바로 위<small>유령 차</small></button><button type="button" value="mine">내 최고<small>유령 차</small></button><button type="button" value="none">없음<small>혼자</small></button></div>
   <button id="go" type="button" disabled>준비 중</button>
-  <section id="ranks"><h2>기록전 순위</h2><p id="prize"><b>1월 3일 23:59까지 기록전 총 순위 1등에게 스타벅스 상품권</b><small>개인이 여는 비공식 행사예요. 자동 운전 같은 부정 기록은 빼고, 사람이 확인한 뒤 확정해요. 시험판 기록은 정식으로 열 때 지워져요.</small></p><p id="mycode" hidden></p><p id="due"></p><div id="tabs"></div><ol id="board"></ol></section>
+  <section id="ranks"><h2>기록전 순위</h2><p id="prize"><b>1월 3일 23:59까지 기록전 1등에게 스타벅스 상품권</b><small>개인이 여는 비공식 행사예요. 자동 운전 같은 부정 기록은 빼고, 사람이 확인한 뒤 확정해요. 시험판 기록은 정식으로 열 때 지워져요.</small></p><p id="mycode" hidden></p><p id="due"></p><ol id="board"></ol></section>
   <button id="mute" type="button"></button>
   <p class="fine"><b>한국기계연구원 공식 서비스가 아니라 개인이 만든 비공식 게임이에요.</b><br>지도 자료 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 기여자</a> · 높이 자료 Copernicus DEM GLO-30 © DLR e.V. 2010-2014, © Airbus Defence and Space GmbH 2014-2018, 유럽연합·ESA의 COPERNICUS 제공</p>
 </main>

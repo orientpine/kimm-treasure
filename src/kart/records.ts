@@ -10,11 +10,11 @@ export type Outcome = { ms: number; rank: number; best: boolean; held: boolean; 
 export class Records {
   private tickets = new Map<string, Ticket>()
   private boards: Standing['boards'] = {}; private skew = 0; private phase: Standing['phase'] = 'open'; private waiting = 0
-  private tab = 'total'; private joined = ''; private asked = ''
+  private joined = ''; private asked = ''
   private hear = new Map<string, (o: Outcome | string) => void>()
   stale = false
 
-  constructor(private tabs: [string, string][], private outdated: () => void) { this.show() }
+  constructor(private mode: string, private outdated: () => void) { this.show() }
 
   private take(s: Standing) {
     if (s.map !== RULES) { this.stale = true; this.outdated(); return false }
@@ -63,10 +63,9 @@ export class Records {
   async ghost(mode: string, who: 'top' | 'above') { const a = await ask({ t: 'ghost', mode, who, token: token.get() }, 6000).catch(() => null); return a?.t === 'ghost' ? a : null }
 
   private show() {
-    $('tabs').replaceChildren(...this.tabs.map(([id, name]) => { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: name }); b.setAttribute('aria-pressed', String(id === this.tab)); b.onclick = () => { this.tab = id; this.show() }; return b }))
-    const rows: Row[] = this.boards[this.tab] ?? []
-    $('board').replaceChildren(...(rows.length ? rows.map((r, i) => { const li = document.createElement('li'); if (r.nick === this.joined) li.className = 'me'; li.append(`${i + 1}위 `, Object.assign(document.createElement('b'), { textContent: r.nick }), Object.assign(document.createElement('span'), { textContent: secs(r.ms ?? 0) })); return li }) : [Object.assign(document.createElement('li'), { textContent: this.tab === 'total' ? '두 코스를 모두 달린 사람이 아직 없어요.' : '아직 기록이 없어요.' })]))
+    const rows: Row[] = this.boards[this.mode] ?? []
+    $('board').replaceChildren(...(rows.length ? rows.map((r, i) => { const li = document.createElement('li'); if (r.nick === this.joined) li.className = 'me'; li.append(`${i + 1}위 `, Object.assign(document.createElement('b'), { textContent: r.nick }), Object.assign(document.createElement('span'), { textContent: secs(r.ms ?? 0) })); return li }) : [Object.assign(document.createElement('li'), { textContent: '아직 기록이 없어요. 첫 1등을 노려 봐요!' })]))
     const left = DEADLINE - Date.now() - this.skew, d = Math.floor(left / 864e5), h = Math.floor(left / 36e5) % 24
-    $('due').textContent = this.phase === 'final' ? (this.waiting ? '대회가 끝났어요. 확인 중인 기록이 있어요.' : '대회가 끝났어요.') : this.closed ? '마감됐어요. 늦게 오는 기록을 0시 9분까지 모아요.' : `1월 3일 23:59 마감(${d ? `${d}일 ` : ''}${h}시간 남음). 총 순위는 두 코스 최고 기록의 합이에요.`
+    $('due').textContent = this.phase === 'final' ? (this.waiting ? '대회가 끝났어요. 확인 중인 기록이 있어요.' : '대회가 끝났어요.') : this.closed ? '마감됐어요. 늦게 오는 기록을 0시 9분까지 모아요.' : `1월 3일 23:59 마감(${d ? `${d}일 ` : ''}${h}시간 남음). 가장 빠른 기록 하나로 겨뤄요.`
   }
 }

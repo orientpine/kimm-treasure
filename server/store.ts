@@ -21,9 +21,8 @@ export type Ticket = { run: string; pid: string; mode: string; issuedAt: number;
 
 export class Store {
   private db: Database
-  /** whole: the overall board adds up best times and lists only those who finished every mode, instead of adding points. */
   /** key: when given, only runs driven under these exact rules count; older ones stay in the file but off the boards. */
-  constructor(path: string, private modes = MODES, private whole = false, private key = '') {
+  constructor(path: string, private modes = MODES, private key = '') {
     this.db = new Database(path, { create: true })
     this.db.exec(`PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
       CREATE TABLE IF NOT EXISTS players(pid TEXT PRIMARY KEY, nick TEXT NOT NULL, flat TEXT NOT NULL UNIQUE, code_hash TEXT NOT NULL, at INTEGER NOT NULL);
@@ -117,21 +116,22 @@ export class Store {
       (SELECT *, row_number() OVER (PARTITION BY pid ORDER BY ${order}) n FROM runs WHERE mode=? ${this.valid()}) b JOIN players p USING(pid) WHERE n=1 ORDER BY ${order.replaceAll('score', 'b.score').replaceAll('ms ', 'b.ms ').replaceAll('at ', 'b.at ')}`).all(mode)
   }
 
+  /** The overall board: points added up over all modes, or simply the board when there is one mode. */
   private total(): (Row & { pid: string })[] {
-    const sum = new Map<string, Row & { pid: string; ms: number; modes: number }>()
+    if (this.modes.length === 1) return this.full(this.modes[0])
+    const sum = new Map<string, Row & { pid: string }>()
     for (const mode of this.modes) for (const r of this.full(mode)) {
-      const s = sum.get(r.pid) ?? { pid: r.pid, nick: r.nick, score: 0, ms: 0, modes: 0, at: 0 }
-      s.score += r.score; s.ms += r.ms ?? 0; s.modes++
+      const s = sum.get(r.pid) ?? { pid: r.pid, nick: r.nick, score: 0, at: 0 }
+      s.score += r.score
       s.at = Math.max(s.at, r.at)
       sum.set(r.pid, s)
     }
-    if (this.whole) return [...sum.values()].filter(s => s.modes === this.modes.length).sort((a, b) => a.ms - b.ms || a.at - b.at)
-    return [...sum.values()].map(({ ms: _, ...s }) => s).sort((a, b) => b.score - a.score || a.at - b.at)
+    return [...sum.values()].sort((a, b) => b.score - a.score || a.at - b.at)
   }
 
   boards(): Boards {
     const strip = (rows: (Row & { pid: string })[]) => rows.slice(0, 20).map(({ nick, score, ms, at }) => (ms === undefined ? { nick, score, at } : { nick, score, ms, at }))
-    return Object.fromEntries([['total', strip(this.total())], ...this.modes.map(m => [m, strip(this.full(m))])])
+    return Object.fromEntries([...(this.modes.length > 1 ? [['total', strip(this.total())] as const] : []), ...this.modes.map(m => [m, strip(this.full(m))])])
   }
 
   /** The kept runs of everyone else in this mode, fastest first. A trace is only read when asked for. */
@@ -146,7 +146,7 @@ export class Store {
   rank(pid: string, mode: string) { return this.full(mode).findIndex(r => r.pid === pid) + 1 }
 
   winners() {
-    return this.total().slice(0, 5).map((r, i) => ({ place: i + 1, nick: r.nick, score: r.score, ...(this.whole ? { seconds: (r.ms ?? 0) / 1000 } : {}), bestRuns: this.proof(r.pid) }))
+    return this.total().slice(0, 5).map((r, i) => ({ place: i + 1, nick: r.nick, score: r.score, ...(this.modes.length === 1 ? { seconds: (r.ms ?? 0) / 1000 } : {}), bestRuns: this.proof(r.pid) }))
   }
 
   /** The runs that make up the top five totals, so a person can look at one and turn it down. */

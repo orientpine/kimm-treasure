@@ -31,6 +31,8 @@ export type Feel = {
   driftTurn: number; driftSteer: number
   /** Seconds of drift that fill boost levels one, two and three, and what each gives. */
   charge: [number, number, number]; boost: [number, number, number]
+  /** How much of that charging is left where the road does not bend the way of the drift, so that weaving down a straight never pays. */
+  straight: number
   boostTop: number; boostAccel: number; hop: number
   /** Boost for pressing drift in the air and landing it. */
   trick: number
@@ -39,7 +41,7 @@ export type Feel = {
 }
 export const FEEL: Feel = {
   top: 26, accel: 17, grass: 0.58, turnSlow: 2.6, turnFast: 1.6, grip: 12, slide: 2.1, driftTurn: 1.35, driftSteer: 1.15,
-  charge: [0.55, 1.15, 1.9], boost: [0.5, 1.15, 2.0], boostTop: 1.38, boostAccel: 60, hop: 3.4, trick: 0.8, guide: 0.9,
+  charge: [0.275, 0.575, 0.95], boost: [0.5, 1.15, 2.0], straight: 0.15, boostTop: 1.38, boostAccel: 60, hop: 3.4, trick: 0.8, guide: 0.9,
 }
 
 /** steer is -15 (full left) to 15 (full right), so that a finger and a server agree on it exactly. */
@@ -102,6 +104,14 @@ export const follow = (t: Track, k: Kart) => {
 export const speedOf = (k: Kart) => len(k.vx, k.vz)
 export const level = (f: Feel, charge: number) => (charge >= f.charge[2] ? 3 : charge >= f.charge[1] ? 2 : charge >= f.charge[0] ? 1 : 0)
 
+/** 1 where the road curves the way the kart is drifting, from a radius of about 100 m down; least on a straight or against the bend. */
+const bent = (t: Track, k: Kart, least: number) => {
+  const n = t.line.length
+  let b = 0
+  for (let j = -2; j <= 4; j++) b += t.line[(k.at + j + n) % n].bend
+  return clamp((-b * k.drift) / 7 / 0.01, least, 1)
+}
+
 export const step = (t: Track, f: Feel, k: Kart, input: Input) => {
   const dt = TICK, steer = clamp(input.steer, -15, 15) / 15
   k.hit = 0; k.land = 0; k.spark = 0
@@ -127,7 +137,7 @@ export const step = (t: Track, f: Feel, k: Kart, input: Input) => {
   if (k.drift) {
     const into = steer * k.drift
     turn = -k.drift * (f.driftTurn + f.driftSteer * into)
-    if (ground) k.charge += dt * (into > 0.3 ? 1.25 : into < -0.3 ? 0.7 : 1)
+    if (ground) k.charge += dt * (into > 0.3 ? 1.25 : into < -0.3 ? 0.7 : 1) * bent(t, k, f.straight)
   } else turn = -steer * (f.turnSlow + (f.turnFast - f.turnSlow) * clamp(fwd / f.top, 0, 1)) * clamp(fwd / 5, 0, 1)
   if (stunned) turn *= 0.2
   if (!k.drift && ground && f.guide) {

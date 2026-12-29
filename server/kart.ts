@@ -1,6 +1,6 @@
 import { gzipSync } from 'node:zlib'
 import type { ServerWebSocket } from 'bun'
-import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { DEADLINE } from '../shared/rules'
 import { Door, MAX_BYTES, type Asker } from './door'
@@ -12,13 +12,15 @@ import { Store } from './store'
 /** The machine race on its own: another process, another folder, nothing shared with the treasure game or its records. */
 const TRIAL = '/kimm-kart-test'
 /** Where the public page asks. It answers questions and carries races but hands out no pages: the only one here is the trial build. */
-const REAL = '/kimm-kart'
+const REAL = '/kimm-kart', PAGE = 'https://orientpine.github.io/kimm-treasure/'
 const DIST = process.env.DIST_DIR ?? join(import.meta.dir, '../dist-kart')
 const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', webp: 'image/webp', jpg: 'image/jpeg', hdr: 'application/octet-stream', glb: 'model/gltf-binary' }
 
 const DATA = process.env.DATA_DIR ?? join(import.meta.dir, '../data-kart')
 mkdirSync(DATA, { recursive: true })
-const laps = new Laps(), store = new Store(join(DATA, 'kart.sqlite'), laps.modes, true, laps.key)
+/** deploy/open.sh leaves this file among the records of the contest. */
+const CONTEST = existsSync(join(DATA, 'contest'))
+const laps = new Laps(), store = new Store(join(DATA, 'kart.sqlite'), laps.modes, laps.key)
 // stored runs are read here, before anyone is racing
 for (const mode of laps.modes) laps.copied('', store.others(mode, ''))
 const door = new Door(new Game(store, laps, Number(process.env.DEADLINE_MS ?? DEADLINE)))
@@ -56,8 +58,10 @@ const server = Bun.serve<Sock>({
     const { pathname } = new URL(req.url), none = { 'X-Robots-Tag': 'noindex, nofollow' }
     const base = [TRIAL, REAL].find(b => pathname === b || pathname.startsWith(`${b}/`))
     if (!base) return new Response('not found', { status: 404, headers: none })
-    if (pathname === TRIAL) return new Response(null, { status: 302, headers: { ...none, Location: `${TRIAL}/` } })
     if (pathname === `${base}/health`) return Response.json({ ok: true }, { headers: none })
+    // once the contest is open, links to the trial lead there, and a trial page still open on a phone gets no line
+    if (base === TRIAL && CONTEST) return new Response(null, { status: 302, headers: { ...none, Location: PAGE } })
+    if (pathname === TRIAL) return new Response(null, { status: 302, headers: { ...none, Location: `${TRIAL}/` } })
     if (pathname === `${base}/race` || pathname === `${base}/ws`) {
       if (!ORIGINS.test(req.headers.get('origin') ?? '')) return new Response('origin', { status: 403, headers: none })
       const from = req.headers.get('x-forwarded-for') ?? 'local'

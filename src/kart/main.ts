@@ -3,9 +3,10 @@ import { FEEL, IDLE, level, speedOf, TICK, wrap, type Input } from '../../shared
 import { pilot } from '../../shared/pilot'
 import type { Entry } from '../../shared/wire'
 import { ITEMS, Race, type Happening, type Item, type Racer } from '../../shared/race'
+import { MACHINES } from '../../shared/machines'
 import { drive, RIVALS } from '../../shared/rival'
 import { msOf, PACE, RULES, readPath, readTape, writeTape, type Spot } from '../../shared/tape'
-import { clearRoad, track } from '../../shared/tracks'
+import { clearRoad, tracks } from '../../shared/tracks'
 import { aboveKeyboard } from '../keyboard'
 import { base } from '../net'
 import { quality } from '../quality'
@@ -15,7 +16,6 @@ import { openWorld } from '../world'
 import { Avatar } from './avatar'
 import { Controls } from './controls'
 import { LOOK } from './look'
-import { NAMES } from './machines'
 import { Chart } from './chart'
 import { Link } from './link'
 import { Motor } from './noise'
@@ -27,7 +27,7 @@ import { ICON, Things } from './things'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const query = new URLSearchParams(location.search), go = $<HTMLButtonElement>('go')
-const course = track(query.get('course') ?? 'short')
+const course = tracks[0]
 const feel = FEEL, look = LOOK
 const saved = (k: string, d: string) => { try { return localStorage.getItem('kart-' + k) ?? d } catch { return d } }
 const save = (k: string, v: string) => { try { localStorage.setItem('kart-' + k, v) } catch { /* private windows may refuse */ } }
@@ -54,14 +54,14 @@ aboveKeyboard()
 const controls = new Controls($('wheel'), $('drift'), $('item'), $('touch'))
 const LIGHTS = 180, SEATS = 8
 let ME = 0, link: Link | null = null, goAt = 0
-let motor: Motor | null = null, mode: 'party' | 'solo' = saved('mode', 'party') === 'solo' ? 'solo' : 'party', kind = Number(saved('machine', '0')) % 4
+let motor: Motor | null = null, mode: 'party' | 'solo' = saved('mode', 'party') === 'solo' ? 'solo' : 'party', kind = Number(saved('ride', '0')) % MACHINES.length
 let race: Race, me: Racer, avatars: Avatar[] = [], mine: Avatar, things: Things
 let input: Input = IDLE, waiting = 0, running = false, over = false
 let tape: Input[] = [], replay: Input[] | null = null, lapAt = 0, best = Infinity, shown = 0
 const auto = __LAB__ && query.has('auto')
 /** Time trials: the run's ticket, and the ghost driven beside it from its own tape in a race of its own. */
 let ticket: string | null = null, ghost: { race: Race; avatar: Avatar; tape: Input[]; path: Spot[] } | null = null, chosen = saved('ghost', 'top')
-const records = new Records([['total', '총 순위'], ['short', '본관'], ['long', '언덕']], () => { if (!running || over) { $('why').textContent = '새 판이 나왔어요. 다시 받아 주세요.'; go.textContent = '다시 받기'; go.disabled = false; go.onclick = () => location.reload() } })
+const records = new Records(course.id, () => { if (!running || over) { $('why').textContent = '새 판이 나왔어요. 다시 받아 주세요.'; go.textContent = '다시 받기'; go.disabled = false; go.onclick = () => location.reload() } })
 
 /** Puts everyone on the grid: the list from the server, or computers drawn here. */
 const setup = (list?: Entry[], seed = (Math.random() * 1e9) | 0) => {
@@ -74,11 +74,11 @@ const setup = (list?: Entry[], seed = (Math.random() * 1e9) | 0) => {
   if (list) for (const e of list) race.join(e.id, e.nick, e.kind, e.slot)
   else {
     ME = 0
-    if (mode === 'party') for (let i = 1; i < SEATS; i++) race.join(i, names[i], i % 4, i - 1)
+    if (mode === 'party') for (let i = 1; i < SEATS; i++) race.join(i, names[i], i % MACHINES.length, i - 1)
     race.join(ME, nick() || '나', kind, mode === 'party' ? SEATS - 1 : 0)
   }
   me = race.find(ME)!
-  avatars = race.racers.map(r => new Avatar(r, scene, r.id !== ME)); mine = avatars.find(a => a.racer === me)!
+  avatars = race.racers.map(r => new Avatar(r, course, scene, r.id !== ME)); mine = avatars.find(a => a.racer === me)!
   things = new Things(scene, race)
   camA = me.k.a; camY = me.k.y
 }
@@ -133,7 +133,7 @@ const alone = async () => {
   race0()
   goAt = performance.now() + LIGHTS * TICK * 1000
   const mine = g && 'tape' in g ? readTape(g.tape, 60 * 600) ?? [] : [], path = g?.path ? readPath(g.path) : []
-  if (g && mine.length + path.length) { const r = new Race(course, 1, false), who = r.join(99, g.nick, 3 - (kind % 4), 0); ghost = { race: r, avatar: new Avatar(who, scene, true, true), tape: mine, path } }
+  if (g && mine.length + path.length) { const r = new Race(course, 1, false), who = r.join(99, g.nick, (kind + 1) % MACHINES.length, 0); ghost = { race: r, avatar: new Avatar(who, course, scene, true, true), tape: mine, path } }
   // a run no thumb has driven gets no ticket
   ticket = auto || replay ? null : records.start(nick(), course.id, goAt)
   say(ticket ? '기록전! 순위에 올라가요' : records.closed ? '마감 뒤라 연습이에요' : nick() ? '연결이 약해 연습이에요' : '닉네임을 쓰면 순위에 올라가요', 2400)
@@ -321,13 +321,18 @@ const pick = (box: string, now: () => string, act: (v: string) => void) => {
   show()
 }
 $<HTMLInputElement>('nick').value = saved('nick', ''); $('nick').addEventListener('change', () => save('nick', nick()))
-$('machines').replaceChildren(...NAMES.map((n, i) => Object.assign(document.createElement('button'), { type: 'button', value: String(i), textContent: n })))
-pick('machines', () => String(kind), v => { kind = Number(v); save('machine', v); if (go.disabled || link) return; running = false; setup() })
+$('machines').replaceChildren(...MACHINES.map((m, i) => { const b = Object.assign(document.createElement('button'), { type: 'button', value: String(i) }), face = document.createElement('i'); face.style.backgroundPositionX = `${(i / (MACHINES.length - 1)) * 100}%`; b.append(face, m.name); return b }))
+const about = () => {
+  const m = MACHINES[kind], b = $('machines').children[kind] as HTMLElement
+  $('about').replaceChildren(Object.assign(document.createElement('b'), { textContent: m.made ? `기계연 ${m.made}년` : '중장비' }), ` ${m.what}`)
+  $('machines').scrollTo({ left: b.offsetLeft - ($('machines').clientWidth - b.offsetWidth) / 2, behavior: 'smooth' })
+}
+pick('machines', () => String(kind), v => { kind = Number(v); save('ride', v); about(); if (go.disabled || link) return; running = false; setup() })
+about()
 const modes = () => { $('ghosts').hidden = mode !== 'solo' }
 pick('modes', () => mode, v => { if (readying) return; mode = v as typeof mode; save('mode', v); modes() })
 pick('ghosts', () => chosen, v => { chosen = v; save('ghost', v) })
 modes()
-pick('courses', () => course.id, v => { if (v !== course.id) { const u = new URL(location.href); u.searchParams.set('course', v); location.replace(u) } })
 $('how').innerHTML = quality.phone ? '저절로 달려요. <b>왼쪽 엄지</b>로 방향, <b>오른쪽을 누른 채</b> 돌면 미끄러지고, 떼면 <b>부스터!</b>' : '방향키나 WASD로 방향, <b>스페이스를 누른 채</b> 돌면 미끄러지고, 떼면 <b>부스터!</b> 아이템은 <b>시프트</b>'
 const label = () => { $('mute').textContent = soundOn() ? '소리 끄기' : '소리 켜기' }
 $('mute').onclick = () => { toggleSound(); label() }; label()

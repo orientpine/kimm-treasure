@@ -27,7 +27,7 @@ bun server/winners.ts 보기 <판>   # 달린 자취를 다시 돌려 보기
 bun server/winners.ts 넣기 <판>   # 확인한 판을 순위에 넣기 (빼기 <판>은 거절하거나 순위에서 빼기)
 ```
 
-중장비 레이스(`kart.html`, `src/kart/`, `server/kart.ts`)는 점수 서버를 따로 씁니다.
+기계연 레이스(`kart.html`, `src/kart/`, `server/kart.ts`)는 점수 서버를 따로 씁니다.
 
 ```sh
 bash deploy/kart-test.sh          # 시험판 설치·갱신

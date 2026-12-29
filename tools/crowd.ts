@@ -10,7 +10,7 @@ const gaps: number[] = [], lags: number[] = [], waits: number[] = [], refused: R
 let raced = 0, finished = 0, dropped = 0, together = 0, bytes = 0
 
 const one = (i: number) => new Promise<void>(end => {
-  const born = performance.now(), ws = new WebSocket(url, { headers: { origin } } as never), t = tracks[i % 3 ? 0 : 1]
+  const born = performance.now(), ws = new WebSocket(url, { headers: { origin } } as never), t = tracks[0]
   ws.binaryType = 'arraybuffer'
   let skew = 0, lag = Infinity, last = 0, loop: Timer | null = null, racing = false, over = false
   const pings = setInterval(() => ws.readyState === 1 && ws.send(JSON.stringify({ t: 'ping', at: performance.now() })), 1000), stop = setTimeout(() => ws.close(), Number(limit) * 1000)

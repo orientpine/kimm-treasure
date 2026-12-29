@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Opens the race to everyone at the public address, updates it, or puts the old page back.
-#   bash deploy/open.sh --yes      open: installs the server, backs up, empties the trial records, adds the score path, publishes, closes the trial path
+#   bash deploy/open.sh --yes      open: installs the server, backs up, empties the trial records, adds the score path, publishes; the trial address leads to the page from then on
 #   bash deploy/open.sh --update   while open: installs the server and publishes the page again; records stay, unless the driving or a course changed;
 #                                  then it stops, and --update --empty-boards goes ahead: older runs stay in the file but leave the boards
-#   bash deploy/open.sh --undo     back, also after an opening that stopped halfway: publishes the page that was there before, reopens the trial path, closes the score path
+#   bash deploy/open.sh --undo     back, also after an opening that stopped halfway: publishes the page that was there before, brings the trial back, closes the score path
 #   bash deploy/open.sh --build    only builds dist-open
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -57,7 +57,6 @@ case "${1:-}" in
   for _ in $(seq 40); do curl -fsS -m 3 https://ori0a83.taila51692.ts.net/kimm-kart/health >/dev/null 2>&1 && break; sleep .5; done
   curl -fsS -m 3 https://ori0a83.taila51692.ts.net/kimm-kart/health; echo
   bash deploy/page.sh dist-open
-  shut /kimm-kart-test
   touch "$b/done"
   echo "열었어요. 백업 $b"; echo "되돌리기: cd $PWD && bash deploy/open.sh --undo" ;;
 --undo)

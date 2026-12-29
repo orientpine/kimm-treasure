@@ -19,7 +19,7 @@ const ask = async (...words: string[]) => new Response(Bun.spawn(['bun', join(im
 
 test('the prize desk names the winner of both courses, drives the runs again and knows the code', async () => {
   let now = 1000
-  const laps = new Laps(), store = new Store(join(data, 'kart.sqlite'), laps.modes, true, laps.key), game = new Game(store, laps, DEADLINE, () => now), w = game.answer({ t: 'join', nick: '일등이' }) as Welcome
+  const laps = new Laps(), store = new Store(join(data, 'kart.sqlite'), laps.modes, laps.key), game = new Game(store, laps, DEADLINE, () => now), w = game.answer({ t: 'join', nick: '일등이' }) as Welcome
   let total = 0
   for (const t of tracks) {
     const k = spawn(t, 0), tape: Input[] = []

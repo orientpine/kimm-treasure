@@ -19,7 +19,7 @@ const line = (path: string, from: string, say: object, as = ''): Line => {
   ws.onopen = () => ws.send(JSON.stringify(say))
   return { ws, first: new Promise(done => { ws.onmessage = e => done(String(e.data)) }), closed: new Promise(done => { ws.onclose = e => done({ code: e.code, reason: e.reason }) }) }
 }
-const enter = (from: string, n = 0) => line('/race', from, { t: 'join', course: 'short', nick: `손님${n}`, kind: 0 })
+const enter = (from: string, n = 0) => line('/race', from, { t: 'join', course: 'long', nick: `손님${n}`, kind: 0 })
 
 test('the page is served, kept out of search engines, and nothing beside it', async () => {
   const page = await fetch(`http://${at}/`)
@@ -35,7 +35,7 @@ test('the page is served, kept out of search engines, and nothing beside it', as
 test('another site cannot open a line', async () => {
   expect((await enterFrom('https://evil.example').closed).code).not.toBe(1000)
 })
-const enterFrom = (as: string) => line('/race', '5.5.5.5', { t: 'join', course: 'short', nick: '손님', kind: 0 }, as)
+const enterFrom = (as: string) => line('/race', '5.5.5.5', { t: 'join', course: 'long', nick: '손님', kind: 0 }, as)
 
 test('one address holds twelve race lines, still gets its questions answered, and a freed place can be taken again', async () => {
   const all = Array.from({ length: 12 }, (_, i) => enter('9.9.9.9', i))
@@ -65,4 +65,17 @@ test('a line that talks too much at once is cut', async () => {
   await l.first
   l.ws.send('x'.repeat(5000))
   expect((await l.closed).code).toBe(1009)
+})
+
+test('once the contest is open, trial links lead to the real page and a trial page left open gets no line', async () => {
+  const data = join(box, 'contest'); mkdirSync(data); writeFileSync(join(data, 'contest'), 'rules')
+  const p = Bun.spawn(['bun', join(import.meta.dir, '../server/kart.ts')], { env: { ...process.env, PORT: '0', SOCKET: '', DATA_DIR: data, DIST_DIR: join(box, 'dist') }, stdout: 'pipe', stderr: 'inherit' })
+  let there = ''
+  for await (const text of p.stdout.pipeThrough(new TextDecoderStream())) { const m = text.match(/kart on (127\.0\.0\.1:\d+)/); if (m) { there = `http://${m[1]}`; break } }
+  for (const path of ['', '/', '/race', '/ws', '/kart.html']) {
+    const r = await fetch(`${there}/kimm-kart-test${path}`, { redirect: 'manual' })
+    expect([r.status, r.headers.get('location')]).toEqual([302, 'https://orientpine.github.io/kimm-treasure/'])
+  }
+  for (const path of ['/kimm-kart-test/health', '/kimm-kart/health']) expect((await fetch(there + path)).status).toBe(200)
+  p.kill()
 })

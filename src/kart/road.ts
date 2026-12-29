@@ -81,7 +81,7 @@ export const road = (t: Track, tex: Textures) => {
     for (let x = 0; x < 1024; x += 48) if (x < 190 || x > 800) { g.fillStyle = (x / 48) % 2 ? '#ffb400' : '#15181d'; g.beginPath(); g.moveTo(x, 96); g.lineTo(x + 30, 0); g.lineTo(x + 78, 0); g.lineTo(x + 48, 96); g.fill() }
     const x = new THREE.CanvasTexture(c); x.colorSpace = THREE.SRGBColorSpace; return x
   }
-  for (const [i, text] of [[0, '출발 · 도착'], [Math.round(n / 3), '기계연 중장비 레이스'], [Math.round((n * 2) / 3), '조금만 더!']] as const) {
+  for (const [i, text] of [[0, '출발 · 도착'], [Math.round(n / 3), '기계연 레이스'], [Math.round((n * 2) / 3), '조금만 더!']] as const) {
     const s = t.line[i], yaw = Math.atan2(-s.dz, s.dx), w = s.edge + 1.3
     for (const o of [-1, 1]) truss.box(s.x - s.dz * o * w, s.y - 1, s.z + s.dx * o * w, 0.3, 6.6, 0.3, yaw, [0.75, 0.77, 0.8])
     const face = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.05, w * 2), [0, 1, 2, 3, 4, 5].map(k => new THREE.MeshStandardMaterial(k < 2 ? { map: sign(text), roughness: 0.6 } : { color: 0x333a44 })))

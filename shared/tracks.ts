@@ -17,7 +17,7 @@ const len = (x: number, z: number) => Math.sqrt(x * x + z * z)
 const milli = (v: number) => Math.round(v * 1000) / 1000
 
 /** Closed smooth curve through the points, cut into equal steps. Only + - * / and sqrt are used, so every browser and the server get the same road. How far the walls and the land let it go is surveyed beforehand by tools/roadbed.ts. */
-const build = (id: 'short' | 'long', name: string, laps: number, pts: [number, number, number][], ramps: Ramp[], boxes: number[], dirt?: [number, number]): Track => {
+const build = (id: 'long', name: string, laps: number, pts: [number, number, number][], ramps: Ramp[], boxes: number[], dirt?: [number, number]): Track => {
   const fine: [number, number, number][] = [], n = pts.length
   for (let i = 0; i < n; i++) {
     const [a, b, c, d] = [-1, 0, 1, 2].map(k => pts[(i + k + n) % n])
@@ -41,12 +41,6 @@ const build = (id: 'short' | 'long', name: string, laps: number, pts: [number, n
 }
 
 export const tracks: Track[] = [
-  build('short', '본관 한 바퀴', 3, [
-    [-206.4, 153.2, 5.8], [-180, 144, 6.5], [-150, 133, 6.5], [-120, 111, 6.5], [-85, 88, 6.5], [-45, 56, 6.5], [0, 27, 6.5], [31, 10, 6.2],
-    [43, -9, 5.8], [34, -30, 5.2], [23.5, -46, 5], [14.5, -57, 4.8], [2, -61, 4.8], [-12, -57.6, 4.8], [-26, -61, 5], [-41, -71, 5], [-56, -76, 5],
-    [-71, -68, 4.8], [-85, -54.5, 4.8], [-100, -38, 5], [-116.5, -17.6, 5], [-126.5, 2, 5], [-137, 20.8, 5], [-149, 34.3, 5], [-163, 47.5, 5], [-184, 63.5, 5], [-209, 81, 5],
-    [-227, 104, 5.4], [-235, 130, 5.8], [-229, 151, 6],
-  ], [{ at: 100, long: 5, high: 0.85 }, { at: 262, long: 5, high: 0.85 }], [62, 138, 242, 312]),
   build('long', '언덕과 흙길', 2, [
     [-131, 76, 5], [-119, 92, 5.2], [-103, 99, 5.4], [-84, 92, 5.4], [-68, 95, 5], [-47, 117, 5], [-19, 146, 5], [0, 175, 5], [12, 203, 5], [29, 214, 5], [44, 205.5, 5], [56, 193, 5], [70, 184, 5], [85, 179.5, 5],
     [100, 172, 5], [102, 154, 5], [90, 137, 5], [81, 116, 5], [80, 96, 5], [83, 76, 5], [74, 56, 5], [57, 32, 5], [48.5, 15, 5], [48, 0, 5.2], [58, -10, 5.6], [76, -19.5, 6], [100, -30, 6.2], [130, -43, 6.2], [165, -51.5, 6.2], [203, -56.5, 6], [228, -67, 5.6],

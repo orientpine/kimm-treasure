@@ -10,7 +10,7 @@ import { GATHER_MS, KEEP_MS, LIGHTS_MS, Rooms } from '../server/rooms'
 const setup = () => {
   let now = 1000, n = 0
   const rooms = new Rooms(() => now, () => ((n = (n * 16807 + 11) % 2147483647) / 2147483647))
-  const player = (nick: string, course = 'short') => {
+  const player = (nick: string, course = 'long') => {
     const heard: Hear[] = [], bytes: Uint8Array[] = [], me = { heard, bytes, closed: false, seat: rooms.seat(m => { if (typeof m === 'string') heard.push(JSON.parse(m)); else bytes.push(m) }, () => { me.closed = true }) }
     rooms.message(me.seat, JSON.stringify({ t: 'join', course, nick, kind: 1 }))
     return me
@@ -21,7 +21,7 @@ const setup = () => {
 const started = (p: { heard: Hear[] }) => p.heard.find(m => m.t === 'start') as Extract<Hear, { t: 'start' }>
 
 test('people who come together share one race and computers fill the other places', () => {
-  const { player, skip, rooms } = setup(), a = player('하나'), b = player('둘째'), far = player('셋째', 'long')
+  const { player, skip, rooms } = setup(), a = player('하나'), b = player('둘째')
   skip(GATHER_MS + 50)
   const s = started(a), q = started(b)
   expect(s.list).toHaveLength(8)
@@ -29,7 +29,9 @@ test('people who come together share one race and computers fill the other place
   expect(q.seed).toBe(s.seed)
   expect(s.you).not.toBe(q.you)
   expect(new Set(s.list.map(e => e.slot)).size).toBe(8)
-  expect(started(far).list.filter(e => e.human)).toHaveLength(1)
+  const late = player('늦은이')
+  skip(GATHER_MS + 50)
+  expect(started(late).list.filter(e => e.human)).toHaveLength(1)
   expect(rooms.rooms).toHaveLength(2)
 })
 
@@ -68,7 +70,7 @@ test('nobody can speak for another player', () => {
 })
 
 test('a kart survives the trip over the wire closely enough to be carried forward', () => {
-  const t = tracks[1], k = spawn(t, 3)
+  const t = tracks[0], k = spawn(t, 3)
   for (let i = 0; i < 900; i++) step(t, FEEL, k, pilot(t, FEEL, k, { line: 1, skill: 1 }))
   const input = pilot(t, FEEL, k, { line: 1, skill: 1 }), [p] = unpack(pack(3, 900, k, input))
   expect(p).toMatchObject({ id: 3, tick: 900, input: { ...input, use: false } })
@@ -112,7 +114,7 @@ test('nonsense from a phone neither stops the server nor reaches the others', ()
   for (const e of [null, 3, { t: 'used', who: me, item: 'constructor' }, { t: 'took', who: me, box: 999 }, { t: 'hit', who: me, trap: -1, by: 'x' }]) rooms.message(b.seat, JSON.stringify({ t: 'did', list: [e] }))
   const trick = { toString: 1, valueOf: 1 }
   for (const e of [{ t: 'used', who: me, item: trick }, { t: 'done', who: me, tick: trick }, { t: 'took', who: me, box: trick }, { t: 'hit', who: me, trap: trick, by: trick }, { t: 'laid', trap: { ...trap, born: trick, at: trick, x: trick } }]) rooms.message(b.seat, JSON.stringify({ t: 'did', list: [e] }))
-  for (const m of [{ t: 'join', nick: '아무개', course: trick, kind: 0 }, { t: 'join', nick: trick, course: 'short', kind: trick }, { t: 'back', key: trick, why: 'x' }, { t: 'back', key: 'x', why: trick }, { t: 'ping', at: trick }]) expect(rooms.message(rooms.seat(() => {}, () => {}), JSON.stringify(m))).toBe(false)
+  for (const m of [{ t: 'join', nick: '아무개', course: trick, kind: 0 }, { t: 'join', nick: trick, course: 'long', kind: trick }, { t: 'back', key: trick, why: 'x' }, { t: 'back', key: 'x', why: trick }, { t: 'ping', at: trick }]) expect(rooms.message(rooms.seat(() => {}, () => {}), JSON.stringify(m))).toBe(false)
   for (const raw of ['null', '3', '"x"', '{']) expect(rooms.message(rooms.seat(() => {}, () => {}), raw)).toBe(false)
   skip(1000)
   expect(a.heard).toHaveLength(before)

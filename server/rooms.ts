@@ -2,6 +2,7 @@ import { TICK } from '../shared/kart'
 import { ITEMS, Race, type Happening } from '../shared/race'
 import { drive, RIVALS } from '../shared/rival'
 import { cleanNick } from '../shared/rules'
+import { MACHINES } from '../shared/machines'
 import { track, type Track } from '../shared/tracks'
 import { pack, SIZE, unpack, type Entry, type Hear, type Say } from '../shared/wire'
 
@@ -51,7 +52,7 @@ export class Room {
     this.seats.forEach((s, i) => { s.id = i })
     // people start behind the computer karts, in the order they came
     const bots = SEATS - this.seats.length
-    this.entries = [...this.seats.map((s, i): Entry => ({ id: s.id, nick: s.nick, kind: s.kind, slot: bots + i, human: true })), ...Array.from({ length: bots }, (_, i): Entry => ({ id: this.seats.length + i, nick: names[i], kind: (seed + i) % 4, slot: i, human: false }))]
+    this.entries = [...this.seats.map((s, i): Entry => ({ id: s.id, nick: s.nick, kind: s.kind, slot: bots + i, human: true })), ...Array.from({ length: bots }, (_, i): Entry => ({ id: this.seats.length + i, nick: names[i], kind: (seed + i) % MACHINES.length, slot: i, human: false }))]
     this.race = new Race(this.course, seed, true, id => !this.seats.some(s => s.id === id))
     for (const e of this.entries) this.race.join(e.id, e.nick, e.kind, e.slot)
     for (const s of this.seats) s.send(JSON.stringify({ t: 'start', you: s.id, key: s.key, seed, go: this.go, now, list: this.entries } satisfies Hear))
@@ -179,7 +180,7 @@ export class Rooms {
     if (!room) { if (this.rooms.length >= MAX_ROOMS) return false; this.rooms.push(room = new Room(course, now + GATHER_MS)) }
     s.nick = name.ok ? name.nick : `손님${100 + Math.floor(this.luck() * 900)}`
     while (room.seats.some(o => o.nick === s.nick)) s.nick = `${s.nick.slice(0, 8)}${2 + Math.floor(this.luck() * 97)}`
-    s.kind = Math.abs(m.kind) % 4; s.room = room
+    s.kind = Math.abs(m.kind) % MACHINES.length; s.room = room
     room.seats.push(s)
     room.tell({ t: 'lobby', people: room.seats.length, left: room.closes - now })
     return true
