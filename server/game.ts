@@ -1,28 +1,35 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import { campus, type Pt } from '../shared/campus'
-import { cleanNick, coursePoints, GRACE_MS, KINDS, type Answer, type Ask, type Boards, type Standing, type Ticket } from '../shared/rules'
+import { cleanNick, coursePoints, GRACE_MS, KINDS, MAX_AGO_MS, MAX_RUN_MS, MAX_TRACE, type Answer, type Ask, type Boards, type Standing, type Ticket } from '../shared/rules'
 import { readTrace, Run, seal, settle, type Item } from '../shared/run'
 import type { Store } from './store'
 
 const CLOCK_SLACK_MS = 300
 /** The start signal is dated by its arrival, so a slow network makes the start look later than it was. */
 const SIGNAL_SLACK_MS = 3000
-const MAX_AGO_MS = 20_000
+const MAX_SAMPLES = 9000
+/** Held runs are approved by another process, so the boards are read again this often. */
+const BOARDS_MS = 5000
 const MODES = ['hunt', ...campus.courses.map(c => c.id)]
 const seeded = (s: number) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
 const nope = (why: string): Answer => ({ t: 'nope', why })
 
 export class Game {
   private boards: Boards
+  private readAt: number
+  /** One refusal settles a ticket: the same trace can never pass later. */
+  private refused = new Set<string>()
 
   constructor(private store: Store, private spots: Pt[], readonly deadline: number, private now: () => number = Date.now) {
     this.boards = store.boards()
+    this.readAt = now()
   }
 
   private get closed() { return this.now() >= this.deadline }
 
   standing(): Standing {
     const now = this.now()
+    if (now - this.readAt >= BOARDS_MS) { this.boards = this.store.boards(); this.readAt = now }
     return { boards: this.boards, phase: now < this.deadline ? 'open' : now < this.deadline + GRACE_MS ? 'settling' : 'final', now }
   }
 
@@ -31,7 +38,7 @@ export class Game {
       case 'boards': return { t: 'boards', ...this.standing() }
       case 'join': return this.join(m)
       case 'start': return this.start(m)
-      case 'go': if (typeof m.run === 'string' && Number.isFinite(m.ago)) this.store.go(m.run, this.now() - Math.max(0, Math.min(MAX_AGO_MS, m.ago))); return { t: 'ok' }
+      case 'go': if (typeof m.run === 'string' && m.ago <= MAX_AGO_MS && !this.closed) this.store.go(m.run, this.now() - Math.max(0, m.ago)); return { t: 'ok' }
       case 'finish': return this.finish(m)
       default: return nope('알 수 없는 요청이에요.')
     }
@@ -71,21 +78,28 @@ export class Game {
   private finish(m: Extract<Ask, { t: 'finish' }>): Answer {
     const pid = typeof m.token === 'string' ? this.store.who(m.token) : null, t = typeof m.run === 'string' ? this.store.ticket(m.run) : null, now = this.now()
     if (!pid || !t || t.pid !== pid) return nope('시작 기록이 없는 판이에요.')
-    const reply = (r: { ms: number; score: number; found: number; saved: boolean }): Answer =>
+    const reply = (r: { ms: number; score: number; found: number; saved: boolean; held: boolean }): Answer =>
       ({ t: 'result', run: t.run, mode: t.mode, ...r, best: this.store.best(pid)[t.mode] ?? 0, rank: this.store.rank(pid, t.mode), next: this.closed ? [] : [this.issue(pid, t.mode)], ...this.standing() })
     if (t.result) return reply(JSON.parse(t.result))
     if (typeof m.trace !== 'string') return nope('기록이 비어 있어요.')
+    const refuse = (why: string) => { this.refused.add(t.run); return nope(why) }
+    if (m.trace.length > MAX_TRACE) return refuse('기록이 너무 길어서 받을 수 없어요.')
+    if (this.refused.has(t.run)) return nope('이미 확인이 끝난 판이에요.')
+    const wrongTime = '시간이 맞지 않아 기록으로 넣지 못했어요.', longest = Math.min(MAX_RUN_MS, now - t.issuedAt + CLOCK_SLACK_MS)
     const run = new Run(t.mode, t.mode === 'hunt' ? this.items(t.run, t.seed) : [])
-    for (const [ms, x, z] of readTrace(m.trace, run.stops[0])) {
+    const samples = readTrace(m.trace, run.stops[0])
+    if (samples.length > MAX_SAMPLES) return refuse('기록이 너무 길어서 받을 수 없어요.')
+    for (const [ms, x, z] of samples) {
+      if (ms > longest) return refuse(wrongTime)
       const bad = run.step(ms, x, z).find(e => e.t === 'cheat')
-      if (bad) return nope('움직임이 맞지 않아 기록으로 넣지 못했어요.')
+      if (bad) return refuse('움직임이 맞지 않아 기록으로 넣지 못했어요.')
       if (run.done) break
     }
-    if (!run.done) return nope('끝까지 달린 기록이 아니에요.')
-    if (run.ms > now - t.issuedAt + CLOCK_SLACK_MS) return nope('시간이 맞지 않아 기록으로 넣지 못했어요.')
-    const result = { ms: run.ms, score: t.mode === 'hunt' ? run.score : coursePoints(t.mode, run.ms), found: run.found, saved: now <= this.deadline || (t.goAt !== null && t.goAt + run.ms <= this.deadline + SIGNAL_SLACK_MS && now <= this.deadline + GRACE_MS) }
-    this.store.close(t, result.ms, result.score, now, t.goAt === null ? null : Math.max(0, now - t.goAt - run.ms), result.saved, JSON.stringify(result))
-    if (result.saved) this.boards = this.store.boards()
+    if (!run.done) return refuse('끝까지 달린 기록이 아니에요.')
+    const inTime = now <= this.deadline, inGrace = !inTime && now <= this.deadline + GRACE_MS, endsInTime = (from: number) => from + run.ms <= this.deadline + SIGNAL_SLACK_MS
+    const result = { ms: run.ms, score: t.mode === 'hunt' ? run.score : coursePoints(t.mode, run.ms), found: run.found, saved: inTime || (inGrace && t.goAt !== null && endsInTime(t.goAt)), held: inGrace && t.goAt === null && endsInTime(t.issuedAt) }
+    this.store.close(t, result.ms, result.score, now, t.goAt === null ? null : Math.max(0, now - t.goAt - run.ms), result.saved, JSON.stringify(result), m.trace)
+    if (result.saved) { this.boards = this.store.boards(); this.readAt = now }
     return reply(result)
   }
 }

@@ -1,4 +1,4 @@
-import type { Answer, Ask, Result } from '../shared/rules'
+import { MAX_AGO_MS, MAX_TRACE, type Answer, type Ask, type Result } from '../shared/rules'
 
 const REMOTE = 'https://ori0a83.taila51692.ts.net/kimm-treasure'
 const base = location.hostname.endsWith('github.io') ? REMOTE : `${location.origin}/kimm-treasure`
@@ -31,9 +31,17 @@ export const ask = async (m: Ask, patience = 45_000): Promise<Answer> => {
     try {
       return await once(m)
     } catch (e) {
-      if (Date.now() > until) throw e
+      if (Date.now() >= until) throw e
     }
     await new Promise(r => setTimeout(r, Math.min(4000, 400 * 1.5 ** i) * (0.3 + 1.4 * Math.random())))
+  }
+}
+
+/** Tells the server when a run began, again and again until it hears, because this is what proves a run that arrives after the deadline. */
+export const signalStart = async (run: string, startedAt: number) => {
+  for (let ago; (ago = performance.now() - startedAt) <= MAX_AGO_MS;) {
+    try { await ask({ t: 'go', run, ago }, 0); return } catch { /* no signal yet: the loop tries again */ }
+    await new Promise(r => setTimeout(r, 2000 + Math.random() * 3000))
   }
 }
 
@@ -41,21 +49,20 @@ type Kept = { run: string; trace: string }
 const kept = slot('unsent')
 const readKept = (): Kept[] => JSON.parse(kept.get() || '[]')
 
-/** Finished runs stay on the phone until the server has answered for them. */
+/** Finished runs stay on the phone until the server has answered for them; one that gets no answer never holds up the rest. */
 export const keep = (k: Kept) => kept.set(JSON.stringify([...readKept(), k].slice(-12)))
 let sending = false
-export const sendKept = async (onResult: (r: Result) => void, onRefused: (run: string, why: string) => void) => {
+export const sendKept = async (onResult: (r: Result) => void, onRefused: (run: string, why: string) => void, patience = 20_000) => {
   if (sending || !token.get()) return
   sending = true
   try {
     for (const k of readKept()) {
-      const a = await ask({ t: 'finish', token: token.get(), ...k }, 20_000)
+      const a: Answer | null = k.trace.length > MAX_TRACE ? { t: 'nope', why: '기록이 너무 길어서 보낼 수 없어요.' } : await ask({ t: 'finish', token: token.get(), ...k }, patience).catch(() => null)
+      if (!a) { patience = 0; continue }
       kept.set(JSON.stringify(readKept().filter(o => o.run !== k.run)))
       if (a.t === 'result') onResult(a)
       else if (a.t === 'nope') onRefused(k.run, a.why)
     }
-  } catch {
-    // no signal: the run is still in storage and the caller tries again on its timer
   } finally {
     sending = false
   }

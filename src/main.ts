@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
-import { campus, doorOf, stopName, type Pt } from '../shared/campus'
-import { cleanNick, COUNTDOWN_MS, course, HUNT_MS, KINDS, REVEAL_R, SENSE_R, type Sealed, type Ticket } from '../shared/rules'
-import { readTrace, Run, Trace, unseal } from '../shared/run'
+import { campus, doorOf, heightAt, stopName, type Pt } from '../shared/campus'
+import { cleanNick, COUNTDOWN_MS, course, HUNT_MS, KINDS, MAX_RUN_MS, REVEAL_R, SENSE_R, type Sealed, type Ticket } from '../shared/rules'
+import { readTrace, record, Run, Trace, unseal } from '../shared/run'
 import { buildCampus } from './buildings'
+import { startDiag } from './diag'
 import { grassMask, paint, terrain, type Textures } from './ground'
-import { ask, bestTrace, keep, nick, sendKept, token, unsent } from './net'
+import { ask, bestTrace, keep, nick, sendKept, token, unsent, signalStart } from './net'
 import { Player, Walls } from './player'
 import { props } from './props'
 import { Governor, quality, settings } from './quality'
@@ -63,6 +64,15 @@ const resize = () => {
   cam.updateProjectionMatrix()
 }
 addEventListener('resize', resize)
+/** The on-screen keyboard covers the page instead of shrinking it, so the menu sits on top of the keyboard. */
+const vv = window.visualViewport
+vv?.addEventListener('resize', () => {
+  const covered = Math.max(0, innerHeight - vv.height - vv.offsetTop), up = covered > 80
+  $('menu').classList.toggle('typing', up)
+  $('menu').style.setProperty('--kb', `${up ? covered : 0}px`)
+  $('menu').style.setProperty('--room', `${vv.height}px`)
+  if (up) $('nick').scrollIntoView({ block: 'center' })
+})
 resize()
 
 const button = $<HTMLButtonElement>('go')
@@ -89,7 +99,7 @@ scene.add(treasures.group, ring.mesh, mine.root)
 const walls = new Walls(things.piers)
 const player = new Player(canvas, $('stick'), walls)
 
-type Play = { id: string; run: Run; trace: Trace; hidden: Sealed; goAt: number; counted: number; stepAt: number; sense: number }
+type Play = { id: string; run: Run; trace: Trace; hidden: Sealed; goAt: number; counted: number; stepAt: number; sense: number; warned: boolean }
 let play: Play | null = null, busy = false, code = '', best: Record<string, number> = {}, menuOpen = true
 let result: { id: string; view: ReturnType<typeof showResult> } | null = null
 
@@ -103,9 +113,12 @@ const openMenu = () => {
   if (code) { $('enter').hidden = true; $('modes').hidden = false }
   refresh(); showBoards()
 }
+let hintTimer = 0
 const enterWorld = () => {
   menuOpen = false; player.live = true
   $('hint').hidden = !quality.phone || localStorage.getItem('kimm-treasure-hint') === 'done'
+  clearTimeout(hintTimer)
+  hintTimer = window.setTimeout(() => { $('hint').hidden = true }, 7000)
   $('menu').hidden = $('result').hidden = true
   $('hud').hidden = $('tools').hidden = false
   $('stick').hidden = !quality.phone
@@ -122,6 +135,7 @@ const flush = () => sendKept(r => {
   stock(r.next)
   showBoards(r); refresh()
   if (result?.id === r.run) result.view.done(r)
+  else if (r.held) toast(`보관해 둔 ${modeName(r.mode)} 기록은 운영자가 확인한 뒤 순위에 넣어요.`, '', 5000)
   else if (r.saved) toast(`보관해 둔 ${modeName(r.mode)} 기록을 보냈어요.`)
 }, (id, why) => { if (result?.id === id) result.view.say(why); else toast(why, 'bad', 3500) }).then(() => {
   if (unsent() && result && !$('result').hidden) result.view.say('신호가 약해서 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.')
@@ -154,11 +168,11 @@ const begin = async (mode: string) => {
 const open = (a: Ticket) => {
   enterWorld(); treasures.clear(); result = null
   const hunt = a.mode === 'hunt', run = new Run(a.mode), start = run.stops[0]
-  play = { id: a.run, run, trace: new Trace(start), hidden: a.hidden, goAt: performance.now() + COUNTDOWN_MS, counted: 99, stepAt: 0, sense: 0 }
+  play = { id: a.run, run, trace: new Trace(start), hidden: a.hidden, goAt: performance.now() + COUNTDOWN_MS, counted: 99, stepAt: 0, sense: 0, warned: false }
   player.place(start[0], start[1], hunt ? [start[0] + 30, start[1] - 14] : outward(...start))
   player.locked = true
   const { goAt } = play
-  setTimeout(() => void ask({ t: 'go', run: a.run, ago: performance.now() - goAt }, 0).catch(() => {}), COUNTDOWN_MS + 1500 + Math.random() * 6000)
+  setTimeout(() => void signalStart(a.run, goAt), COUNTDOWN_MS + 1500 + Math.random() * 6000)
   $('sense').hidden = !hunt; sense(0)
   $('extra').textContent = hunt ? '0점' : ''
   ghost.set(hunt ? [] : readTrace(bestTrace(a.mode).get(), start))
@@ -174,9 +188,11 @@ const nextGoal = () => {
 }
 
 const sample = (now: number) => {
-  const p = play!, t = now - p.goAt
+  const p = play!, hunt = p.run.mode === 'hunt', t = hunt ? Math.min(HUNT_MS, now - p.goAt) : now - p.goAt
   p.stepAt = now
-  if (p.run.mode === 'hunt') {
+  if (t >= MAX_RUN_MS) { openMenu(); toast('10분이 지나서 이 판은 끝났어요. 기록에는 들어가지 않아요.', 'bad', 6000); return }
+  if (t >= MAX_RUN_MS - 60_000 && !p.warned) { p.warned = true; toast('한 판은 10분까지예요. 1분 남았어요.', 'bad', 4000) }
+  if (hunt) {
     const near = unseal(p.id, p.hidden, player.pos.x, player.pos.z, SENSE_R).filter(i => !p.run.has(i.id))
     p.run.items = near
     let d = Infinity
@@ -184,8 +200,7 @@ const sample = (now: number) => {
     const level = d > SENSE_R ? 0 : Math.ceil(5 * (1 - d / SENSE_R))
     if (level !== p.sense) { if (level > p.sense) sounds.sense(level); p.sense = level; sense(level) }
   }
-  const [ms, x, z] = p.trace.add(t, player.pos.x, player.pos.z)
-  for (const e of p.run.step(ms, x, z)) {
+  for (const e of record(p.run, p.trace, t, player.pos.x, player.pos.z)) {
     if (e.t === 'pass') {
       const stops = stopsOf(p.run.mode)
       sounds.stop(); toast(`${stopName(stops[e.i])} 통과 ${secs(e.ms)}`)
@@ -295,15 +310,16 @@ const frame = (now: number) => {
   let fx = player.pos.x, fz = player.pos.z
   if (menuOpen) {
     const a = 3.02 + Math.sin(now / 16000) * 0.16
-    cam.position.set(orbit[0] + Math.cos(a) * 33, 9.5, orbit[1] + Math.sin(a) * 33)
-    cam.lookAt(orbit[0] + (innerWidth > 800 ? 4 : 12), innerWidth > innerHeight ? 8 : 2, orbit[1] + (innerWidth > 800 ? -9 : 0))
+    const cx = orbit[0] + Math.cos(a) * 33, cz = orbit[1] + Math.sin(a) * 33, ground = heightAt(...orbit)
+    cam.position.set(cx, Math.max(ground + 7, heightAt(cx, cz) + 2.5), cz)
+    cam.lookAt(orbit[0] + (innerWidth > 800 ? 4 : 12), ground + (innerWidth > innerHeight ? 5.5 : -0.5), orbit[1] + (innerWidth > 800 ? -9 : 0))
     fx = orbit[0] - 14; fz = orbit[1]
     clearance.value = 0
   } else { player.camera(cam); clearance.value = player.firstPerson ? 1.5 : cam.position.distanceTo(player.pos) + 2.5 }
   trees.update(fx, fz); grass.update(cam.position.x - Math.sin(player.yaw) * 6, cam.position.z - Math.cos(player.yaw) * 6)
   const texel = (settings.reach * 2) / settings.shadow
   const sx = Math.round((fx - Math.sin(player.yaw) * settings.reach * 0.35) / texel) * texel, sz = Math.round((fz - Math.cos(player.yaw) * settings.reach * 0.35) / texel) * texel
-  sun.target.position.set(sx, 0, sz); sun.position.copy(SUN).multiplyScalar(200).add(sun.target.position)
+  sun.target.position.set(sx, heightAt(sx, sz), sz); sun.position.copy(SUN).multiplyScalar(200).add(sun.target.position)
   renderer.render(scene, cam)
 }
 
@@ -312,4 +328,5 @@ button.textContent = '들어가기'
 openMenu()
 void poll()
 renderer.setAnimationLoop(frame)
+if (new URLSearchParams(location.search).has('diag')) startDiag(() => `시점 ${player.yaw.toFixed(2)} / ${player.pitch.toFixed(2)}  위치 ${player.pos.x.toFixed(0)},${player.pos.z.toFixed(0)}  초당 ${fps.toFixed(0)}장  품질 단계 ${governor.level}`)
 if (new URLSearchParams(location.search).has('qa')) Object.assign(window, { qa: { player, renderer, cam, scene, state: () => ({ play, fps, ratio: renderer.getPixelRatio(), level: governor.level, menuOpen, info: renderer.info.render }) } })

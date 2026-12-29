@@ -21,14 +21,17 @@ bun run dev        # http://127.0.0.1:8830/kimm-treasure/
 bun run check && bun run test
 bash deploy/install.sh          # 점수 서버 설치·갱신
 bash deploy/reset.sh --yes      # 지금까지 기록을 백업으로 옮기고 순위 비우기
-bun server/winners.ts [확인코드]  # 종합 상위 5명, 확인 코드 주인 찾기
+bun server/winners.ts [확인코드]  # 종합 상위 5명, 확인 코드 주인, 확인이 필요한 판
+bun server/winners.ts 넣기 <판>   # 확인한 판을 순위에 넣기 (빼기 <판>은 거절)
 ```
 
-저장하는 것은 닉네임과 기록, 기기 비밀값·확인 코드의 해시뿐입니다. 보물 자리는 서버에서만 만들고 이 저장소에는 없습니다.
+저장하는 것은 닉네임과 기록, 기기 비밀값·확인 코드의 해시뿐입니다. 보물 자리는 서버에서만 만들고 이 저장소에는 없습니다. 다만 각 판의 자리는 가려서 브라우저로 보내므로 코드를 읽을 줄 아는 사람은 미리 풀 수 있습니다. 그래서 저장된 판은 발자취도 함께 두어 상품을 주기 전에 확인합니다.
 
 달리는 동안에는 서버와 연결을 쥐지 않습니다. 시작할 때와 끝날 때만 1초 안쪽의 짧은 연결을 엽니다. 공개 터널이 한 IP에서 동시에 20개쯤만 받아 주기 때문에, 회사 망 하나에서 100명이 하더라도 막히지 않게 하려는 구조입니다. 신호가 없으면 기록을 기기에 두었다가 다시 보냅니다.
 
-부하 시험: `bun tools/bot_runs.ts > runs.json; python3 tools/load.py runs.json ori0a83.taila51692.ts.net 100 40 0`. `load-test` 가지에 올리면 GitHub 러너 10대가 서로 다른 IP에서 같은 시험을 합니다.
+마감 직전 몰림과 끊김 시험(따로 띄운 서버로, 순위에 영향 없음): `bun tools/rush.ts`
+
+부하 시험: `bun tools/bot_runs.ts > runs.json; python3 tools/load.py runs.json ori0a83.taila51692.ts.net 100 40 0`. 이 시험은 순위에 기록을 남기니 대회를 열기 전에만 하고, 끝나면 순위를 비웁니다.
 
 ## 자료 출처
 

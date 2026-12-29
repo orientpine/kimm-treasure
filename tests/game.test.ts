@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { campus, doorOf, type Pt } from '../shared/campus'
-import { blocked, cleanNick, GRACE_MS, HUNT_MS, SPEED, type Answer, type Result, type Ticket, type Welcome } from '../shared/rules'
-import { Run, Trace, unseal } from '../shared/run'
+import { blocked, cleanNick, GRACE_MS, HUNT_MS, MAX_AGO_MS, MAX_RUN_MS, MAX_TRACE, SPEED, type Answer, type Result, type Ticket, type Welcome } from '../shared/rules'
+import { record, Run, Trace, unseal } from '../shared/run'
 import { Game } from '../server/game'
 import { rollSpots } from '../server/spots'
 import { Store } from '../server/store'
@@ -59,6 +59,43 @@ test('forged traces are refused: skipped stop, overspeed, walls, more time than 
   expect(why(game.answer({ t: 'finish', token, run: 'nope', trace: '' }))).toContain('시작 기록')
 })
 
+test('a step the phone itself refused never reaches the server', () => {
+  const { game, join, skip } = setup(), me = join('벽박치기'), c = campus.courses[0], from = doorOf(c.stops[0])
+  const trace = new Trace(from), run = new Run('c1'), refused: string[] = []
+  let [x, z] = from, t = 0
+  for (const [tx, tz] of legsOf(c.stops)) while (!run.done && Math.hypot(tx - x, tz - z) > 0.02) {
+    const d = Math.hypot(tx - x, tz - z), s = Math.min(1, (SPEED * 0.1) / d)
+    if (t && Math.round(t / 100) % 40 === 0) for (const e of record(run, trace, t + 1, x + 60, z)) refused.push(e.t)
+    x += (tx - x) * s; z += (tz - z) * s; t += 100
+    record(run, trace, t, x, z)
+  }
+  expect(refused.length).toBeGreaterThan(3)
+  expect(new Set(refused)).toEqual(new Set(['cheat']))
+  skip(t)
+  expect(game.answer({ t: 'finish', token: me.token, run: me.next.find(n => n.mode === 'c1')!.run, trace: trace.text })).toMatchObject({ t: 'result', ms: run.ms, saved: true })
+})
+
+test('the longest run allowed still fits in one upload, and anything longer is refused for good', () => {
+  const { game, join, skip } = setup(), me = join('느긋이'), stops = campus.courses[0].stops, legs = legsOf(stops)
+  const wander = (total: number) => {
+    const trace = new Trace(doorOf(stops[0]))
+    let t = 0
+    for (; t < total - 60_000; t += 100) trace.add(t, doorOf(stops[0])[0] + (t % 200 ? 0.35 : -0.35), doorOf(stops[0])[1])
+    let [x, z] = doorOf(stops[0])
+    for (const [tx, tz] of legs) while (Math.hypot(tx - x, tz - z) > 0.02) { const d = Math.hypot(tx - x, tz - z), s = Math.min(1, 0.85 / d); x += (tx - x) * s; z += (tz - z) * s; trace.add(t += 100, x, z) }
+    return trace.text
+  }
+  skip(MAX_RUN_MS * 3)
+  const send = (trace: string, run = start(game, me.token, 'c1').run, wait = MAX_RUN_MS * 2) => { skip(wait); return [game.answer({ t: 'finish', token: me.token, run, trace }), run] as const }
+  const fits = wander(MAX_RUN_MS)
+  expect(fits.length).toBeLessThan(MAX_TRACE)
+  expect(send(fits)[0]).toMatchObject({ t: 'result', saved: true })
+  const [long, run] = send(wander(MAX_RUN_MS + 90_000))
+  expect(why(long)).toContain('시간')
+  expect(why(send(fits, run)[0])).toContain('이미')
+  expect(why(send('0,0,0;'.repeat(MAX_TRACE / 6 + 1))[0])).toContain('너무 길어')
+})
+
 test('a start signal delayed by the network does not cost an honest run', () => {
   const { game, join, skip } = setup(), me = join('먼데서'), stops = campus.courses[0].stops, d = drive(doorOf(stops[0]), legsOf(stops))
   const { run } = me.next.find(t => t.mode === 'c1')!
@@ -92,17 +129,19 @@ test('treasure opens only nearby and the server scores exactly what the player s
   const d = drive(campus.gate, route(campus.gate, [it.x, it.z]), { until: HUNT_MS }), mine = new Run('hunt', all)
   let t = 0, [x, z] = campus.gate.map(v => Math.round(v * 100))
   for (const s of d.text.split(';').filter(Boolean)) { const [a, b, c] = s.split(',').map(Number); mine.step((t += a), (x += b) / 100, (z += c) / 100) }
-  skip(HUNT_MS)
+  skip(d.t)
   expect(mine.found).toBeGreaterThan(0)
   expect(game.answer({ t: 'finish', token, run, trace: d.text })).toMatchObject({ t: 'result', score: mine.score, found: mine.found, rank: 1 })
 })
 
 test('the deadline: no new starts, a run proven to end in time may arrive during the grace, then the order is final', () => {
-  const DEADLINE = 200_000, { game, join, skip } = setup(DEADLINE), stops = campus.courses[0].stops, d = drive(doorOf(stops[0]), legsOf(stops))
+  const DEADLINE = 200_000, { store, game, join, skip } = setup(DEADLINE), stops = campus.courses[0].stops, d = drive(doorOf(stops[0]), legsOf(stops))
   const [inTime, over, unproven, tooLate] = ['제시간', '막판이', '증거없', '지각생'].map(n => { const w = join(n); return { token: w.token, run: w.next.find(t => t.mode === 'c1')!.run } })
   const go = (p: { run: string }, ago: number) => game.answer({ t: 'go', run: p.run, ago }), finish = (p: { token: string; run: string }) => game.answer({ t: 'finish', ...p, trace: d.text })
+  const silent = join('신호없음'), stale = join('뒤늦은신호')
+  const late = (w: Welcome) => ({ token: w.token, run: w.next.find(t => t.mode === 'c1')!.run })
   skip(DEADLINE - 1000 - 50_000)
-  go(inTime, 1000); go(tooLate, 1000)
+  go(inTime, 1000); go(tooLate, 1000); go(late(stale), MAX_AGO_MS + 1)
   skip(45_000)
   go(over, 0)
   skip(5_000)
@@ -112,10 +151,18 @@ test('the deadline: no new starts, a run proven to end in time may arrive during
   skip(60_000)
   expect(finish(inTime)).toMatchObject({ saved: true, rank: 1, next: [] })
   expect(finish(over)).toMatchObject({ saved: false })
-  expect(finish(unproven)).toMatchObject({ saved: false })
+  go(late(silent), 0)
+  skip(1000)
+  for (const p of [unproven, late(silent), late(stale)]) expect(finish(p)).toMatchObject({ saved: false, held: true, rank: 0 })
+  expect(finish(over)).toMatchObject({ held: false })
+  expect(store.held().map(h => h.nick)).toEqual(['증거없', '신호없음', '뒤늦은신호'])
+  expect(store.held()[0].ms).toBe((finish(inTime) as Result).ms)
+  expect([store.decide(unproven.run, true), store.decide(unproven.run, true), store.decide(late(silent).run, false)]).toEqual([true, false, true])
+  expect(finish(unproven)).toMatchObject({ saved: true, held: false, rank: 2 })
+  expect(store.held().map(h => h.nick)).toEqual(['뒤늦은신호'])
   skip(GRACE_MS)
-  expect(finish(tooLate)).toMatchObject({ saved: false })
-  expect(game.standing()).toMatchObject({ phase: 'final', boards: { c1: [{ nick: '제시간' }] } })
+  expect(finish(tooLate)).toMatchObject({ saved: false, held: false })
+  expect(game.standing()).toMatchObject({ phase: 'final', boards: { c1: [{ nick: '제시간' }, { nick: '증거없' }] } })
 })
 
 test('each answer carries the next ticket and the start signal fixes the real pace', () => {

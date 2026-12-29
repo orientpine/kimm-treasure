@@ -56,11 +56,11 @@ export class Player {
   speed = 0
   locked = false
   firstPerson = false
-  auto: Pt[] = []
   private keys = new Set<string>()
   private stick = { x: 0, y: 0 }
   private zoom = 5.4
   private turned = 0
+  private letGo = () => {}
   /** True while the player is in the world rather than in a menu. */
   live = false
   onTurned: () => void = () => {}
@@ -69,6 +69,7 @@ export class Player {
     window.addEventListener('keydown', e => { if (!(e.target instanceof HTMLInputElement)) this.keys.add(e.code) })
     window.addEventListener('keyup', e => this.keys.delete(e.code))
     window.addEventListener('blur', () => this.keys.clear())
+    document.addEventListener('visibilitychange', () => { this.keys.clear(); this.letGo() })
     this.mouse(canvas)
     this.touch(stickEl)
   }
@@ -104,6 +105,7 @@ export class Player {
   private touch(stick: HTMLElement) {
     const nub = stick.firstElementChild as HTMLElement, fingers = new Map<number, { run: boolean; x: number; y: number }>()
     const reset = () => { this.stick = { x: 0, y: 0 }; nub.style.transform = ''; stick.style.left = stick.style.top = stick.style.bottom = '' }
+    this.letGo = () => { fingers.clear(); reset() }
     const drop = (id: number) => { if (fingers.get(id)?.run) reset(); fingers.delete(id) }
     const push = (f: { x: number; y: number }, t: Touch) => {
       const R = stick.clientWidth * 0.31, dx = t.clientX - f.x, dy = t.clientY - f.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / R)
@@ -120,6 +122,7 @@ export class Player {
       const down = new Set([...e.touches].map(t => t.identifier))
       for (const id of [...fingers.keys()]) if (!down.has(id)) drop(id)
       for (const t of e.changedTouches) {
+        if (fingers.has(t.identifier)) continue
         const run = t.clientX < innerWidth * 0.42 && ![...fingers.values()].some(f => f.run)
         fingers.set(t.identifier, { run, x: t.clientX, y: t.clientY })
         if (!run) continue
@@ -150,17 +153,11 @@ export class Player {
 
   update(dt: number) {
     const k = this.keys, on = (...c: string[]) => (c.some(x => k.has(x)) ? 1 : 0)
-    let sx = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + this.stick.x, sy = on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp') + this.stick.y
+    const sx = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + this.stick.x, sy = on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp') + this.stick.y
     if (k.has('KeyQ')) this.yaw += dt * 2
     if (k.has('KeyE')) this.yaw -= dt * 2
-    let m = Math.min(1, Math.hypot(sx, sy)), dir = Math.atan2(sx, sy) + this.yaw
-    if (this.auto.length) {
-      const [tx, tz] = this.auto[0], d = Math.hypot(tx - this.pos.x, tz - this.pos.z)
-      if (d < 0.9) this.auto.shift()
-      m = 1; dir = Math.atan2(tx - this.pos.x, tz - this.pos.z)
-      const turn = Math.atan2(Math.sin(dir + Math.PI - this.yaw), Math.cos(dir + Math.PI - this.yaw))
-      this.yaw += turn * Math.min(1, dt * 1.8)
-    }
+    let m = Math.min(1, Math.hypot(sx, sy))
+    const dir = Math.atan2(sx, sy) + this.yaw
     if (this.locked) m = 0
     this.speed += (m * SPEED - this.speed) * Math.min(1, dt * 12)
     if (m > 0.05) {

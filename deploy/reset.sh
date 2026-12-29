@@ -10,6 +10,8 @@ fi
 backup="$root/backup/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$backup"
 chmod 700 "$root/backup" "$backup"
+[ -e "$root/data/game.sqlite" ] || { echo "비울 기록이 없습니다."; exit 1; }
+trap 'systemctl --user start kimm-treasure.service' EXIT
 systemctl --user stop kimm-treasure.service
 mv "$root"/data/game.sqlite* "$backup/"
 systemctl --user start kimm-treasure.service

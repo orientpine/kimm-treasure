@@ -19,6 +19,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY, pid TEXT NOT NULL, mode TEXT NOT NULL, ms INTEGER NOT NULL, score INTEGER NOT NULL, at INTEGER NOT NULL, late INTEGER);
       CREATE TABLE IF NOT EXISTS tickets(run TEXT PRIMARY KEY, pid TEXT NOT NULL, mode TEXT NOT NULL, issued_at INTEGER NOT NULL, go_at INTEGER, seed INTEGER NOT NULL, result TEXT);
       CREATE INDEX IF NOT EXISTS runs_mode ON runs(mode, pid);`)
+    const has = new Set(this.db.query<{ name: string }, []>('SELECT name FROM pragma_table_info(\'tickets\')').all().map(c => c.name))
+    if (!has.has('trace')) this.db.exec('ALTER TABLE tickets ADD COLUMN trace TEXT; ALTER TABLE tickets ADD COLUMN came_at INTEGER')
   }
 
   /** A device keeps its own secret token; the token and the prize code derived from it are stored only as hashes. Returns null when someone else holds the nickname. */
@@ -48,10 +50,28 @@ export class Store {
   go(run: string, at: number) { this.db.query('UPDATE tickets SET go_at=max(?, issued_at) WHERE run=? AND go_at IS NULL AND result IS NULL').run(at, run) }
 
   /** late is how long after its own finish the run arrived, or null when its start signal never came through. */
-  close(t: Ticket, ms: number, score: number, at: number, late: number | null, saved: boolean, result: string) {
+  close(t: Ticket, ms: number, score: number, at: number, late: number | null, saved: boolean, result: string, trace: string) {
     this.db.transaction(() => {
-      this.db.query('UPDATE tickets SET result=? WHERE run=?').run(result, t.run)
+      this.db.query('UPDATE tickets SET result=?, trace=?, came_at=? WHERE run=?').run(result, trace, at, t.run)
       if (saved) this.db.query('INSERT INTO runs(pid,mode,ms,score,at,late) VALUES(?,?,?,?,?,?)').run(t.pid, t.mode, ms, score, at, late)
+    })()
+  }
+
+  /** Runs that came after the deadline with nothing to prove when they started, waiting for a person to decide. */
+  held() {
+    return this.db.query<{ run: string; nick: string; mode: string; ms: number; score: number; issuedAt: number; cameAt: number }, []>(`SELECT run, nick, mode, result->>'ms' ms, result->>'score' score, issued_at issuedAt, came_at cameAt
+      FROM tickets JOIN players USING(pid) WHERE result->>'held' = 1 ORDER BY came_at`).all()
+  }
+
+  /** Puts a held run on the board, or turns it down. False when no such run is waiting. */
+  decide(run: string, accept: boolean) {
+    return this.db.transaction(() => {
+      const t = this.db.query<{ pid: string; mode: string; result: string; cameAt: number }, [string]>("SELECT pid, mode, result, came_at cameAt FROM tickets WHERE run=? AND result->>'held' = 1").get(run)
+      if (!t) return false
+      const r = JSON.parse(t.result)
+      this.db.query('UPDATE tickets SET result=? WHERE run=?').run(JSON.stringify({ ...r, saved: accept, held: false }), run)
+      if (accept) this.db.query('INSERT INTO runs(pid,mode,ms,score,at,late) VALUES(?,?,?,?,?,NULL)').run(t.pid, t.mode, r.ms, r.score, t.cameAt)
+      return true
     })()
   }
 

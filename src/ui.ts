@@ -1,5 +1,5 @@
 import { campus, stopName } from '../shared/campus'
-import { DEADLINE, type Phase, type Result, type Standing } from '../shared/rules'
+import { DEADLINE, DEADLINE_RULE, type Phase, type Result, type Standing } from '../shared/rules'
 import { quality } from './quality'
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -74,10 +74,11 @@ export const showResult = (m: { mode: string; ms: number; score: number; found: 
   return {
     done: (r: Result) => {
       const best = hunt ? r.score >= r.best : r.ms <= r.best
-      line.textContent = !r.saved ? '마감 뒤라 기록에는 들어가지 않아요.' : `${best ? '내 최고 기록!' : `내 최고는 ${hunt ? `${r.best}점` : `${secs(r.best)}`}`} 지금 ${r.rank}등${hunt ? '' : `, 종합 점수 ${r.score}점`}`
+      line.textContent = r.held ? '마감 뒤에 도착했고 출발이 확인되지 않아, 운영자가 확인한 뒤 순위에 넣어요.' : !r.saved ? '마감 뒤라 기록에는 들어가지 않아요.' : `${best ? '내 최고 기록!' : `내 최고는 ${hunt ? `${r.best}점` : `${secs(r.best)}`}`} 지금 ${r.rank}등${hunt ? '' : `, 종합 점수 ${r.score}점`}`
     },
     say: (text: string) => { line.textContent = text },
   }
 }
 
+$('rule').textContent = DEADLINE_RULE
 $('keys').textContent = quality.phone ? '화면 왼쪽을 밀면 달리고, 오른쪽을 밀면 둘러봐요.' : 'WASD로 달리고, 화면을 누르거나 끌어서 둘러봐요. V는 1인칭, Esc는 마우스 풀기.'
