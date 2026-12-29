@@ -11,5 +11,6 @@ git config user.email 32758428+orientpine@users.noreply.github.com
 git ls-files | { grep -vxFf .git/keep || true; } | xargs -r -d '\n' git rm -q --
 cp -r ../dist/. .
 git add -A
+if git diff --cached --quiet; then echo "이미 같은 판이 올라가 있습니다."; exit 0; fi
 git commit -qm deploy
 git push -q origin gh-pages

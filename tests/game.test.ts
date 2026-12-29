@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { campus, doorOf, yardAt, type Pt } from '../shared/campus'
 import { blocked, cleanNick, GRACE_MS, HUNT_MS, KINDS, MAP, MAX_AGO_MS, MAX_RUN_MS, MAX_TRACE, SPEED, type Answer, type Result, type Ticket, type Welcome } from '../shared/rules'
-import { readTrace, record, Run, Trace, unseal } from '../shared/run'
+import { readTrace, record, Run, seal, Trace, unseal } from '../shared/run'
 import { Game } from '../server/game'
 import { loadSpots, rollSpots } from '../server/spots'
 import { Store } from '../server/store'
@@ -188,15 +188,16 @@ test('each answer carries the next ticket and the start signal fixes the real pa
 test('a start signal that crawled in never makes an in-time run worse off than no signal at all', () => {
   const DEADLINE = 200_000, stops = campus.courses[0].stops, d = drive(doorOf(stops[0]), legsOf(stops)), replay = new Run('c1')
   for (const s of readTrace(d.text, doorOf(stops[0]))) replay.step(...s)
-  const outcome = (delay: number, finishAfter: number) => {
+  const outcome = (delay: number, finishAfter: number, ago = 0) => {
     const { game, join, skip } = setup(DEADLINE), me = join('느린길'), { run } = me.next.find(t => t.mode === 'c1')!, { ms } = replay
-    skip(DEADLINE - 1000 + finishAfter - ms + delay)
-    game.answer({ t: 'go', run, ago: 0 })
-    skip(ms - delay + 5000)
+    skip(DEADLINE - 1000 + finishAfter - ms + delay + ago)
+    game.answer({ t: 'go', run, ago })
+    skip(ms - delay - ago + 5000)
     const r = game.answer({ t: 'finish', token: me.token, run, trace: d.text }) as Result
     return r.saved ? 'saved' : r.held ? 'held' : 'over'
   }
   expect([outcome(500, -1000), outcome(2000, -1000), outcome(9000, -1000)]).toEqual(['saved', 'held', 'held'])
+  expect(outcome(0, -1000, 20_000)).toBe('held')
   expect([outcome(0, 0), outcome(0, 1500), outcome(0, 13_000)]).toEqual(['saved', 'held', 'over'])
 })
 
@@ -246,13 +247,34 @@ test('a ranked run that turns out to be forged can be taken off the board', () =
   expect(game.standing().boards.total.map(r => r.nick)).toEqual(['주자1'])
 })
 
-test('footprints are kept for the best run only, and a pile of unused tickets is cleared', () => {
+test('after a rejection the run that moves up still has its footprints', () => {
+  const { store, game, join, skip } = setup(), me = join('두판'), stops = campus.courses[0].stops
+  const [second, first] = [7, SPEED].map(speed => { const { run } = start(game, me.token, 'c1'), d = drive(doorOf(stops[0]), legsOf(stops), { speed }); skip(d.t); game.answer({ t: 'finish', token: me.token, run, trace: d.text }); return run })
+  store.decide(first, false)
+  expect(store.ranked().map(r => r.run)).toEqual([second])
+  expect(store.trace(second)).toMatch(/^\d+,/)
+})
+
+test('the phone places every treasure exactly where the server scores it', () => {
+  const { game } = setup()
+  for (let seed = 0; seed < 40; seed++) {
+    const mine = game.items(`r${seed}`, seed).toSorted((a, b) => a.id - b.id), seen = unseal(`r${seed}`, seal(`r${seed}`, mine), 0, 0, 700).toSorted((a, b) => a.id - b.id)
+    expect(seen).toHaveLength(36)
+    seen.forEach((s, i) => expect(Math.hypot(s.x - mine[i].x, s.z - mine[i].z)).toBeLessThan(1e-6))
+  }
+})
+
+test('footprints are kept for the few best runs only, and a pile of unused tickets is cleared', () => {
   const { store, game, join, skip } = setup(), me = join('여러판'), pid = store.who(me.token)!, stops = campus.courses[0].stops
   const go = (speed: number) => { const { run } = start(game, me.token, 'c1'), d = drive(doorOf(stops[0]), legsOf(stops), { speed }); skip(d.t); game.answer({ t: 'finish', token: me.token, run, trace: d.text }); return run }
-  go(6)
+  const worst = go(6)
   const best = go(SPEED)
   go(7)
-  expect(store.traces(pid)).toEqual([best])
+  const slower = [6.2, 6.4, 6.6].map(go)
+  expect(store.traces(pid)).toHaveLength(5)
+  expect(store.traces(pid)).toContain(best)
+  expect(store.traces(pid)).not.toContain(worst)
+  expect(slower).toHaveLength(3)
   const old = start(game, me.token, 'c1').run
   for (let i = 0; i < 59; i++) { skip(1); start(game, me.token, 'c1') }
   expect(store.ticket(old)).not.toBeNull()

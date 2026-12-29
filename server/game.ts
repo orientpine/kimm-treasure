@@ -7,6 +7,8 @@ import type { Store } from './store'
 const CLOCK_SLACK_MS = 300
 /** A start signal is dated by its arrival, so a slow one makes the run look later than it was. Up to the longest a phone waits for an answer, that is doubt and not proof of being late. */
 const SIGNAL_DOUBT_MS = 9000
+/** The phone itself says how long ago it started. Beyond a normal wait that is only a claim, so a late run resting on it is held. */
+const PROMPT_MS = 15_000
 const MAX_SAMPLES = 9000
 /** Held runs are approved by another process, so the boards are read again this often. */
 const BOARDS_MS = 5000
@@ -43,7 +45,7 @@ export class Game {
       case 'boards': return { t: 'boards', ...this.standing() }
       case 'join': return this.join(m)
       case 'start': return this.start(m)
-      case 'go': if (typeof m.run === 'string' && m.ago <= MAX_AGO_MS && !this.closed) this.store.go(m.run, this.now() - Math.max(0, m.ago)); return { t: 'ok' }
+      case 'go': if (typeof m.run === 'string' && m.ago <= MAX_AGO_MS && !this.closed) this.store.go(m.run, this.now() - Math.max(0, m.ago), this.now()); return { t: 'ok' }
       case 'finish': return this.finish(m)
       default: return nope('알 수 없는 요청이에요.')
     }
@@ -103,7 +105,7 @@ export class Game {
     }
     if (!run.done) return refuse('끝까지 달린 기록이 아니에요.')
     const inTime = now <= this.deadline, inGrace = !inTime && now <= this.deadline + GRACE_MS, endsInTime = (from: number) => from + run.ms <= this.deadline
-    const proven = t.goAt !== null && endsInTime(t.goAt), possible = endsInTime(Math.max(t.issuedAt, t.goAt === null ? 0 : t.goAt - SIGNAL_DOUBT_MS))
+    const proven = t.goAt !== null && t.heardAt !== null && t.heardAt - t.goAt <= PROMPT_MS && endsInTime(t.goAt), possible = endsInTime(Math.max(t.issuedAt, t.goAt === null ? 0 : t.goAt - SIGNAL_DOUBT_MS))
     const result = { ms: run.ms, score: t.mode === 'hunt' ? run.score : coursePoints(t.mode, run.ms), found: run.found, saved: inTime || (inGrace && proven), held: inGrace && !proven && possible }
     this.store.close(t, result.ms, result.score, now, t.goAt === null ? null : now - t.goAt - run.ms, result.saved, JSON.stringify(result), m.trace)
     if (result.saved) { this.boards = this.store.boards(); this.readAt = now }

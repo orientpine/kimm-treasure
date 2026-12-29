@@ -12,9 +12,11 @@ const MODES = ['hunt', ...campus.courses.map(c => c.id)]
 const EARLY_MS = 3000
 /** Far more than a phone can hold unsent, so an honest late run always finds its ticket. */
 const OPEN_TICKETS = 60
+/** Enough that the run which moves up after a rejection can still be checked, several times over. */
+const KEPT_TRACES = 5
 const better = (mode: string) => (mode === 'hunt' ? "result->>'score' DESC" : "result->>'ms' ASC")
 
-export type Ticket = { run: string; pid: string; mode: string; issuedAt: number; goAt: number | null; seed: number; map: string | null; result: string | null }
+export type Ticket = { run: string; pid: string; mode: string; issuedAt: number; goAt: number | null; heardAt: number | null; seed: number; map: string | null; result: string | null }
 
 export class Store {
   private db: Database
@@ -29,6 +31,7 @@ export class Store {
     const has = new Set(this.db.query<{ name: string }, []>('SELECT name FROM pragma_table_info(\'tickets\')').all().map(c => c.name))
     if (!has.has('trace')) this.db.exec('ALTER TABLE tickets ADD COLUMN trace TEXT; ALTER TABLE tickets ADD COLUMN came_at INTEGER')
     if (!has.has('map')) this.db.exec('ALTER TABLE tickets ADD COLUMN map TEXT')
+    if (!has.has('heard_at')) this.db.exec('ALTER TABLE tickets ADD COLUMN heard_at INTEGER')
     if (!this.db.query("SELECT 1 FROM pragma_table_info('runs') WHERE name='ticket'").get()) this.db.exec('ALTER TABLE runs ADD COLUMN ticket TEXT')
   }
 
@@ -54,10 +57,10 @@ export class Store {
     this.db.query('DELETE FROM tickets WHERE run IN (SELECT run FROM tickets WHERE pid=? AND result IS NULL ORDER BY issued_at DESC, rowid DESC LIMIT -1 OFFSET ?)').run(pid, OPEN_TICKETS)
   }
 
-  ticket(run: string) { return this.db.query<Ticket, [string]>('SELECT run, pid, mode, issued_at issuedAt, go_at goAt, seed, map, result FROM tickets WHERE run=?').get(run) }
+  ticket(run: string) { return this.db.query<Ticket, [string]>('SELECT run, pid, mode, issued_at issuedAt, go_at goAt, heard_at heardAt, seed, map, result FROM tickets WHERE run=?').get(run) }
 
   /** The first start signal counts; it is what proves how long the run really took. */
-  go(run: string, at: number) { this.db.query('UPDATE tickets SET go_at=max(?, issued_at) WHERE run=? AND go_at IS NULL AND result IS NULL').run(at, run) }
+  go(run: string, at: number, heardAt: number) { this.db.query('UPDATE tickets SET go_at=max(?, issued_at), heard_at=? WHERE run=? AND go_at IS NULL AND result IS NULL').run(at, heardAt, run) }
 
   /** late is how long after its own finish the run arrived, or null when its start signal never came through. */
   close(t: Ticket, ms: number, score: number, at: number, late: number | null, saved: boolean, result: string, trace: string) {
@@ -68,11 +71,13 @@ export class Store {
     })()
   }
 
-  /** Footprints are kept only for what a person may have to check: each player's best run and the runs still waiting. */
+  /** Footprints are kept only for what a person may have to check: each player's few best runs and the runs still waiting. */
   private trim(pid: string, mode: string) {
     this.db.query(`UPDATE tickets SET trace=NULL WHERE pid=?1 AND mode=?2 AND trace IS NOT NULL AND result->>'held' = 0
-      AND run IS NOT (SELECT run FROM tickets WHERE pid=?1 AND mode=?2 AND result->>'saved' = 1 ORDER BY ${better(mode)}, came_at ASC LIMIT 1)`).run(pid, mode)
+      AND run NOT IN (SELECT run FROM tickets WHERE pid=?1 AND mode=?2 AND result->>'saved' = 1 ORDER BY ${better(mode)}, came_at ASC LIMIT ${KEPT_TRACES})`).run(pid, mode)
   }
+
+  trace(run: string) { return this.db.query<{ trace: string | null }, [string]>('SELECT trace FROM tickets WHERE run=?').get(run)?.trace ?? null }
 
   traces(pid: string) { return this.db.query<{ run: string }, [string]>('SELECT run FROM tickets WHERE pid=? AND trace IS NOT NULL ORDER BY came_at').all(pid).map(r => r.run) }
 

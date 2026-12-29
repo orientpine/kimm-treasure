@@ -110,7 +110,7 @@ export const seal = (run: string, items: Item[]): Sealed => {
   const out: Sealed = {}
   for (const { id, x, z, kind } of items) {
     const i = Math.floor((x - X0) / CELL), j = Math.floor((z - Z0) / CELL), key = cellKey(run, i, j)
-    const packed = ((Math.floor((x - X0 - i * CELL) * 10) << 17) | (Math.floor((z - Z0 - j * CELL) * 10) << 10) | (kind << 7) | id) >>> 0
+    const packed = ((Math.round((x - X0 - i * CELL) * 10) << 17) | (Math.round((z - Z0 - j * CELL) * 10) << 10) | (kind << 7) | id) >>> 0
     out[hash(key, 1).toString(36)] = (packed ^ hash(key, 2)) >>> 0
   }
   return out
