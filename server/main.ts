@@ -14,8 +14,8 @@ const ORIGINS = new Set(['https://orientpine.github.io', 'https://ori0a83.taila5
 const MAX_SOCKETS = 300
 /** A phone that vanished mid-goodbye must not keep one of the tunnel's few places. */
 const LINGER_MS = 1000
-/** A connection that asks nothing for this long gives its place to someone who will. */
-const QUIET_MS = 4000
+/** A connection that asks nothing for this long gives its place to someone who will. A weak phone may need nine seconds to upload a run. */
+const QUIET_MS = Number(process.env.QUIET_MS ?? 11_000)
 const MAX_BYTES = 192 * 1024
 /** Requests one address may make: a whole lecture hall can sit behind one, so the burst is generous. */
 const BURST = 400
@@ -27,21 +27,23 @@ const game = new Game(new Store(join(DATA, 'game.sqlite')), loadSpots(join(DATA,
 type Sock = { from: string; asked: number; quiet?: Timer }
 let sockets = 0
 const buckets = new Map<string, { left: number; at: number }>()
-const allow = (from: string) => {
-  const now = Date.now(), b = buckets.get(from) ?? { left: BURST, at: now }
-  b.left = Math.min(BURST, b.left + ((now - b.at) / 1000) * PER_SECOND)
+const allow = (who: string, burst = BURST, perSecond = PER_SECOND) => {
+  const now = Date.now(), b = buckets.get(who) ?? { left: burst, at: now }
+  b.left = Math.min(burst, b.left + ((now - b.at) / 1000) * perSecond)
   b.at = now
-  buckets.set(from, b)
+  buckets.set(who, b)
   if (b.left < 1) return false
   b.left--
   return true
 }
+/** Joining makes a lasting nickname, so it has a tighter limit that still lets a whole hall in at once. */
+const mayJoin = (from: string) => allow(`join ${from}`, 300, 1)
 /** The public page lives on GitHub Pages, so only a developer's own server hands out files, and only from dist. */
 const page = async (path: string) => {
   const file = resolve(DIST, `.${path === '/' ? '/index.html' : path}`)
   return LOCAL && file.startsWith(DIST + sep) && (await Bun.file(file).exists()) ? new Response(Bun.file(file)) : new Response('not found', { status: 404 })
 }
-setInterval(() => { for (const [k, b] of buckets) if (Date.now() - b.at > 60_000) buckets.delete(k) }, 60_000)
+setInterval(() => { for (const [k, b] of buckets) if (Date.now() - b.at > 400_000) buckets.delete(k) }, 60_000)
 
 const listen = process.env.SOCKET ? { unix: process.env.SOCKET } : { hostname: '127.0.0.1', port: PORT }
 const server = Bun.serve<Sock>({
@@ -61,7 +63,7 @@ const server = Bun.serve<Sock>({
   },
   websocket: {
     maxPayloadLength: MAX_BYTES,
-    idleTimeout: 8,
+    idleTimeout: 12,
     perMessageDeflate: true,
     open(ws) { sockets++; ws.data.quiet = setTimeout(() => ws.terminate(), QUIET_MS) },
     message(ws, raw) {
@@ -69,7 +71,7 @@ const server = Bun.serve<Sock>({
       if (++ws.data.asked > 1) return ws.close(1008, 'one question')
       let ask: Ask
       try { ask = JSON.parse(String(raw)) } catch { return ws.close(1007, 'json') }
-      ws.send(JSON.stringify(game.answer(ask)), true)
+      ws.send(JSON.stringify(ask?.t === 'join' && !mayJoin(ws.data.from) ? { t: 'nope', why: '들어오는 사람이 너무 많아요. 1분 뒤 다시 눌러 주세요.' } : game.answer(ask)), true)
       ws.close(1000)
       setTimeout(() => ws.terminate(), LINGER_MS)
     },

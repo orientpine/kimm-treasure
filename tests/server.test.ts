@@ -6,8 +6,8 @@ import { join } from 'node:path'
 const data = mkdtempSync(join(tmpdir(), 'kimm-')), made: Bun.Subprocess[] = []
 afterAll(async () => { for (const p of made) { p.kill(); await p.exited } rmSync(data, { recursive: true }) })
 
-const boot = async (local: string) => {
-  const p = Bun.spawn(['bun', join(import.meta.dir, '../server/main.ts')], { env: { ...process.env, SOCKET: undefined, PORT: '0', DATA_DIR: join(data, `local${local}`), ALLOW_LOCAL: local }, stdout: 'pipe', stderr: 'inherit' })
+const boot = async (local: string, env: Record<string, string> = {}) => {
+  const p = Bun.spawn(['bun', join(import.meta.dir, '../server/main.ts')], { env: { ...process.env, SOCKET: undefined, PORT: '0', DATA_DIR: join(data, `local${local}`), ALLOW_LOCAL: local, ...env }, stdout: 'pipe', stderr: 'inherit' })
   made.push(p)
   for await (const chunk of p.stdout) return `http://${/127\.0\.0\.1:\d+/.exec(new TextDecoder().decode(chunk))![0]}`
   throw new Error('the server never came up')
@@ -37,11 +37,11 @@ test('the socket answers one question from the game page and nothing else', asyn
 })
 
 test('a connection that never asks anything is let go', async () => {
-  const at = await boot('1'), ws = new WebSocket(`${at.replace('http', 'ws')}/kimm-treasure/ws`, { headers: { origin: at } } as never)
+  const at = await boot('1', { QUIET_MS: '600' }), ws = new WebSocket(`${at.replace('http', 'ws')}/kimm-treasure/ws`, { headers: { origin: at } } as never)
   const opened = await new Promise<number>(done => { ws.onopen = () => done(performance.now()) })
   await new Promise(done => { ws.onclose = done })
-  expect(performance.now() - opened).toBeGreaterThan(3500)
-}, 9000)
+  expect(performance.now() - opened).toBeGreaterThan(500)
+})
 
 test('an address that asked far too often is let in again as soon as it slows down', async () => {
   const at = await boot('1'), knock = async () => (await fetch(`${at}/kimm-treasure/ws`, { headers: { origin: at } })).status
@@ -52,3 +52,16 @@ test('an address that asked far too often is let in again as soon as it slows do
   await Bun.sleep(300)
   expect(await knock()).toBe(400)
 }, 15_000)
+
+test('one address cannot register nicknames without end, and existing players are not held up by it', async () => {
+  const at = await boot('1'), say = (m: object) => new Promise<{ t: string; why?: string }>(done => {
+    const ws = new WebSocket(`${at.replace('http', 'ws')}/kimm-treasure/ws`, { headers: { origin: at } } as never)
+    ws.onopen = () => ws.send(JSON.stringify(m))
+    ws.onmessage = e => done(JSON.parse(e.data))
+  })
+  const heard: string[] = []
+  for (let i = 0; i < 320; i += 40) heard.push(...(await Promise.all(Array.from({ length: 40 }, (_, k) => say({ t: 'join', nick: `손님${i + k}` })))).map(a => a.t))
+  expect(heard.slice(0, 300).every(t => t === 'welcome')).toBe(true)
+  expect(heard).toContain('nope')
+  expect((await say({ t: 'boards' })).t).toBe('boards')
+}, 20_000)

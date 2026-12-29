@@ -8,6 +8,7 @@ import { readTrace, record, Run, seal, Trace, unseal } from '../shared/run'
 import { Game } from '../server/game'
 import { loadSpots, readSpots, rollSpots } from '../server/spots'
 import { Store } from '../server/store'
+import { throughThinWall } from '../server/thin'
 import { route } from '../tools/route'
 
 const seeded = (s: number) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646
@@ -253,6 +254,22 @@ test('running one course over and over never costs the ticket of another', () =>
   for (let i = 0; i < 80; i++) { skip(1000); start(game, me.token, 'c1') }
   skip(d.t)
   expect(game.answer({ t: 'finish', token: me.token, run, trace: d.text })).toMatchObject({ t: 'result', mode: 'c2', saved: true })
+})
+
+test('no thin wall of the test bed can be run through, while walking around it is fine', () => {
+  const { game, join, skip } = setup(), me = join('벽뚫이')
+  for (const [name, [s0, s1, t0, t1]] of Object.entries(campus.yard.parts)) {
+    if (Math.min(s1 - s0, t1 - t0) > 0.7) continue
+    const s = (s0 + s1) / 2, t = (t0 + t1) / 2, flat = s1 - s0 > t1 - t0, a = flat ? yardAt(s, t - 0.62) : yardAt(s - 0.62, t), b = flat ? yardAt(s, t + 0.62) : yardAt(s + 0.62, t)
+    expect([name, throughThinWall(a, b), throughThinWall(b, a), throughThinWall(a, [a[0] + 0.1, a[1]])]).toEqual([name, true, true, false])
+  }
+  const way = route(campus.gate, yardAt(20, 7)), there = drive(campus.gate, way), outside = yardAt(20, -0.8), inside = yardAt(20, 0.8)
+  const honest = new Run('hunt')
+  let last: Pt = campus.gate
+  for (const [ms, x, z] of readTrace(there.text, campus.gate)) { expect(throughThinWall(last, [x, z])).toBe(false); expect(honest.step(ms, x, z).some(e => e.t === 'cheat')).toBe(false); last = [x, z] }
+  const cheat = drive(campus.gate, [...route(campus.gate, outside), outside, inside], { until: HUNT_MS }), { run } = me.next.find(t => t.mode === 'hunt')!
+  skip(cheat.t)
+  expect(why(game.answer({ t: 'finish', token: me.token, run, trace: cheat.text }))).toContain('움직임')
 })
 
 test('after a rejection the run that moves up still has its footprints', () => {

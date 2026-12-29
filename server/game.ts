@@ -3,6 +3,7 @@ import { campus, type Pt } from '../shared/campus'
 import { cleanNick, coursePoints, digest, GRACE_MS, KINDS, MAP, MAX_AGO_MS, MAX_RUN_MS, MAX_TRACE, type Answer, type Ask, type Boards, type Standing, type Ticket } from '../shared/rules'
 import { readTrace, Run, seal, settle, type Item } from '../shared/run'
 import type { Store } from './store'
+import { throughThinWall } from './thin'
 
 const CLOCK_SLACK_MS = 300
 /** A start signal is dated by its arrival, so a slow one makes the run look later than it was. Up to the longest a phone waits for an answer, that is doubt and not proof of being late. */
@@ -99,8 +100,8 @@ export class Game {
     if (samples.length > MAX_SAMPLES) return refuse('기록이 너무 길어서 받을 수 없어요.')
     for (const [ms, x, z] of samples) {
       if (ms > longest) return refuse(wrongTime)
-      const bad = run.step(ms, x, z).find(e => e.t === 'cheat')
-      if (bad) return refuse('움직임이 맞지 않아 기록으로 넣지 못했어요.')
+      const through = throughThinWall([run.x, run.z], [x, z]), bad = run.step(ms, x, z).find(e => e.t === 'cheat')
+      if (bad || through) return refuse('움직임이 맞지 않아 기록으로 넣지 못했어요.')
       if (run.done) break
     }
     if (!run.done) return refuse('끝까지 달린 기록이 아니에요.')

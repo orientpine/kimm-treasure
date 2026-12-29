@@ -34,7 +34,7 @@ else if (word) console.log(store.owner(word) ? `확인 코드 주인: ${store.ow
 console.table(store.winners())
 const made = (h: { mode: string; ms: number; score: number }) => (h.mode === 'hunt' ? `${h.score}점` : `${(h.ms / 1000).toFixed(2)}초`)
 console.log('상위 5명의 판 (달린 자취: bun server/winners.ts 보기 <판>, 의심스러우면: 빼기 <판>)')
-console.table(store.ranked().map(r => ({ 닉네임: r.nick, 종목: r.mode, 기록: made(r), 판: r.run })))
+console.table(store.ranked().map(r => ({ 닉네임: r.nick, 종목: r.mode, 기록: made(r), '출발 신호': r.ago === null ? '없음' : `출발 ${Math.round(r.ago / 1000)}초 뒤`, 판: r.run })))
 const deadline = Number(process.env.DEADLINE_MS ?? DEADLINE), after = (at: number) => `${Math.round((at - deadline) / 1000)}초`
 const held = store.held().map(h => ({ 판: h.run, 닉네임: h.nick, 종목: h.mode, 기록: made(h), '표 받은 때': clock(h.issuedAt), 도착: clock(h.cameAt), '마감 뒤 도착': after(h.cameAt), '신호로 본 골인': h.goAt === null ? '신호 없음' : `마감 ${after(h.goAt + h.ms)} 뒤` }))
 if (held.length) { console.log('확인 필요 (bun server/winners.ts 넣기|빼기 <판>)'); console.table(held) }

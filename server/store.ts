@@ -135,9 +135,9 @@ export class Store {
   }
 
   /** The runs that make up the top five totals, so a person can look at one and turn it down. */
-  ranked() {
+  ranked(): { nick: string; mode: string; run: string | null; ms: number; score: number; ago: number | null }[] {
     return this.total().slice(0, 5).flatMap(p => MODES.flatMap(mode => {
-      const r = this.db.query<{ run: string | null; ms: number; score: number }, [string, string]>(`SELECT ticket run, ms, score FROM runs WHERE pid=? AND mode=? ORDER BY ${mode === 'hunt' ? 'score DESC' : 'ms ASC'}, at ASC LIMIT 1`).get(p.pid, mode)
+      const r = this.db.query<{ run: string | null; ms: number; score: number; ago: number | null }, [string, string]>(`SELECT ticket run, ms, score, (SELECT heard_at - go_at FROM tickets WHERE run=ticket) ago FROM runs WHERE pid=? AND mode=? ORDER BY ${mode === 'hunt' ? 'score DESC' : 'ms ASC'}, at ASC LIMIT 1`).get(p.pid, mode)
       return r ? [{ nick: p.nick, mode, ...r }] : []
     }))
   }
