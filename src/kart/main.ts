@@ -158,6 +158,7 @@ const teach = () => {
 const quit = () => { link?.close(); link = null; goAt = 0; running = false; over = false; ticket = null; motor?.quiet(); $('big').textContent = ''; $('teach').hidden = $('hud').hidden = $('touch').hidden = $('quit').hidden = $('item').hidden = true; $('menu').hidden = false; $('note').className = ''; setup() }
 
 const finish = () => {
+  if (over) return
   over = true; motor?.win(); $('quit').hidden = true
   const place = race.place(ME), t = me.done, gain = mode === 'party' ? earn(place) : 0, stars = Number(saved('stars', '0')) + gain
   save('stars', String(stars)); party = place <= 3 || mode === 'solo' ? 150 : 0

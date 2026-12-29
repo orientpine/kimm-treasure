@@ -120,11 +120,12 @@ export class Race {
       return
     }
     const r = this.find(e.who)
+    // the server may see a silent phone's kart home before the phone does; whoever says it first, it counts once
+    if (e.t === 'done') { if (r && !r.done) r.done = e.tick; return }
     if (!r || this.owns(e.who)) return
     if (e.t === 'used' && e.item === 'shield') r.shield = SHIELD
     if (e.t === 'used' && e.item === 'magnet' && e.prey >= 0) { r.pull = PULL; r.prey = e.prey }
     if (e.t === 'hit') { this.remove(e.trap); r.shield = 0; r.safe = SAFE }
-    if (e.t === 'done') r.done = e.tick
   }
   remove(id: number) { this.traps = this.traps.filter(t => t.id !== id) }
 

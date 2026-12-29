@@ -31,6 +31,8 @@ walk(DIST)
 pages.set('/', pages.get('/kart.html')!)
 
 /** The public tunnel lets about twenty connections in per address. Races may hold this many; the rest stays free for the page and for records. */
+/** Lines above the limit that only someone coming back to a race may use: their dead line may still be counted. */
+const SPARE = 4
 const PER_ADDRESS = 12, MOST_LINES = 480
 const ORIGINS = /^https:\/\/ori0a83\.taila51692\.ts\.net$|^https:\/\/orientpine\.github\.io$|^http:\/\/(localhost|127\.0\.0\.1):\d+$/
 /** One line per event in the journal, so that a broken race can be explained afterwards. Addresses are only told apart, never written down. */
@@ -44,7 +46,7 @@ setInterval(() => { if (held.size || stall > 200) log('1분 상태', { lines: li
 for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => { log('서버가 꺼짐', { signal: s, lines: lines(), rooms: rooms.rooms.length, rss_mb: mb() }); process.exit(0) })
 for (const s of ['uncaughtException', 'unhandledRejection'] as const) process.on(s, e => { log('서버 오류', { kind: s, error: String((e as Error)?.stack ?? e).slice(0, 900) }); process.exit(1) })
 
-type Racer = { kind: 'race'; from: string; seat: Seat | null; silent?: Timer; born: number; heard: number; by: string }
+type Racer = { kind: 'race'; from: string; seat: Seat | null; silent?: Timer; born: number; heard: number; spare: boolean; by: string }
 type Sock = Racer | (Asker & { kind: 'ask' })
 /** Bun types a socket by the whole union; the kind says which half it is. */
 const asking = (ws: ServerWebSocket<Sock>) => (ws.data.kind === 'ask' ? (ws as unknown as ServerWebSocket<Asker>) : null), racing = (ws: ServerWebSocket<Sock>) => ws as unknown as ServerWebSocket<Racer>
@@ -61,7 +63,7 @@ const server = Bun.serve<Sock>({
       const from = req.headers.get('x-forwarded-for') ?? 'local'
       if (pathname.endsWith('/ws')) return door.allow(from) ? (srv.upgrade(req, { data: { kind: 'ask', from, asked: 0 } }) ? undefined : new Response('upgrade', { status: 400, headers: none })) : new Response('busy', { status: 503, headers: none })
       if (!door.allow(from) || lines() >= MOST_LINES) return new Response('busy', { status: 503, headers: none })
-      return srv.upgrade(req, { data: { kind: 'race', from, seat: null, born: performance.now(), heard: performance.now(), by: '' } }) ? undefined : new Response('upgrade', { status: 400, headers: none })
+      return srv.upgrade(req, { data: { kind: 'race', from, seat: null, born: performance.now(), heard: performance.now(), spare: false, by: '' } }) ? undefined : new Response('upgrade', { status: 400, headers: none })
     }
     const page = base === TRIAL ? pages.get(pathname.slice(TRIAL.length)) : undefined
     if (!page) return new Response('not found', { status: 404, headers: none })
@@ -77,7 +79,8 @@ const server = Bun.serve<Sock>({
       if (q) return door.open(q)
       const n = held.get(ws.data.from) ?? 0
       held.set(ws.data.from, n + 1)
-      if (n >= PER_ADDRESS && ws.data.from !== 'local') { ws.data.by = '서버: 한 주소 자리 참'; return ws.close(4001, 'full') }
+      ws.data.spare = n >= PER_ADDRESS && ws.data.from !== 'local'
+      if (ws.data.spare && n >= PER_ADDRESS + SPARE) { ws.data.by = '서버: 한 주소 자리 참'; return ws.close(4001, 'full') }
       ws.data.seat = rooms.seat(m => { ws.send(m) }, () => { ws.data.by ||= '서버: 경주 끝 또는 새 연결로 바뀜'; ws.close(1000, 'over') })
       ws.data.silent = setTimeout(() => { if (!ws.data.seat?.room && !ws.data.seat?.stands) { ws.data.by = '서버: 아무 말 없음'; ws.terminate() } }, 6000)
     },
@@ -86,6 +89,8 @@ const server = Bun.serve<Sock>({
       if (q) return door.message(q, raw)
       if (raw.length > 4096) return ws.close(1009, 'long')
       ws.data.heard = performance.now()
+      if (ws.data.spare && !(typeof raw === 'string' && raw.startsWith('{"t":"back"'))) { ws.data.by = '서버: 한 주소 자리 참'; return ws.close(4001, 'full') }
+      ws.data.spare = false
       let fine = false
       // one strange message must not cost everyone else their race
       try { fine = !ws.data.seat || rooms.message(ws.data.seat, typeof raw === 'string' ? raw : new Uint8Array(raw)) } catch (e) { log('말을 다루다 오류', { error: String((e as Error)?.stack ?? e).slice(0, 600) }) }
