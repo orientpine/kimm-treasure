@@ -17,11 +17,13 @@ const nope = (why: string): Answer => ({ t: 'nope', why })
 export class Game {
   private boards: Boards
   private readAt: number
+  private waiting: number
   /** One refusal settles a ticket: the same trace can never pass later. */
   private refused = new Set<string>()
 
   constructor(private store: Store, private spots: Pt[], readonly deadline: number, private now: () => number = Date.now) {
     this.boards = store.boards()
+    this.waiting = store.held().length
     this.readAt = now()
   }
 
@@ -29,8 +31,8 @@ export class Game {
 
   standing(): Standing {
     const now = this.now()
-    if (now - this.readAt >= BOARDS_MS) { this.boards = this.store.boards(); this.readAt = now }
-    return { boards: this.boards, phase: now < this.deadline ? 'open' : now < this.deadline + GRACE_MS ? 'settling' : 'final', now }
+    if (now - this.readAt >= BOARDS_MS) { this.boards = this.store.boards(); this.waiting = this.store.held().length; this.readAt = now }
+    return { waiting: this.waiting, boards: this.boards, phase: now < this.deadline ? 'open' : now < this.deadline + GRACE_MS ? 'settling' : 'final', now }
   }
 
   answer(m: Ask): Answer {
@@ -98,7 +100,7 @@ export class Game {
     if (!run.done) return refuse('끝까지 달린 기록이 아니에요.')
     const inTime = now <= this.deadline, inGrace = !inTime && now <= this.deadline + GRACE_MS, endsInTime = (from: number) => from + run.ms <= this.deadline + SIGNAL_SLACK_MS
     const result = { ms: run.ms, score: t.mode === 'hunt' ? run.score : coursePoints(t.mode, run.ms), found: run.found, saved: inTime || (inGrace && t.goAt !== null && endsInTime(t.goAt)), held: inGrace && t.goAt === null && endsInTime(t.issuedAt) }
-    this.store.close(t, result.ms, result.score, now, t.goAt === null ? null : Math.max(0, now - t.goAt - run.ms), result.saved, JSON.stringify(result), m.trace)
+    this.store.close(t, result.ms, result.score, now, t.goAt === null ? null : now - t.goAt - run.ms, result.saved, JSON.stringify(result), m.trace)
     if (result.saved) { this.boards = this.store.boards(); this.readAt = now }
     return reply(result)
   }

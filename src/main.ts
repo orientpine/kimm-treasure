@@ -100,12 +100,15 @@ const walls = new Walls(things.piers)
 const player = new Player(canvas, $('stick'), walls)
 
 type Play = { id: string; run: Run; trace: Trace; hidden: Sealed; goAt: number; counted: number; stepAt: number; sense: number; warned: boolean }
-let play: Play | null = null, busy = false, code = '', best: Record<string, number> = {}, menuOpen = true
+/** Counts what the player last chose, so an answer to an earlier choice cannot take over the screen. */
+let choice = 0
+const fastest: Record<string, number> = {}
+let play: Play | null = null, code = '', best: Record<string, number> = {}, menuOpen = true
 let result: { id: string; view: ReturnType<typeof showResult> } | null = null
 
 const refresh = () => { if (code) showModes(best, begin) }
 const openMenu = () => {
-  menuOpen = true; play = null; result = null
+  menuOpen = true; play = null; result = null; choice++
   player.locked = true; player.live = false
   ring.set(null); treasures.clear(); ghost.set([]); big('')
   document.exitPointerLock?.()
@@ -148,6 +151,7 @@ const stock = (next: Ticket[]) => { for (const t of next) tickets.set(t.mode, t)
 
 const begin = async (mode: string) => {
   wake()
+  const mine = ++choice
   if (mode === 'free') {
     enterWorld()
     play = null; result = null
@@ -157,13 +161,11 @@ const begin = async (mode: string) => {
   }
   const ready = tickets.get(mode)
   if (ready) { tickets.delete(mode); return open(ready) }
-  if (busy) return
-  busy = true
   toast('출발선으로 가는 중이에요.', '', 9000)
   try {
     const a = await ask({ t: 'start', token: token.get(), mode })
-    if (a.t === 'ticket') { toast('준비!', '', 700); open(a) } else if (a.t === 'nope') toast(a.why, 'bad', 3500)
-  } catch { toast('서버가 붐벼요. 잠시 뒤 다시 눌러 주세요.', 'bad', 3500) } finally { busy = false }
+    if (mine !== choice) { if (a.t === 'ticket') stock([a]) } else if (a.t === 'ticket') { toast('준비!', '', 700); open(a) } else if (a.t === 'nope') toast(a.why, 'bad', 3500)
+  } catch { if (mine === choice) toast('서버가 붐벼요. 잠시 뒤 다시 눌러 주세요.', 'bad', 3500) }
 }
 
 const open = (a: Ticket) => {
@@ -219,7 +221,7 @@ const finish = (p: Play) => {
   const { mode, ms, score, found } = p.run
   sounds.finish()
   play = null; player.locked = true; player.live = false; ring.set(null); ghost.set([]); $('hint').hidden = true; document.exitPointerLock?.()
-  if (mode !== 'hunt' && (!best[mode] || ms < best[mode])) bestTrace(mode).set(p.trace.text)
+  if (mode !== 'hunt' && ms < Math.min(best[mode] ?? Infinity, fastest[mode] ?? Infinity)) { fastest[mode] = ms; bestTrace(mode).set(p.trace.text) }
   $('hud').hidden = $('tools').hidden = $('stick').hidden = true
   result = { id: p.id, view: showResult({ mode, ms, score, found }, code, () => begin(mode), openMenu) }
   keep({ run: p.id, trace: p.trace.text, mode, worth: mode === 'hunt' ? score : -ms })

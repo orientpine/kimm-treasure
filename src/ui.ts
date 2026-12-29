@@ -13,11 +13,11 @@ export const courseLine = (stops: string[]) => stops.map(stopName).join(' → ')
 
 const TABS = ['total', 'hunt', ...campus.courses.map(c => c.id)]
 const TAB_NAMES: Record<string, string> = { hunt: '보물', c1: 'S동', c2: '정문', c3: '대종주' }
-let tab = 'total', boards: Standing['boards'] = {}, me = '', phase: Phase = 'open', skew = 0
+let tab = 'total', boards: Standing['boards'] = {}, me = '', phase: Phase = 'open', skew = 0, waiting = 0
 
 export const setMe = (nick: string) => { me = nick }
 export const showBoards = (s?: Standing) => {
-  if (s) { boards = s.boards; phase = s.phase; skew = s.now - Date.now() }
+  if (s) { boards = s.boards; phase = s.phase; waiting = s.waiting; skew = s.now - Date.now() }
   $('tabs').replaceChildren(...TABS.map(t => {
     const e = el('button', TAB_NAMES[t] ?? modeName(t)); e.type = 'button'; e.role = 'tab'; e.ariaSelected = String(t === tab)
     e.onclick = () => { tab = t; showBoards() }
@@ -35,6 +35,7 @@ export const showBoards = (s?: Standing) => {
 export const due = () => {
   const left = DEADLINE - (Date.now() + skew), p = $('due')
   if (phase === 'settling' || (phase === 'open' && left <= 0)) { p.textContent = '마감됐어요. 늦게 도착하는 기록을 모아 0시 9분에 순위를 확정해요.'; return }
+  if (phase === 'final' && waiting) { p.replaceChildren(el('b', '대회가 끝났어요. '), document.createTextNode('확인 중인 기록이 있어요. 확인이 끝나면 1등을 알려 드려요.')); return }
   if (phase === 'final') {
     const w = boards.total?.[0]
     p.replaceChildren(el('b', '대회가 끝났어요. '), document.createTextNode(w ? `종합 1등은 ${w.nick} (${w.score}점)입니다.` : '순위가 확정됐습니다.'))

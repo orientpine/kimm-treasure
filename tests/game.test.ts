@@ -42,6 +42,7 @@ test('every course can be run, is timed by the replay and lands on both boards',
     expect(r).toMatchObject({ t: 'result', mode: c.id, saved: true, rank: 1 })
     expect(r.ms).toBeGreaterThan(d.t - 2000)
     expect(r.ms / 1000).toBeGreaterThan((c.length * 0.85) / SPEED)
+    expect(r.score).toBeLessThan(1000)
   }
   const { boards } = game.standing()
   expect(boards.total[0].score).toBe(campus.courses.reduce((n, c) => n + boards[c.id][0].score, 0))
@@ -162,7 +163,10 @@ test('the deadline: no new starts, a run proven to end in time may arrive during
   expect(store.held().map(h => h.nick)).toEqual(['뒤늦은신호'])
   skip(GRACE_MS)
   expect(finish(tooLate)).toMatchObject({ saved: false, held: false })
-  expect(game.standing()).toMatchObject({ phase: 'final', boards: { c1: [{ nick: '제시간' }, { nick: '증거없' }] } })
+  expect(game.standing()).toMatchObject({ phase: 'final', waiting: 1 })
+  store.decide(late(stale).run, false)
+  skip(5000)
+  expect(game.standing()).toMatchObject({ phase: 'final', waiting: 0, boards: { c1: [{ nick: '제시간' }, { nick: '증거없' }] } })
 })
 
 test('each answer carries the next ticket and the start signal fixes the real pace', () => {
@@ -176,6 +180,15 @@ test('each answer carries the next ticket and the start signal fixes the real pa
   expect(r).toMatchObject({ saved: true, next: [{ mode: 'c1' }] })
   expect(r.next[0].run).not.toBe(run)
   expect(store.winners()[0].bestRuns).toMatch(/^c1:4[0-3]초$/)
+})
+
+test('a run that claims more time than its start signal allows is flagged for the prize check', () => {
+  const { store, game, join, skip } = setup(), me = join('앞선이'), stops = campus.courses[0].stops, d = drive(doorOf(stops[0]), legsOf(stops)), { run } = me.next.find(t => t.mode === 'c1')!
+  skip(60_000)
+  game.answer({ t: 'go', run, ago: 0 })
+  skip(5000)
+  expect(game.answer({ t: 'finish', token: me.token, run, trace: d.text })).toMatchObject({ saved: true })
+  expect(store.winners()[0].bestRuns).toMatch(/^c1:출발 신호보다 2\d초 빠름, 확인 필요$/)
 })
 
 test('footprints are kept for the best run only, and a pile of unused tickets is cleared', () => {

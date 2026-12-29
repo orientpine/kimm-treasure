@@ -59,7 +59,8 @@ export const cleanNick = (raw: unknown): { ok: true; nick: string } | { ok: fals
 export type Row = { nick: string; score: number; ms?: number; at: number }
 export type Boards = Record<string, Row[]>
 export type Phase = 'open' | 'settling' | 'final'
-export type Standing = { boards: Boards; phase: Phase; now: number }
+/** waiting: runs a person still has to decide on, which may change the order. */
+export type Standing = { waiting: number; boards: Boards; phase: Phase; now: number }
 
 /**
  * Every exchange is one question and one answer on a connection that closes right away.

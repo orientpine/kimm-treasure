@@ -8,6 +8,8 @@ const CODE = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 const codeOf = (token: string) => [...createHash('sha256').update(`prize:${token}`).digest().subarray(0, 8)].map(b => CODE[b % CODE.length]).join('')
 const MODES = ['hunt', ...campus.courses.map(c => c.id)]
 
+/** A start signal is dated by its arrival, so a run may seem to end a little before it could have. */
+const EARLY_MS = 3000
 /** Far more than a phone can hold unsent, so an honest late run always finds its ticket. */
 const OPEN_TICKETS = 60
 const better = (mode: string) => (mode === 'hunt' ? "result->>'score' DESC" : "result->>'ms' ASC")
@@ -129,7 +131,7 @@ export class Store {
   private proof(pid: string) {
     return MODES.map(m => {
       const r = this.db.query<{ late: number | null }, [string, string]>(`SELECT late FROM runs WHERE pid=? AND mode=? ORDER BY ${m === 'hunt' ? 'score DESC' : 'ms ASC'}, at ASC LIMIT 1`).get(pid, m)
-      return r ? `${m}:${r.late === null ? '출발 신호 없음' : `${Math.round(r.late / 1000)}초`}` : ''
+      return r ? `${m}:${r.late === null ? '출발 신호 없음' : r.late < -EARLY_MS ? `출발 신호보다 ${Math.round(-r.late / 1000)}초 빠름, 확인 필요` : `${Math.max(0, Math.round(r.late / 1000))}초`}` : ''
     }).filter(Boolean).join(' ')
   }
 
