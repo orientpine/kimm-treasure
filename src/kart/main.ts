@@ -1,20 +1,28 @@
-import { IDLE, level, spawn, speedOf, step, TICK, wrap, type Feel, type Input, type Kart } from '../../shared/kart'
+import { heightAt } from '../../shared/campus'
+import { IDLE, level, speedOf, TICK, wrap, type Feel, type Input } from '../../shared/kart'
 import { pilot } from '../../shared/pilot'
+import { ITEMS, Race, type Happening, type Item, type Racer } from '../../shared/race'
+import { drive, RIVALS } from '../../shared/rival'
 import { clearRoad, track } from '../../shared/tracks'
 import { quality } from '../quality'
 import { clearance, time } from '../trees'
 import { openWorld } from '../world'
+import { Avatar } from './avatar'
 import { Controls } from './controls'
 import { styles, type Look } from './look'
-import { build } from './machines'
+import { NAMES } from './machines'
+import { Chart } from './chart'
 import { Motor } from './noise'
 import { road } from './road'
 import { Marks, Sparkle } from './sparkle'
+import { ICON, Things } from './things'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const query = new URLSearchParams(location.search), go = $<HTMLButtonElement>('go')
 const course = track(query.get('course') ?? 'short'), style = styles[query.get('feel') ?? 'E'] ?? styles.E
 const feel: Feel = { ...style.feel }, look: Look = { ...style.look }
+const saved = (k: string, d: string) => { try { return localStorage.getItem('kart-' + k) ?? d } catch { return d } }
+const save = (k: string, v: string) => { try { localStorage.setItem('kart-' + k, v) } catch { /* private windows may refuse */ } }
 
 clearRoad(course)
 const { renderer, scene, cam, governor, tex, attend, ready, sharpen } = await openWorld($<HTMLCanvasElement>('view'), {
@@ -22,10 +30,10 @@ const { renderer, scene, cam, governor, tex, attend, ready, sharpen } = await op
   failed: why => { $('why').textContent = why; go.disabled = false; go.textContent = '다시 받기'; go.onclick = () => location.reload() },
   extra: async () => null,
 })
-const machine = build(0, 0), sparkle = new Sparkle(), marks = new Marks()
-scene.add(road(course, tex), machine.root, sparkle.points, marks.mesh)
+const sparkle = new Sparkle(), marks = new Marks()
+scene.add(road(course, tex), sparkle.points, marks.mesh)
 
-const streaks = $<HTMLCanvasElement>('streaks'), ink = streaks.getContext('2d')!
+const streaks = $<HTMLCanvasElement>('streaks'), ink = streaks.getContext('2d')!, chart = new Chart($<HTMLCanvasElement>('chart'), course)
 const resize = () => {
   renderer.setSize(innerWidth, innerHeight, false)
   cam.aspect = innerWidth / innerHeight
@@ -35,94 +43,127 @@ const resize = () => {
 addEventListener('resize', resize); resize()
 
 const controls = new Controls($('wheel'), $('drift'), $('item'), $('touch'))
-let motor: Motor | null = null
-let me = spawn(course, 0), was: Kart = { ...me }, input: Input = IDLE, ticks = 0, waiting = 0, running = false, over = false, auto = query.has('auto')
-const LIGHTS = 180
+const LIGHTS = 180, ME = 0, SEATS = 8
+let motor: Motor | null = null, mode: 'party' | 'solo' = saved('mode', 'party') === 'solo' ? 'solo' : 'party', kind = Number(saved('machine', '0')) % 4
+let race: Race, me: Racer, avatars: Avatar[] = [], mine: Avatar, things: Things
+let input: Input = IDLE, waiting = 0, running = false, over = false
+let tape: Input[] = [], replay: Input[] | null = null, lapAt = 0, best = Infinity, shown = 0
+const auto = query.has('auto')
+
+const setup = () => {
+  for (const a of avatars) a.remove(scene)
+  things?.remove()
+  race = new Race(course, (Math.random() * 1e9) | 0, mode === 'party')
+  // people start at the back, where there is more to win
+  const names = [...RIVALS].sort(() => Math.random() - 0.5)
+  if (mode === 'party') for (let i = 1; i < SEATS; i++) race.join(i, names[i], i % 4, i - 1)
+  me = race.join(ME, '나', kind, mode === 'party' ? SEATS - 1 : 0)
+  avatars = race.racers.map(r => new Avatar(r, scene, r.id !== ME)); mine = avatars.find(a => a.racer === me)!
+  things = new Things(scene, race)
+  camA = me.k.a; camY = me.k.y
+}
+
+let noteTimer = 0
 const say = (text: string, ms = 1100) => { const n = $('note'); n.textContent = text; n.className = 'on'; clearTimeout(noteTimer); noteTimer = window.setTimeout(() => { n.className = '' }, ms) }
-let noteTimer = 0, tape: Input[] = [], replay: Input[] | null = null, lapAt = 0, best = Infinity
 const clock = (t: number) => { const s = t * TICK, m = Math.floor(s / 60); return `${m}:${(s - m * 60).toFixed(2).padStart(5, '0')}` }
+const buzz = (ms: number) => { navigator.vibrate?.(ms) }
 
 const begin = () => {
   motor ??= new Motor(); motor.wake()
-  me = spawn(course, 0); was = { ...me }; ticks = 0; tape = []; waiting = LIGHTS; running = true; over = false; lapAt = 0; best = Infinity
-  camA = me.a; $('menu').hidden = true; $('hud').hidden = false; $('touch').hidden = !quality.phone
+  setup(); tape = []; waiting = LIGHTS; running = true; over = false; lapAt = 0; best = Infinity; shown = 0; replayAt = 0
+  $('menu').hidden = true; $('hud').hidden = false; $('touch').hidden = !quality.phone; $('place').hidden = $('item').hidden = mode === 'solo'; $('item').innerHTML = ''; $('results').hidden = true
   if (quality.phone && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {})
 }
+let replayAt = 0
+
+const finish = () => {
+  over = true; motor?.win()
+  const place = race.place(ME), t = me.done
+  $('big').textContent = mode === 'party' ? `${place}위!` : '완주!'
+  setTimeout(() => {
+    $('big').textContent = ''; $('menu').hidden = false; $('touch').hidden = true; $('hud').hidden = true; go.textContent = '다시 달리기'
+    const old = Number(saved(`best-${course.id}`, '0')), record = mode === 'solo' && (!old || t < old)
+    if (record) save(`best-${course.id}`, String(t))
+    $('how').innerHTML = `기록 <b>${clock(t)}</b> · 가장 빠른 바퀴 <b>${clock(best)}</b>${mode === 'solo' ? (record ? ' · <b>내 최고 기록!</b>' : ` · 내 최고 ${clock(old)}`) : ''}`
+    if (mode === 'party') { const list = $('results'); list.hidden = false; list.replaceChildren(...race.order().map((r, i) => { const li = document.createElement('li'); li.className = r === me ? 'me' : ''; li.append(`${i + 1}위 `, Object.assign(document.createElement('b'), { textContent: r.nick }), Object.assign(document.createElement('span'), { textContent: r.done ? clock(r.done) : '달리는 중' })); return li })) }
+  }, 2600)
+}
+
+const heard = (e: Happening) => {
+  if (e.t === 'took') { const b = race.boxes[e.box]; burst(b.x, b.y + 0.8, b.z, 10, [1, 0.75, 0.2], 0.16); if (e.who === ME) motor?.pick() }
+  if (e.t === 'got' && e.who === ME) { motor?.got(); showItem() }
+  if (e.t === 'used') {
+    if (e.who === ME) { showItem(); motor?.throw(e.item); if (e.item === 'jet') kick = 1; if (e.item === 'magnet') say(e.prey < 0 ? '앞에 아무도 없어 살짝 가속!' : `${race.find(e.prey)!.nick} 당기기!`) }
+    else if (e.prey === ME) say(`${race.find(e.who)!.nick}이(가) 나를 당기는 중!`)
+  }
+  if (e.t === 'hit') {
+    const r = race.find(e.who)!, by = race.find(e.by)?.nick ?? ''
+    burst(r.k.x, r.k.y + 0.5, r.k.z, 16, e.saved ? [0.5, 0.85, 1] : [0.5, 0.36, 0.2], 0.4)
+    if (e.who === ME) { shake = 1; buzz(60); motor?.bump(14); say(e.saved ? '보호막이 막았다!' : by === '나' ? '내가 던진 것에!' : `${by}에게 당했다!`) }
+    else if (e.by === ME) { motor?.got(); say(`${r.nick} 명중!`) }
+  }
+  if (e.t === 'done' && e.who === ME) finish()
+}
+let itemShown = ''
+const showItem = () => { const want = me.roll > 0 ? 'roll' : me.item ?? ''; if (want === itemShown && want !== 'roll') return; itemShown = want; const el = $('item'); el.className = want ? (want === 'roll' ? 'roll' : 'full') : ''; const kinds = Object.keys(ITEMS) as Item[]; el.innerHTML = want === 'roll' ? ICON[kinds[Math.floor(race.tick / 5) % kinds.length]] : want ? ICON[want as Item] : ''; el.title = want && want !== 'roll' ? ITEMS[want as Item].name : '' }
 
 /** One sixtieth of a second of the race; drawing may happen more or less often than this. */
 const tick = (at: number) => {
-  was = { ...me }
+  for (const a of avatars) a.keep()
   if (waiting > 0) {
+    controls.read(at)
     if (waiting % 60 === 0) { $('big').textContent = String(waiting / 60); motor?.count(false) }
-    if (--waiting === 0) { $('big').textContent = '출발!'; motor?.count(true); setTimeout(() => { $('big').textContent = '' }, 650) }
+    if (--waiting === 0) { $('big').textContent = '출발!'; motor?.count(true); setTimeout(() => { if (!over) $('big').textContent = '' }, 650) }
     return
   }
-  input = replay && !over ? replay[ticks] ?? IDLE : auto || over ? pilot(course, feel, me, { line: 0, skill: 1 }) : controls.read(at)
-  const lv = level(feel, me.charge), lap = me.lap
-  step(course, feel, me, input)
-  if (!over) { ticks++; tape.push(input) }
-  if (me.drift && !was.drift) motor?.hop()
-  if (me.drift && level(feel, me.charge) > lv) { motor?.charge(lv + 1); navigator.vibrate?.(12) }
-  if (me.spark) { motor?.launch(me.spark); kick = 1; navigator.vibrate?.(25) }
-  if (me.hit > 3) { motor?.bump(me.hit); shake = Math.max(shake, Math.min(1, me.hit / 14)); navigator.vibrate?.(30); burst(me, 9, [1, 0.75, 0.3], 0.12) }
-  if (me.land > 4) { motor?.land(me.land); squash = Math.min(1, me.land / 12); shake = Math.max(shake, me.land / 26); burst(me, 8, [0.62, 0.57, 0.48], 0.6) }
-  if (me.lap > lap && me.lap > 0) {
-    const t = ticks - lapAt; lapAt = ticks; best = Math.min(best, t)
-    if (me.lap >= course.laps && !over) { over = true; motor?.win(); $('big').textContent = '완주!'; say(`${clock(ticks)}`, 6000); setTimeout(() => { $('big').textContent = ''; $('menu').hidden = false; go.textContent = '다시 달리기'; $('how').innerHTML = `기록 <b>${clock(ticks)}</b> · 가장 빠른 바퀴 <b>${clock(best)}</b>` }, 2600) }
-    else { motor?.lap(); say(me.lap === course.laps - 1 ? `마지막 바퀴! ${clock(t)}` : `${clock(t)}`, 1600) }
-  }
+  const k = me.k, was = mine.was
+  input = over || auto ? pilot(course, feel, k, { line: 0, skill: 1 }) : replay ? replay[replayAt++] ?? IDLE : controls.read(at)
+  if (auto && me.item && race.tick % 90 === 0) input.use = true
+  me.input = input
+  for (const r of race.racers) if (r !== me) drive(race, r, id => id === ME)
+  if (!over) tape.push(input)
+  const lv = level(feel, k.charge), lap = k.lap, events = race.advance()
+  if (k.drift && !was.drift) motor?.hop()
+  if (k.drift && level(feel, k.charge) > lv) { motor?.charge(lv + 1); buzz(12) }
+  if (k.spark) { motor?.launch(k.spark); kick = 1; buzz(25) }
+  if (k.hit > 3) { motor?.bump(k.hit); shake = Math.max(shake, Math.min(1, k.hit / 14)); buzz(30); burst(k.x, k.y + 0.3, k.z, 9, [1, 0.75, 0.3], 0.12) }
+  if (k.land > 4) { motor?.land(k.land); shake = Math.max(shake, k.land / 26); burst(k.x, k.y + 0.2, k.z, 8, [0.62, 0.57, 0.48], 0.6) }
+  for (const a of avatars) if (a.racer.k.land > 4) a.squash = Math.min(1, a.racer.k.land / 12)
+  if (k.lap > lap && k.lap > 0 && !me.done) {
+    const t = race.tick - lapAt; lapAt = race.tick; best = Math.min(best, t)
+    motor?.lap(); say(k.lap === course.laps - 1 ? `마지막 바퀴! ${clock(t)}` : clock(t), 1600)
+  } else if (me.done === race.tick) best = Math.min(best, race.tick - lapAt)
+  for (const e of events) heard(e)
+  if (me.roll > 0 && race.tick % 5 === 0) { itemShown = ''; showItem() }
 }
 
-const SPARK = [[0.6, 0.6, 0.62], [0.25, 0.7, 1], [1, 0.6, 0.1], [1, 0.25, 0.65]] as const
-const burst = (k: Kart, n: number, c: readonly [number, number, number], size: number) => { for (let i = 0; i < n; i++) sparkle.add(k.x, k.y + 0.3, k.z, (Math.random() - 0.5) * 7, 1 + Math.random() * 3, (Math.random() - 0.5) * 7, c, 0.8, size, 0.35 + Math.random() * 0.3, 1.6, 8) }
-let camA = 0, kick = 0, shake = 0, squash = 0, lean = 0, dive = 0, wobble = 0, camY = 0, narrow = 0
+const burst = (x: number, y: number, z: number, n: number, c: readonly [number, number, number], size: number) => { for (let i = 0; i < n; i++) sparkle.add(x, y, z, (Math.random() - 0.5) * 7, 1 + Math.random() * 3, (Math.random() - 0.5) * 7, c, 0.8, size, 0.35 + Math.random() * 0.3, 1.6, 8) }
+let camA = 0, kick = 0, shake = 0, camY = 0
 
 const draw = (part: number, dt: number) => {
-  const mix = (a: number, b: number) => a + (b - a) * part, x = mix(was.x, me.x), y = mix(was.y, me.y), z = mix(was.z, me.z), a = was.a + wrap(me.a - was.a) * part
-  const v = speedOf(me), pace = v / feel.top, boosting = me.boost > 0, ease = (k: number) => 1 - Math.exp(-dt * k)
-  const fx = Math.cos(a), fz = -Math.sin(a), slip = Math.atan2(me.vx * -fz + me.vz * fx, Math.max(1, me.vx * fx + me.vz * fz))
-  // the machine leans out of the turn, squats when it launches and drops its arm when it lands
-  const steer = input.steer / 15
-  lean += ((me.drift ? -me.drift * 0.13 : steer * -0.06 * pace) - lean) * ease(9)
-  dive += ((me.air > 0.1 ? Math.max(-0.3, Math.min(0.35, me.vy * 0.03)) : boosting ? 0.09 : Math.max(-0.2, Math.min(0.2, me.vy * 0.035))) - dive) * ease(me.air > 0.1 ? 4 : 10)
-  squash *= 1 - ease(9); wobble += dt * (18 + v)
-  machine.root.position.set(x, y, z)
-  machine.root.rotation.set(0, a, 0)
-  machine.root.rotateZ(dive)
-  machine.body.rotation.x = -lean; machine.body.position.y = Math.sin(wobble) * 0.006 * Math.min(1, pace) - squash * 0.14
-  machine.pose({ go: running ? v * dt : 0, pace, steer, drift: me.drift, air: me.air > 0.1, boost: boosting, squash, time: time.value, dt })
+  for (const a of avatars) a.draw(part, dt, time.value, feel, running && waiting === 0, cam.position, sparkle, marks)
+  things.draw(time.value)
+  const k = me.k, { x, y, z, a } = mine, v = speedOf(k), pace = v / feel.top, boosting = k.boost > 0, ease = (n: number) => 1 - Math.exp(-dt * n)
+  const fx = Math.cos(a), fz = -Math.sin(a), slip = Math.atan2(k.vx * -fz + k.vz * fx, Math.max(1, k.vx * fx + k.vz * fz)), air = k.air > 0.1
 
   // camera: behind where the kart is going, not where it points, so a slide shows its side
-  const aim = wrap(a - (v > 3 ? slip : 0) * look.swing)
-  camA = wrap(camA + wrap(aim - camA) * ease(look.lag))
+  const aim = wrap(a - (v > 3 ? slip : 0) * look.swing + (running ? 0 : time.value * 0.25))
+  camA = running ? wrap(camA + wrap(aim - camA) * ease(look.lag)) : aim
   kick *= 1 - ease(2.6); shake *= 1 - ease(7)
-  narrow = cam.aspect < 1 ? 1 : 0
-  const back = look.dist * (1 + narrow * 0.12) * (1 + 0.1 * Math.min(1, pace) - (boosting ? 0.1 : 0)), ca = Math.cos(camA), sa = -Math.sin(camA)
-  camY += (y - camY) * ease(me.air > 0.1 ? 5 : 14); if (Math.abs(y - camY) > 6) camY = y
-  const jolt = look.shake * (shake * 0.32 + (boosting ? 0.018 : 0) + (me.off ? 0.03 : 0)), r = () => (Math.random() - 0.5) * 2 * jolt
-  cam.position.set(x - ca * back + r(), camY + look.high + narrow * 0.55 + r(), z - sa * back + r())
-  cam.lookAt(x + ca * look.ahead, camY + 0.75 - narrow * 0.35, z + sa * look.ahead)
-  cam.rotateZ(lean * -look.lean * 4)
-  const fov = look.fov + narrow * 16 + look.fovTop * Math.min(1.2, pace) ** 2 + look.fovBoost * Math.max(kick, boosting ? 0.6 : 0)
+  const tall = cam.aspect < 1 ? 1 : 0
+  const back = look.dist * (1 + tall * 0.12) * (1 + 0.1 * Math.min(1, pace) - (boosting ? 0.1 : 0)), ca = Math.cos(camA), sa = -Math.sin(camA)
+  camY += (y - camY) * ease(air ? 5 : 14); if (Math.abs(y - camY) > 6) camY = y
+  const jolt = look.shake * (shake * 0.32 + (boosting ? 0.02 : 0) + (k.off ? 0.03 : 0) + (running && !air ? Math.max(0, pace - 0.7) * 0.012 : 0)), r = () => (Math.random() - 0.5) * 2 * jolt
+  cam.position.set(x - ca * back + r(), camY + look.high + tall * 0.55 + r(), z - sa * back + r())
+  cam.position.y = Math.max(cam.position.y, heightAt(cam.position.x, cam.position.z) + 0.7)
+  cam.lookAt(x + ca * look.ahead, camY + 0.75 - tall * 0.35 - (running ? 0 : 0.9), z + sa * look.ahead)
+  cam.rotateZ(mine.leaning * -look.lean * 4)
+  const fov = look.fov + tall * 16 + look.fovTop * Math.min(1.2, pace) ** 2 + look.fovBoost * Math.max(kick, boosting ? 0.6 : 0)
   cam.fov += (fov - cam.fov) * ease(6); cam.updateProjectionMatrix()
   clearance.value = back + 1.5
-
-  // dust, sparks and flames
-  const bx = x - fx * 0.75, bz = z - fz * 0.75, ground = me.air <= 0, ax = -fz, az = fx
-  if (running && ground && v > 5) {
-    if (me.drift) for (const s of [-1, 1]) {
-      const px = bx + ax * 0.6 * s, pz = bz + az * 0.6 * s
-      marks.draw('me' + s, px, y, pz, ax, az)
-      if (Math.random() < 0.5) sparkle.add(px, y + 0.15, pz, -me.vx * 0.1 + (Math.random() - 0.5), 0.8, -me.vz * 0.1 + (Math.random() - 0.5), [0.86, 0.86, 0.88], 0.32, 0.5, 0.55, 3.2)
-      const l = level(feel, me.charge)
-      if (l) for (let i = 0; i < 2; i++) sparkle.add(px, y + 0.12, pz, me.vx * 0.45 + (Math.random() - 0.5) * 6, 1.5 + Math.random() * 3, me.vz * 0.45 + (Math.random() - 0.5) * 6, SPARK[l], 1, 0.12 + l * 0.035, 0.28, 0.6, 12)
-    } else { marks.lift('me-1'); marks.lift('me1') }
-    if (me.off && Math.random() < 0.7) sparkle.add(bx, y + 0.2, bz, (Math.random() - 0.5) * 3, 1.5, (Math.random() - 0.5) * 3, [0.45, 0.4, 0.24], 0.6, 0.55, 0.6, 2.4, 3)
-  } else { marks.lift('me-1'); marks.lift('me1') }
-  if (boosting) for (const s of [-0.28, 0.28]) sparkle.add(bx + ax * s - fx * 0.35, y + 0.75, bz + az * s - fz * 0.35, me.vx * 0.72, 0.4, me.vz * 0.72, Math.random() < 0.5 ? [1, 0.72, 0.2] : [1, 0.36, 0.08], 0.95, 0.42, 0.2, 0.3)
   sparkle.update(dt)
 
-  const rush = running && look.lines > 0 ? Math.max(0, (boosting ? 0.95 : 0) + (pace - 0.82) * 1.6) * look.lines : 0
+  const rush = running && look.lines > 0 ? Math.max(0, (boosting ? 0.95 : 0) + (pace - 0.78) * 1.9) * look.lines : 0
   ink.clearRect(0, 0, streaks.width, streaks.height)
   if (rush > 0.05) {
     const w = streaks.width, h = streaks.height, cx = w / 2, cy = h * 0.44, R = Math.hypot(w, h) / 2
@@ -131,11 +172,13 @@ const draw = (part: number, dt: number) => {
     ink.globalAlpha = 1
   }
   if (running) {
-    const l = me.drift ? level(feel, me.charge) : 0, c = $('charge')
-    c.className = me.drift ? 'on' : ''; c.dataset.level = String(l); (c.firstElementChild as HTMLElement).style.width = `${Math.min(100, (me.charge / feel.charge[2]) * 100)}%`
-    $('clock').textContent = clock(ticks); $('lap').textContent = `${Math.max(1, Math.min(course.laps, me.lap + 1))} / ${course.laps} 바퀴`
+    const l = k.drift ? level(feel, k.charge) : 0, c = $('charge')
+    c.className = k.drift ? 'on' : ''; c.dataset.level = String(l); (c.firstElementChild as HTMLElement).style.width = `${Math.min(100, (k.charge / feel.charge[2]) * 100)}%`
+    $('clock').textContent = clock(me.done || race.tick); $('lap').textContent = `${Math.max(1, Math.min(course.laps, k.lap + 1))} / ${course.laps} 바퀴`
     $('speed').firstElementChild!.textContent = String(Math.round(v * 3.6))
-    motor?.run(Math.min(1.5, pace), me.drift !== 0, boosting, me.air > 0.1)
+    if (mode === 'party') { const p = race.place(ME); if (p !== shown) { shown = p; $('place').innerHTML = `<b>${p}</b>위`; $('place').dataset.p = String(p) } }
+    chart.draw(race, ME)
+    motor?.run(Math.min(1.5, pace), k.drift !== 0, boosting, air)
   }
   attend(x, z, camA - Math.PI / 2)
 }
@@ -150,9 +193,17 @@ const frame = (now: number) => {
   renderer.render(scene, cam)
 }
 
-$('how').innerHTML = quality.phone ? '저절로 달려요. <b>왼쪽 엄지</b>로 방향, <b>오른쪽을 누른 채</b> 돌면 미끄러지고, 떼면 <b>부스터!</b>' : '방향키나 WASD로 방향, <b>스페이스를 누른 채</b> 돌면 미끄러지고, 떼면 <b>부스터!</b>'
-camA = me.a; camY = me.y
-draw(1, 0.016)
+const pick = (box: string, now: () => string, act: (v: string) => void) => {
+  const show = () => { for (const b of $(box).querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.value === now())) }
+  for (const b of $(box).querySelectorAll('button')) b.onclick = () => { act(b.value); show() }
+  show()
+}
+$('machines').replaceChildren(...NAMES.map((n, i) => Object.assign(document.createElement('button'), { type: 'button', value: String(i), textContent: n })))
+pick('machines', () => String(kind), v => { kind = Number(v); save('machine', v); if (go.disabled) return; running = false; setup() })
+pick('modes', () => mode, v => { mode = v as typeof mode; save('mode', v) })
+pick('courses', () => course.id, v => { if (v !== course.id) { const u = new URL(location.href); u.searchParams.set('course', v); location.replace(u) } })
+$('how').innerHTML = quality.phone ? '저절로 달려요. <b>왼쪽 엄지</b>로 방향, <b>오른쪽을 누른 채</b> 돌면 미끄러지고, 떼면 <b>부스터!</b>' : '방향키나 WASD로 방향, <b>스페이스를 누른 채</b> 돌면 미끄러지고, 떼면 <b>부스터!</b> 아이템은 <b>시프트</b>'
+setup(); draw(1, 0.016)
 await ready()
 frame(performance.now())
 renderer.setAnimationLoop(frame)
@@ -160,6 +211,6 @@ go.disabled = false; go.textContent = '달리기'; go.onclick = begin
 document.documentElement.dataset.ready = '1'
 void sharpen(() => !running || over)
 if (query.has('tune')) void import('./tune').then(m => m.tune(feel, look))
-if (query.has('qa')) Object.assign(window, { kart: { get me() { return me }, get ticks() { return ticks }, get over() { return over }, get waiting() { return waiting }, get input() { return input }, get tape() { return tape }, play: (t: Input[]) => { replay = t }, sound: () => (motor ??= new Motor()).tap(), begin,
+if (query.has('qa')) Object.assign(window, { kart: { get race() { return race }, get racer() { return me }, get me() { return me.k }, get ticks() { return race.tick }, get over() { return over }, get waiting() { return waiting }, get input() { return input }, get tape() { return tape }, play: (t: Input[]) => { replay = t }, sound: () => (motor ??= new Motor()).tap(), begin,
   /** Draws exactly one frame ms later, for films made picture by picture. */
-  film: (ms: number) => { filming = true; renderer.setAnimationLoop(null); frame(last + ms) }, hint: () => pilot(course, feel, me, { line: 0, skill: 1 }), course, feel, look, cam, renderer, scene, zooAt: [-172, me.y + 0.6, 138], zoo: () => import('./zoo').then(m => m.zoo(scene, -172, me.y + 0.6, 138)), state: () => ({ fps, level: governor.level, info: renderer.info.render }) } })
+  film: (ms: number) => { filming = true; renderer.setAnimationLoop(null); frame(last + ms) }, hint: () => pilot(course, feel, me.k, { line: 0, skill: 1 }), course, feel, look, cam, renderer, scene, state: () => ({ fps, level: governor.level, info: renderer.info.render }) } })

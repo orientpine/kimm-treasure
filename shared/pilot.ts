@@ -1,4 +1,4 @@
-import { cos, sin, type Feel, type Input, type Kart, speedOf, wrap } from './kart'
+import { cos, sin, type Feel, type Input, type Kart, speedOf } from './kart'
 import { STEP, type Track } from './tracks'
 
 /** How well a computer rival drives. line: metres off the centre it likes; skill: 0 to 1. */
@@ -26,4 +26,3 @@ export const pilot = (t: Track, f: Feel, k: Kart, who: Nature): Input => {
   else drift = who.skill > 0.3 && Math.abs(bend) > 0.42 && v > f.top * 0.6 && -bend * off > 0 && Math.abs(off) > 0.1
   return { steer: Math.round(steer * 15), drift, brake: false, use: false }
 }
-export { wrap }
