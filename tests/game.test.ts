@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { campus, doorOf, type Pt } from '../shared/campus'
-import { blocked, cleanNick, COUNTDOWN_MS, GRACE_MS, HUNT_MS, SPEED, type Answer, type Result, type Ticket, type Welcome } from '../shared/rules'
+import { blocked, cleanNick, GRACE_MS, HUNT_MS, SPEED, type Answer, type Result, type Ticket, type Welcome } from '../shared/rules'
 import { Run, Trace, unseal } from '../shared/run'
 import { Game } from '../server/game'
 import { rollSpots } from '../server/spots'
@@ -37,7 +37,7 @@ test('every course can be run, is timed by the replay and lands on both boards',
   const { token } = join('첫주자')
   for (const c of campus.courses) {
     const { run } = start(game, token, c.id), d = drive(doorOf(c.stops[0]), legsOf(c.stops))
-    skip(COUNTDOWN_MS + d.t)
+    skip(d.t)
     const r = game.answer({ t: 'finish', token, run, trace: d.text }) as Result
     expect(r).toMatchObject({ t: 'result', mode: c.id, saved: true, rank: 1 })
     expect(r.ms).toBeGreaterThan(d.t - 2000)
@@ -50,7 +50,7 @@ test('every course can be run, is timed by the replay and lands on both boards',
 test('forged traces are refused: skipped stop, overspeed, walls, more time than has passed', () => {
   const { game, join, skip } = setup()
   const { token } = join('꼼수왕'), [a, b, c] = campus.courses[0].stops
-  const send = (legs: Pt[], o = {}, wait = 120_000) => { const { run } = start(game, token, 'c1'); skip(COUNTDOWN_MS + wait); return why(game.answer({ t: 'finish', token, run, trace: drive(doorOf(a), legs, o).text })) }
+  const send = (legs: Pt[], o = {}, wait = 120_000) => { const { run } = start(game, token, 'c1'); skip(wait); return why(game.answer({ t: 'finish', token, run, trace: drive(doorOf(a), legs, o).text })) }
   expect(send(route(doorOf(a), doorOf(c)))).toContain('끝까지')
   expect(send(legsOf([a, b, c]), { speed: SPEED * 1.3 })).toContain('움직임')
   expect(send([doorOf(b), doorOf(c)])).toContain('움직임')
@@ -63,12 +63,12 @@ test('a ticket belongs to its player and a repeated upload is counted once', () 
   const { store, game, join, skip } = setup()
   const me = join('나'.repeat(2)), other = join('남남'), stops = campus.courses[0].stops
   const { run } = start(game, me.token, 'c1'), d = drive(doorOf(stops[0]), legsOf(stops))
-  skip(COUNTDOWN_MS + d.t)
+  skip(d.t)
   expect(why(game.answer({ t: 'finish', token: other.token, run, trace: d.text }))).toContain('시작 기록')
   const first = game.answer({ t: 'finish', token: me.token, run, trace: d.text }) as Result
   skip(60_000)
   expect(game.answer({ t: 'finish', token: me.token, run, trace: 'garbage' })).toMatchObject({ t: 'result', ms: first.ms, rank: 1 })
-  expect(store.winners()).toMatchObject([{ nick: '나나', lateRuns: 0 }])
+  expect(store.winners()).toMatchObject([{ nick: '나나', bestRuns: 'c1:출발 신호 없음' }])
 })
 
 test('treasure opens only nearby and the server scores exactly what the player saw', () => {
@@ -83,26 +83,43 @@ test('treasure opens only nearby and the server scores exactly what the player s
   const d = drive(campus.gate, route(campus.gate, [it.x, it.z]), { until: HUNT_MS }), mine = new Run('hunt', all)
   let t = 0, [x, z] = campus.gate.map(v => Math.round(v * 100))
   for (const s of d.text.split(';').filter(Boolean)) { const [a, b, c] = s.split(',').map(Number); mine.step((t += a), (x += b) / 100, (z += c) / 100) }
-  skip(COUNTDOWN_MS + HUNT_MS)
+  skip(HUNT_MS)
   expect(mine.found).toBeGreaterThan(0)
   expect(game.answer({ t: 'finish', token, run, trace: d.text })).toMatchObject({ t: 'result', score: mine.score, found: mine.found, rank: 1 })
 })
 
-test('the deadline: no new starts, runs finished in time may arrive during the grace, then the order is final', () => {
-  const DEADLINE = 200_000, { game, join, skip } = setup(DEADLINE), stops = campus.courses[0].stops
-  const [a, b, c] = ['제시간', '막판이', '지각생'].map(n => join(n).token), d = drive(doorOf(stops[0]), legsOf(stops))
-  const first = start(game, a, 'c1').run, late = start(game, c, 'c1').run
-  skip(DEADLINE - 1000 - 10_000)
-  const over = start(game, b, 'c1').run
-  skip(10_000)
-  expect(why(game.answer({ t: 'start', token: a, mode: 'c1' }))).toContain('끝났어요')
+test('the deadline: no new starts, a run proven to end in time may arrive during the grace, then the order is final', () => {
+  const DEADLINE = 200_000, { game, join, skip } = setup(DEADLINE), stops = campus.courses[0].stops, d = drive(doorOf(stops[0]), legsOf(stops))
+  const [inTime, over, unproven, tooLate] = ['제시간', '막판이', '증거없', '지각생'].map(n => { const w = join(n); return { token: w.token, run: w.next.find(t => t.mode === 'c1')!.run } })
+  const go = (p: { run: string }, ago: number) => game.answer({ t: 'go', run: p.run, ago }), finish = (p: { token: string; run: string }) => game.answer({ t: 'finish', ...p, trace: d.text })
+  skip(DEADLINE - 1000 - 50_000)
+  go(inTime, 1000); go(tooLate, 1000)
+  skip(45_000)
+  go(over, 0)
+  skip(5_000)
+  expect(why(game.answer({ t: 'start', token: inTime.token, mode: 'c1' }))).toContain('끝났어요')
+  expect(join('늦은이').next).toEqual([])
   expect(game.standing().phase).toBe('settling')
   skip(60_000)
-  expect(game.answer({ t: 'finish', token: a, run: first, trace: d.text })).toMatchObject({ saved: true, rank: 1 })
-  expect(game.answer({ t: 'finish', token: b, run: over, trace: d.text })).toMatchObject({ saved: false })
+  expect(finish(inTime)).toMatchObject({ saved: true, rank: 1, next: [] })
+  expect(finish(over)).toMatchObject({ saved: false })
+  expect(finish(unproven)).toMatchObject({ saved: false })
   skip(GRACE_MS)
-  expect(game.answer({ t: 'finish', token: c, run: late, trace: d.text })).toMatchObject({ saved: false })
+  expect(finish(tooLate)).toMatchObject({ saved: false })
   expect(game.standing()).toMatchObject({ phase: 'final', boards: { c1: [{ nick: '제시간' }] } })
+})
+
+test('each answer carries the next ticket and the start signal fixes the real pace', () => {
+  const { store, game, join, skip } = setup(), me = join('느림보'), stops = campus.courses[0].stops, d = drive(doorOf(stops[0]), legsOf(stops))
+  expect(me.next.map(t => t.mode)).toEqual(['hunt', ...campus.courses.map(c => c.id)])
+  const { run } = me.next.find(t => t.mode === 'c1')!
+  skip(600_000)
+  game.answer({ t: 'go', run, ago: 0 })
+  skip(d.t + 40_000)
+  const r = game.answer({ t: 'finish', token: me.token, run, trace: d.text }) as Result
+  expect(r).toMatchObject({ saved: true, next: [{ mode: 'c1' }] })
+  expect(r.next[0].run).not.toBe(run)
+  expect(store.winners()[0].bestRuns).toMatch(/^c1:4[0-3]초$/)
 })
 
 test('a nickname belongs to the device that took it', () => {

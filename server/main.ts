@@ -12,6 +12,8 @@ const DIST = process.env.DIST_DIR ?? join(import.meta.dir, '../dist')
 const LOCAL = process.env.ALLOW_LOCAL === '1'
 const ORIGINS = new Set(['https://orientpine.github.io', 'https://ori0a83.taila51692.ts.net'])
 const MAX_SOCKETS = 300
+/** A phone that vanished mid-goodbye must not keep one of the tunnel's few places. */
+const LINGER_MS = 1000
 const MAX_BYTES = 192 * 1024
 /** Requests one address may make: a whole lecture hall can sit behind one, so the burst is generous. */
 const BURST = 400
@@ -49,7 +51,7 @@ Bun.serve<Sock>({
   },
   websocket: {
     maxPayloadLength: MAX_BYTES,
-    idleTimeout: 10,
+    idleTimeout: 8,
     perMessageDeflate: true,
     open() { sockets++ },
     message(ws, raw) {
@@ -58,6 +60,7 @@ Bun.serve<Sock>({
       try { ask = JSON.parse(String(raw)) } catch { return ws.close(1007, 'json') }
       ws.send(JSON.stringify(game.answer(ask)), true)
       ws.close(1000)
+      setTimeout(() => ws.terminate(), LINGER_MS)
     },
     close() { sockets-- },
   },

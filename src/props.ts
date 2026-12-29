@@ -203,7 +203,8 @@ const street = (tex: Textures) => {
 
   const cl: THREE.Matrix4[] = [], shrub = new THREE.IcosahedronGeometry(0.75, quality.tier === 'high' ? 2 : 1), sp = shrub.attributes.position
   for (let i = 0; i < sp.count; i++) { const k = 0.84 + 0.22 * Math.sin(sp.getX(i) * 9 + sp.getY(i) * 7) * Math.cos(sp.getZ(i) * 8); sp.setXYZ(i, sp.getX(i) * k, sp.getY(i) * k * 0.78, sp.getZ(i) * k) }
-  shrub.computeVertexNormals()
+  const sn = shrub.attributes.normal, up = new THREE.Vector3()
+  for (let i = 0; i < sp.count; i++) { up.set(sp.getX(i), sp.getY(i) + 0.25, sp.getZ(i)).normalize(); sn.setXYZ(i, up.x, up.y, up.z) }
   for (const r of campus.roads) if (r.kind === 'main') for (let i = 1; i < r.pts.length; i++) {
     const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az)
     if ((i * 7) % 5 > 1) continue

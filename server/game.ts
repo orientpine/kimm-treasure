@@ -1,21 +1,23 @@
 import { randomBytes, randomInt } from 'node:crypto'
-import type { Pt } from '../shared/campus'
-import { cleanNick, COUNTDOWN_MS, course, coursePoints, GRACE_MS, KINDS, type Answer, type Ask, type Boards, type Standing } from '../shared/rules'
+import { campus, type Pt } from '../shared/campus'
+import { cleanNick, coursePoints, GRACE_MS, KINDS, type Answer, type Ask, type Boards, type Standing, type Ticket } from '../shared/rules'
 import { readTrace, Run, seal, settle, type Item } from '../shared/run'
 import type { Store } from './store'
 
 const CLOCK_SLACK_MS = 300
-const START_GAP_MS = 900
+const MAX_AGO_MS = 20_000
+const MODES = ['hunt', ...campus.courses.map(c => c.id)]
 const seeded = (s: number) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
-const nope = (why: string, retry = false): Answer => ({ t: 'nope', why, retry })
+const nope = (why: string): Answer => ({ t: 'nope', why })
 
 export class Game {
   private boards: Boards
-  private lastStart = new Map<string, number>()
 
   constructor(private store: Store, private spots: Pt[], readonly deadline: number, private now: () => number = Date.now) {
     this.boards = store.boards()
   }
+
+  private get closed() { return this.now() >= this.deadline }
 
   standing(): Standing {
     const now = this.now()
@@ -27,7 +29,7 @@ export class Game {
       case 'boards': return { t: 'boards', ...this.standing() }
       case 'join': return this.join(m)
       case 'start': return this.start(m)
-      case 'pass': if (typeof m.run === 'string' && Number.isInteger(m.i)) this.store.pass(m.run, m.i, this.now()); return { t: 'ok' }
+      case 'go': if (typeof m.run === 'string' && Number.isFinite(m.ago)) this.store.go(m.run, this.now() - Math.max(0, Math.min(MAX_AGO_MS, m.ago))); return { t: 'ok' }
       case 'finish': return this.finish(m)
       default: return nope('알 수 없는 요청이에요.')
     }
@@ -39,7 +41,7 @@ export class Game {
     const who = this.store.enter(name.nick, typeof m.token === 'string' ? m.token : '', this.now())
     if (!who) return nope('이미 누가 쓰는 닉네임이에요.')
     this.boards = this.store.boards()
-    return { t: 'welcome', nick: name.nick, token: who.token, code: who.code, best: this.store.best(who.pid), ...this.standing() }
+    return { t: 'welcome', nick: name.nick, token: who.token, code: who.code, best: this.store.best(who.pid), next: this.closed ? [] : MODES.map(mode => this.issue(who.pid, mode)), ...this.standing() }
   }
 
   items(run: string, seed: number): Item[] {
@@ -50,23 +52,25 @@ export class Game {
     }))
   }
 
-  private start(m: Extract<Ask, { t: 'start' }>): Answer {
-    const pid = typeof m.token === 'string' ? this.store.who(m.token) : null, now = this.now()
-    if (!pid) return nope('닉네임을 다시 등록해 주세요.')
-    if (m.mode !== 'hunt' && !course(m.mode)) return nope('없는 코스예요.')
-    if (now >= this.deadline) return nope('대회가 끝났어요. 순위가 확정됐습니다.')
-    if (now - (this.lastStart.get(pid) ?? 0) < START_GAP_MS) return nope('잠깐만요.', true)
-    this.lastStart.set(pid, now)
+  private issue(pid: string, mode: string): Ticket {
     const run = randomBytes(12).toString('base64url'), seed = randomInt(2 ** 31)
-    this.store.open(run, pid, m.mode, now + COUNTDOWN_MS, seed)
-    return { t: 'ticket', run, mode: m.mode, wait: COUNTDOWN_MS, hidden: m.mode === 'hunt' ? seal(run, this.items(run, seed)) : {} }
+    this.store.open(run, pid, mode, this.now(), seed)
+    return { t: 'ticket', run, mode, hidden: mode === 'hunt' ? seal(run, this.items(run, seed)) : {} }
+  }
+
+  private start(m: Extract<Ask, { t: 'start' }>): Answer {
+    const pid = typeof m.token === 'string' ? this.store.who(m.token) : null
+    if (!pid) return nope('닉네임을 다시 등록해 주세요.')
+    if (!MODES.includes(m.mode)) return nope('없는 코스예요.')
+    if (this.closed) return nope('대회가 끝났어요. 순위가 확정됐습니다.')
+    return this.issue(pid, m.mode)
   }
 
   private finish(m: Extract<Ask, { t: 'finish' }>): Answer {
     const pid = typeof m.token === 'string' ? this.store.who(m.token) : null, t = typeof m.run === 'string' ? this.store.ticket(m.run) : null, now = this.now()
     if (!pid || !t || t.pid !== pid) return nope('시작 기록이 없는 판이에요.')
     const reply = (r: { ms: number; score: number; found: number; saved: boolean }): Answer =>
-      ({ t: 'result', run: t.run, mode: t.mode, ...r, best: this.store.best(pid)[t.mode] ?? 0, rank: this.store.rank(pid, t.mode), ...this.standing() })
+      ({ t: 'result', run: t.run, mode: t.mode, ...r, best: this.store.best(pid)[t.mode] ?? 0, rank: this.store.rank(pid, t.mode), next: this.closed ? [] : [this.issue(pid, t.mode)], ...this.standing() })
     if (t.result) return reply(JSON.parse(t.result))
     if (typeof m.trace !== 'string') return nope('기록이 비어 있어요.')
     const run = new Run(t.mode, t.mode === 'hunt' ? this.items(t.run, t.seed) : [])
@@ -76,10 +80,10 @@ export class Game {
       if (run.done) break
     }
     if (!run.done) return nope('끝까지 달린 기록이 아니에요.')
-    const elapsed = now - t.goAt
+    const elapsed = now - (t.goAt ?? t.issuedAt)
     if (run.ms > elapsed + CLOCK_SLACK_MS) return nope('시간이 맞지 않아 기록으로 넣지 못했어요.')
-    const result = { ms: run.ms, score: t.mode === 'hunt' ? run.score : coursePoints(t.mode, run.ms), found: run.found, saved: t.goAt + run.ms <= this.deadline && now <= this.deadline + GRACE_MS }
-    this.store.close(t, result.ms, result.score, now, Math.round(elapsed - run.ms), result.saved, JSON.stringify(result))
+    const result = { ms: run.ms, score: t.mode === 'hunt' ? run.score : coursePoints(t.mode, run.ms), found: run.found, saved: now <= this.deadline || (t.goAt !== null && t.goAt + run.ms <= this.deadline && now <= this.deadline + GRACE_MS) }
+    this.store.close(t, result.ms, result.score, now, t.goAt === null ? null : Math.round(elapsed - run.ms), result.saved, JSON.stringify(result))
     if (result.saved) this.boards = this.store.boards()
     return reply(result)
   }

@@ -55,16 +55,19 @@ export type Boards = Record<string, Row[]>
 export type Phase = 'open' | 'settling' | 'final'
 export type Standing = { boards: Boards; phase: Phase; now: number }
 
-/** Every exchange is one question and one answer on a connection that closes right away. */
+/**
+ * Every exchange is one question and one answer on a connection that closes right away.
+ * Tickets are handed out ahead of time, so starting a run needs no connection and finishing it needs one.
+ */
 export type Ask =
   | { t: 'join'; nick: string; token?: string }
   | { t: 'boards' }
   | { t: 'start'; token: string; mode: Mode }
-  | { t: 'pass'; run: string; i: number }
+  | { t: 'go'; run: string; ago: number }
   | { t: 'finish'; token: string; run: string; trace: string }
-export type Welcome = Standing & { t: 'welcome'; nick: string; token: string; code: string; best: Record<string, number> }
-export type Ticket = { t: 'ticket'; run: string; mode: Mode; wait: number; hidden: Sealed }
-export type Result = Standing & { t: 'result'; run: string; mode: Mode; ms: number; score: number; found: number; best: number; rank: number; saved: boolean }
-export type Answer = Welcome | Ticket | Result | (Standing & { t: 'boards' }) | { t: 'ok' } | { t: 'nope'; why: string; retry?: boolean }
+export type Welcome = Standing & { t: 'welcome'; nick: string; token: string; code: string; best: Record<string, number>; next: Ticket[] }
+export type Ticket = { t: 'ticket'; run: string; mode: Mode; hidden: Sealed }
+export type Result = Standing & { t: 'result'; run: string; mode: Mode; ms: number; score: number; found: number; best: number; rank: number; saved: boolean; next: Ticket[] }
+export type Answer = Welcome | Ticket | Result | (Standing & { t: 'boards' }) | { t: 'ok' } | { t: 'nope'; why: string }
 /** Treasure positions keyed by the map cell they lie in, unreadable without standing near enough to try that cell. */
 export type Sealed = Record<string, number>

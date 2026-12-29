@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { campus, doorOf, stopName, type Pt } from '../shared/campus'
-import { cleanNick, course, HUNT_MS, KINDS, REVEAL_R, SENSE_R, type Sealed, type Ticket } from '../shared/rules'
+import { cleanNick, COUNTDOWN_MS, course, HUNT_MS, KINDS, REVEAL_R, SENSE_R, type Sealed, type Ticket } from '../shared/rules'
 import { readTrace, Run, Trace, unseal } from '../shared/run'
 import { buildCampus } from './buildings'
 import { grassMask, paint, terrain, type Textures } from './ground'
@@ -101,7 +101,7 @@ const openMenu = () => {
   document.exitPointerLock?.()
   $('menu').hidden = false; $('result').hidden = $('hud').hidden = $('tools').hidden = $('stick').hidden = true
   if (code) { $('enter').hidden = true; $('modes').hidden = false }
-  refresh(); showBoards(); void poll()
+  refresh(); showBoards()
 }
 const enterWorld = () => {
   menuOpen = false
@@ -118,12 +118,17 @@ const poll = async () => {
 }
 const flush = () => sendKept(r => {
   best = { ...best, [r.mode]: r.best }
+  stock(r.next)
   showBoards(r); refresh()
   if (result?.id === r.run) result.view.done(r)
   else if (r.saved) toast(`보관해 둔 ${modeName(r.mode)} 기록을 보냈어요.`)
 }, (id, why) => { if (result?.id === id) result.view.say(why); else toast(why, 'bad', 3500) }).then(() => {
   if (unsent() && result && !$('result').hidden) result.view.say('신호가 약해서 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.')
 })
+
+/** One unused ticket per mode, refilled by every answer that carries new ones. */
+const tickets = new Map<string, Ticket>()
+const stock = (next: Ticket[]) => { for (const t of next) tickets.set(t.mode, t) }
 
 const begin = async (mode: string) => {
   wake()
@@ -134,6 +139,8 @@ const begin = async (mode: string) => {
     goal('연습', '자유롭게 둘러보세요'); $('clock').textContent = ''; $('extra').textContent = ''; $('sense').hidden = true
     return
   }
+  const ready = tickets.get(mode)
+  if (ready) { tickets.delete(mode); return open(ready) }
   if (busy) return
   busy = true
   toast('출발선으로 가는 중이에요.', '', 9000)
@@ -146,9 +153,11 @@ const begin = async (mode: string) => {
 const open = (a: Ticket) => {
   enterWorld(); treasures.clear(); result = null
   const hunt = a.mode === 'hunt', run = new Run(a.mode), start = run.stops[0]
-  play = { id: a.run, run, trace: new Trace(start), hidden: a.hidden, goAt: performance.now() + a.wait, counted: 99, stepAt: 0, sense: 0 }
+  play = { id: a.run, run, trace: new Trace(start), hidden: a.hidden, goAt: performance.now() + COUNTDOWN_MS, counted: 99, stepAt: 0, sense: 0 }
   player.place(start[0], start[1], hunt ? [start[0] + 30, start[1] - 14] : outward(...start))
   player.locked = true
+  const { goAt } = play
+  setTimeout(() => void ask({ t: 'go', run: a.run, ago: performance.now() - goAt }, 0).catch(() => {}), COUNTDOWN_MS + 1500 + Math.random() * 6000)
   $('sense').hidden = !hunt; sense(0)
   $('extra').textContent = hunt ? '0점' : ''
   ghost.set(hunt ? [] : readTrace(bestTrace(a.mode).get(), start))
@@ -179,7 +188,7 @@ const sample = (now: number) => {
     if (e.t === 'pass') {
       const stops = stopsOf(p.run.mode)
       sounds.stop(); toast(`${stopName(stops[e.i])} 통과 ${secs(e.ms)}초`)
-      if (e.i < stops.length - 1) { nextGoal(); void ask({ t: 'pass', run: p.id, i: e.i }, 0).catch(() => {}) }
+      if (e.i < stops.length - 1) nextGoal()
     } else if (e.t === 'got') {
       treasures.take(e.item.id); sounds.pick(e.item.kind)
       toast(`${KINDS[e.item.kind].name} +${KINDS[e.item.kind].points}`, 'gold', 1200)
@@ -221,7 +230,7 @@ $('enter').addEventListener('submit', e => {
   ask({ t: 'join', nick: n.nick, token: token.get() || undefined }).then(a => {
     if (a.t === 'nope') $('why').textContent = a.why
     if (a.t !== 'welcome') return
-    token.set(a.token); nick.set(a.nick); code = a.code; best = a.best
+    token.set(a.token); nick.set(a.nick); code = a.code; best = a.best; stock(a.next)
     setMe(a.nick)
     $('mycode').replaceChildren(`${a.nick}님의 상품 확인 코드 `, Object.assign(document.createElement('b'), { textContent: code }), ' 나만 볼 수 있어요. 적어 두세요.'); $('mycode').hidden = false
     showBoards(a); openMenu(); void flush()
@@ -284,5 +293,6 @@ const frame = (now: number) => {
 button.disabled = false
 button.textContent = '들어가기'
 openMenu()
+void poll()
 renderer.setAnimationLoop(frame)
 if (new URLSearchParams(location.search).has('qa')) Object.assign(window, { qa: { player, renderer, cam, scene, state: () => ({ play, fps, ratio: renderer.getPixelRatio(), level: governor.level, menuOpen, info: renderer.info.render }) } })

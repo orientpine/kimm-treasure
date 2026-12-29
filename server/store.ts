@@ -8,7 +8,7 @@ const CODE = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 const codeOf = (token: string) => [...createHash('sha256').update(`prize:${token}`).digest().subarray(0, 8)].map(b => CODE[b % CODE.length]).join('')
 const MODES = ['hunt', ...campus.courses.map(c => c.id)]
 
-export type Ticket = { run: string; pid: string; mode: string; goAt: number; seed: number; result: string | null }
+export type Ticket = { run: string; pid: string; mode: string; issuedAt: number; goAt: number | null; seed: number; result: string | null }
 
 export class Store {
   private db: Database
@@ -16,8 +16,8 @@ export class Store {
     this.db = new Database(path, { create: true })
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
       CREATE TABLE IF NOT EXISTS players(pid TEXT PRIMARY KEY, nick TEXT NOT NULL, flat TEXT NOT NULL UNIQUE, code_hash TEXT NOT NULL, at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY, pid TEXT NOT NULL, mode TEXT NOT NULL, ms INTEGER NOT NULL, score INTEGER NOT NULL, at INTEGER NOT NULL, late INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS tickets(run TEXT PRIMARY KEY, pid TEXT NOT NULL, mode TEXT NOT NULL, go_at INTEGER NOT NULL, seed INTEGER NOT NULL, passes TEXT NOT NULL DEFAULT '', result TEXT);
+      CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY, pid TEXT NOT NULL, mode TEXT NOT NULL, ms INTEGER NOT NULL, score INTEGER NOT NULL, at INTEGER NOT NULL, late INTEGER);
+      CREATE TABLE IF NOT EXISTS tickets(run TEXT PRIMARY KEY, pid TEXT NOT NULL, mode TEXT NOT NULL, issued_at INTEGER NOT NULL, go_at INTEGER, seed INTEGER NOT NULL, result TEXT);
       CREATE INDEX IF NOT EXISTS runs_mode ON runs(mode, pid);`)
   }
 
@@ -38,19 +38,17 @@ export class Store {
 
   who(token: string) { return this.db.query<{ pid: string }, [string]>('SELECT pid FROM players WHERE pid=?').get(hash(token))?.pid ?? null }
 
-  open(run: string, pid: string, mode: string, goAt: number, seed: number) {
-    this.db.query('INSERT INTO tickets(run,pid,mode,go_at,seed) VALUES(?,?,?,?,?)').run(run, pid, mode, goAt, seed)
+  open(run: string, pid: string, mode: string, issuedAt: number, seed: number) {
+    this.db.query('INSERT INTO tickets(run,pid,mode,issued_at,seed) VALUES(?,?,?,?,?)').run(run, pid, mode, issuedAt, seed)
   }
 
-  ticket(run: string) { return this.db.query<Ticket, [string]>('SELECT run, pid, mode, go_at goAt, seed, result FROM tickets WHERE run=?').get(run) }
+  ticket(run: string) { return this.db.query<Ticket, [string]>('SELECT run, pid, mode, issued_at issuedAt, go_at goAt, seed, result FROM tickets WHERE run=?').get(run) }
 
-  /** When each stop was reported live; a trace that claims a different pace shows up here. */
-  pass(run: string, i: number, at: number) {
-    this.db.query("UPDATE tickets SET passes = passes || ? WHERE run=? AND result IS NULL AND length(passes) < 200").run(`${i}@${at};`, run)
-  }
+  /** The first start signal counts; it is what proves how long the run really took. */
+  go(run: string, at: number) { this.db.query('UPDATE tickets SET go_at=max(?, issued_at) WHERE run=? AND go_at IS NULL AND result IS NULL').run(at, run) }
 
-  /** late is how long after its own finish the run arrived; large values deserve a look before a prize is handed over. */
-  close(t: Ticket, ms: number, score: number, at: number, late: number, saved: boolean, result: string) {
+  /** late is how long after its own finish the run arrived, or null when its start signal never came through. */
+  close(t: Ticket, ms: number, score: number, at: number, late: number | null, saved: boolean, result: string) {
     this.db.transaction(() => {
       this.db.query('UPDATE tickets SET result=? WHERE run=?').run(result, t.run)
       if (saved) this.db.query('INSERT INTO runs(pid,mode,ms,score,at,late) VALUES(?,?,?,?,?,?)').run(t.pid, t.mode, ms, score, at, late)
@@ -88,7 +86,15 @@ export class Store {
   rank(pid: string, mode: string) { return this.full(mode).findIndex(r => r.pid === pid) + 1 }
 
   winners() {
-    return this.total().slice(0, 5).map((r, i) => ({ place: i + 1, nick: r.nick, score: r.score, lateRuns: this.db.query<{ n: number }, [string]>('SELECT count(*) n FROM runs WHERE pid=? AND late > 20000').get(r.pid)!.n }))
+    return this.total().slice(0, 5).map((r, i) => ({ place: i + 1, nick: r.nick, score: r.score, bestRuns: this.proof(r.pid) }))
+  }
+
+  /** Per mode, how the best run is backed: seconds between its finish and its arrival, or no start signal. */
+  private proof(pid: string) {
+    return MODES.map(m => {
+      const r = this.db.query<{ late: number | null }, [string, string]>(`SELECT late FROM runs WHERE pid=? AND mode=? ORDER BY ${m === 'hunt' ? 'score DESC' : 'ms ASC'}, at ASC LIMIT 1`).get(pid, m)
+      return r ? `${m}:${r.late === null ? '출발 신호 없음' : `${Math.round(r.late / 1000)}초`}` : ''
+    }).filter(Boolean).join(' ')
   }
 
   /** Whose prize code is this? Used when handing over the prize. */

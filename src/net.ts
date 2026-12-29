@@ -29,8 +29,7 @@ export const ask = async (m: Ask, patience = 45_000): Promise<Answer> => {
   const until = Date.now() + patience
   for (let i = 0; ; i++) {
     try {
-      const a = await once(m)
-      if (a.t !== 'nope' || !a.retry || Date.now() > until) return a
+      return await once(m)
     } catch (e) {
       if (Date.now() > until) throw e
     }
