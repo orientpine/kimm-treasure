@@ -84,6 +84,6 @@ export type Ask =
 export type Welcome = Standing & { t: 'welcome'; nick: string; token: string; code: string; best: Record<string, number>; next: Ticket[] }
 export type Ticket = { t: 'ticket'; run: string; mode: Mode; hidden: Sealed }
 export type Result = Standing & { t: 'result'; run: string; mode: Mode; ms: number; score: number; found: number; best: number; rank: number; saved: boolean; held: boolean; next: Ticket[] }
-export type Answer = Welcome | Ticket | Result | (Standing & { t: 'boards' }) | { t: 'ghost'; nick: string; ms: number; trace: string } | { t: 'ok' } | { t: 'nope'; why: string }
+export type Answer = Welcome | Ticket | Result | (Standing & { t: 'boards' }) | { t: 'ghost'; nick: string; ms: number; path: string } | { t: 'ok' } | { t: 'nope'; why: string }
 /** Treasure positions keyed by map cell. This only keeps them out of plain sight: anyone willing to read the code can try every cell. */
 export type Sealed = Record<string, number>

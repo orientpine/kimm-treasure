@@ -87,7 +87,7 @@ test('a phone whose line breaks for a moment gets its own place back and hears w
   expect(rooms.message(again, JSON.stringify({ t: 'back', key, why: '1006' }))).toBe(true)
   expect(heard[0]).toEqual({ t: 'back' })
   expect(heard.some(m => m.t === 'did' && m.list.some(e => e.t === 'used'))).toBe(true)
-  const k = spawn(tracks[0], 0)
+  const k = { ...rooms.rooms[0].race!.find(you)!.k }
   k.x += 1
   rooms.message(again, pack(you, rooms.rooms[0].race!.tick, k, IDLE))
   expect(rooms.rooms[0].race!.find(you)!.k.x).toBeCloseTo(k.x, 1)
@@ -97,4 +97,41 @@ test('a phone whose line breaks for a moment gets its own place back and hears w
   expect(a.heard.some(m => m.t === 'left')).toBe(false)
   const thief = rooms.seat(() => {}, () => {})
   expect(rooms.message(thief, JSON.stringify({ t: 'back', key: 'guess', why: '' }))).toBe(false)
+})
+
+test('nonsense from a phone neither stops the server nor reaches the others', () => {
+  const { player, skip, rooms } = setup(), a = player('착한이'), b = player('나쁜이')
+  skip(GATHER_MS + LIGHTS_MS + 2000)
+  const me = started(b).you, race = rooms.rooms[0].race!, k = race.find(me)!.k, before = a.heard.length
+  const trap = { id: me * 1000 + 1, kind: 'cone', by: me, x: k.x, y: k.y, z: k.z, at: k.at, off: 0, born: race.tick }
+  const bad = [{ ...trap, at: 1e9 }, { ...trap, at: -1 }, { ...trap, at: 0.5 }, { ...trap, x: 1e300 }, { ...trap, z: null }, { ...trap, born: 'soon' }, { ...trap, born: race.tick + 5000 }, { ...trap, kind: 'bomb' }, { ...trap, id: 7 }, null, 5]
+  for (const t of bad) expect(rooms.message(b.seat, JSON.stringify({ t: 'did', list: [{ t: 'laid', trap: t }] }))).toBe(true)
+  for (const e of [null, 3, { t: 'used', who: me, item: 'constructor' }, { t: 'took', who: me, box: 999 }, { t: 'hit', who: me, trap: -1, by: 'x' }]) rooms.message(b.seat, JSON.stringify({ t: 'did', list: [e] }))
+  const trick = { toString: 1, valueOf: 1 }
+  for (const e of [{ t: 'used', who: me, item: trick }, { t: 'done', who: me, tick: trick }, { t: 'took', who: me, box: trick }, { t: 'hit', who: me, trap: trick, by: trick }, { t: 'laid', trap: { ...trap, born: trick, at: trick, x: trick } }]) rooms.message(b.seat, JSON.stringify({ t: 'did', list: [e] }))
+  for (const m of [{ t: 'join', nick: '아무개', course: trick, kind: 0 }, { t: 'join', nick: trick, course: 'short', kind: trick }, { t: 'back', key: trick, why: 'x' }, { t: 'back', key: 'x', why: trick }, { t: 'ping', at: trick }]) expect(rooms.message(rooms.seat(() => {}, () => {}), JSON.stringify(m))).toBe(false)
+  for (const raw of ['null', '3', '"x"', '{']) expect(rooms.message(rooms.seat(() => {}, () => {}), raw)).toBe(false)
+  skip(1000)
+  expect(a.heard).toHaveLength(before)
+  for (let i = 0; i < 40; i++) rooms.message(b.seat, JSON.stringify({ t: 'did', list: [{ t: 'laid', trap: { ...trap, kind: 'dirt', id: me * 1000 + i, born: race.tick } }] }))
+  expect(race.traps.filter(t => t.by === me).length).toBeLessThanOrEqual(12)
+  skip(500)
+})
+
+test('nobody finishes without driving, and a lost word of finishing does not keep the others waiting', () => {
+  const { player, skip, rooms } = setup(), a = player('성급이')
+  skip(GATHER_MS + LIGHTS_MS + 1000)
+  const { you } = started(a), race = rooms.rooms[0].race!, t = tracks[0]
+  rooms.message(a.seat, JSON.stringify({ t: 'did', list: [{ t: 'done', who: you, tick: race.tick }] }))
+  expect(race.find(you)!.done).toBe(0)
+  const k = spawn(t, 0)
+  k.lap = t.laps; k.at = 60; k.x = t.line[60].x; k.z = t.line[60].z
+  // one forged packet does not carry anyone to the end
+  rooms.message(a.seat, pack(you, race.tick, k, IDLE))
+  skip(200)
+  expect(race.find(you)!.done).toBe(0)
+  race.find(you)!.k = { ...k, gone: t.length * t.laps + 110 }
+  rooms.message(a.seat, pack(you, race.tick, k, IDLE))
+  skip(200)
+  expect(race.find(you)!.done).toBeGreaterThan(0)
 })

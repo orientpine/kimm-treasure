@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { campus, edgeDist, heightAt, inPoly, type Pt } from '../shared/campus'
-import { onCourse } from '../shared/tracks'
+import { onCourse } from '../shared/course-clear'
 import { solarCells } from './buildings'
 import { gate } from './gate'
 import type { Textures } from './ground'

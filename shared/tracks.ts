@@ -1,4 +1,5 @@
 import { campus, edgeDist, heightAt, type Pt } from './campus'
+import { onCourse } from './course-clear'
 import { posts } from './obstacles'
 
 /** Metres between two samples of a track's centre line. */
@@ -63,8 +64,6 @@ export const tracks: Track[] = [
 ]
 export const track = (id: string) => tracks.find(t => t.id === id) ?? tracks[0]
 
-/** Whether a spot lies on the race course, for lamps, hedges and grass that are placed by rule rather than listed. */
-export const onCourse = { at: (_x: number, _z: number) => false }
 /** Everything in the way is moved off the road before the campus is built; buildings must already be clear of it. */
 export const clearRoad = (t: Track) => {
   const free = (x: number, z: number, room: number) => t.line.every(s => len(s.x - x, s.z - z) > s.w + room)

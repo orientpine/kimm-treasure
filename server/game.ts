@@ -18,6 +18,10 @@ export type Judge = {
   readonly map: string; readonly key: string
   hidden: (run: string, mode: string, seed: number) => Sealed
   /** The result, or why it does not count. longest: more time than this cannot have passed. */
+  /** Turns a stored run into something to race against that cannot be handed in again. Contests without ghosts leave it out. */
+  ghost?: (mode: string, run: string, trace: string) => string
+  /** Whether a run was copied from another player's. */
+  copied?: (trace: string, others: { run: string; trace: string }[]) => boolean
   check: (t: Issued, trace: string, longest: number) => { ms: number; score: number; found: number } | string
 }
 
@@ -47,7 +51,7 @@ export class Game {
       case 'boards': return { t: 'boards', ...this.standing() }
       case 'join': return this.join(m)
       case 'start': return this.start(m)
-      case 'go': if (typeof m.run === 'string' && m.ago <= MAX_AGO_MS && !this.closed) this.store.go(m.run, this.now() - Math.max(0, m.ago), this.now()); return { t: 'ok' }
+      case 'go': if (typeof m.run === 'string' && Number.isFinite(m.ago) && m.ago <= MAX_AGO_MS && !this.closed) this.store.go(m.run, this.now() - Math.max(0, m.ago), this.now()); return { t: 'ok' }
       case 'finish': return this.finish(m)
       case 'ghost': return this.ghost(m)
       default: return nope('알 수 없는 요청이에요.')
@@ -78,8 +82,8 @@ export class Game {
   }
 
   private ghost(m: Extract<Ask, { t: 'ghost' }>): Answer {
-    const pid = typeof m.token === 'string' ? this.store.who(m.token) : null, g = this.judge.modes.includes(m.mode) ? this.store.ghost(m.mode, pid, m.who) : null
-    return g ? { t: 'ghost', ...g } : nope('아직 겨룰 기록이 없어요.')
+    const pid = typeof m.token === 'string' ? this.store.who(m.token) : null, draw = this.judge.ghost, g = draw && this.judge.modes.includes(m.mode) ? this.store.ghost(m.mode, pid, m.who) : null
+    return draw && g ? { t: 'ghost', nick: g.nick, ms: g.ms, path: draw.call(this.judge, m.mode, g.run, g.trace) } : nope('아직 겨룰 기록이 없어요.')
   }
 
   private finish(m: Extract<Ask, { t: 'finish' }>): Answer {
@@ -95,6 +99,7 @@ export class Game {
     if (this.refused.has(t.run)) return nope('이미 확인이 끝난 판이에요.')
     const run = this.judge.check(t, m.trace, Math.min(MAX_RUN_MS, now - t.issuedAt + CLOCK_SLACK_MS))
     if (typeof run === 'string') return refuse(run)
+    if (this.judge.copied?.(m.trace, this.store.others(t.mode, pid))) return refuse('다른 사람의 기록과 같아서 넣지 못했어요.')
     const inTime = now <= this.deadline, inGrace = !inTime && now <= this.deadline + GRACE_MS, endsInTime = (from: number) => from + run.ms <= this.deadline
     const proven = t.goAt !== null && t.heardAt !== null && t.heardAt - t.goAt <= PROMPT_MS && endsInTime(t.goAt), possible = endsInTime(Math.max(t.issuedAt, t.goAt === null ? 0 : t.goAt - SIGNAL_DOUBT_MS))
     const result = { ...run, saved: inTime || (inGrace && proven), held: inGrace && !proven && possible }

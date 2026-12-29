@@ -10,13 +10,15 @@ import { Rooms, type Seat } from './rooms'
 import { Store } from './store'
 
 /** The machine race on its own: another process, another folder, nothing shared with the treasure game or its records. */
-const BASE = '/kimm-kart-test'
+const TRIAL = '/kimm-kart-test'
+/** Where the public page asks. It answers questions and carries races but hands out no pages: the only one here is the trial build. */
+const REAL = '/kimm-kart'
 const DIST = process.env.DIST_DIR ?? join(import.meta.dir, '../dist-kart')
 const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', webp: 'image/webp', hdr: 'application/octet-stream', glb: 'model/gltf-binary' }
 
 const DATA = process.env.DATA_DIR ?? join(import.meta.dir, '../data-kart')
 mkdirSync(DATA, { recursive: true })
-const laps = new Laps(), door = new Door(new Game(new Store(join(DATA, 'kart.sqlite'), laps.modes, true), laps, Number(process.env.DEADLINE_MS ?? DEADLINE)))
+const laps = new Laps(), door = new Door(new Game(new Store(join(DATA, 'kart.sqlite'), laps.modes, true, laps.key), laps, Number(process.env.DEADLINE_MS ?? DEADLINE)))
 
 type Page = { body: Uint8Array<ArrayBuffer>; packed: Uint8Array<ArrayBuffer> | null; type: string; keep: boolean }
 /** Every file is read once at the start; an address that is not in this table does not exist. */
@@ -26,8 +28,8 @@ walk(DIST)
 pages.set('/', pages.get('/kart.html')!)
 
 /** The public tunnel lets about twenty connections in per address. Races may hold this many; the rest stays free for the page and for records. */
-const PER_ADDRESS = 12
-const ORIGINS = /^https:\/\/ori0a83\.taila51692\.ts\.net$|^http:\/\/(localhost|127\.0\.0\.1):\d+$/
+const PER_ADDRESS = 12, MOST_LINES = 480
+const ORIGINS = /^https:\/\/ori0a83\.taila51692\.ts\.net$|^https:\/\/orientpine\.github\.io$|^http:\/\/(localhost|127\.0\.0\.1):\d+$/
 /** One line per event in the journal, so that a broken race can be explained afterwards. Addresses are only told apart, never written down. */
 const log = (what: string, more: object) => console.log(JSON.stringify({ at: new Date().toISOString(), what, ...more }))
 const salt = crypto.randomUUID(), mask = (from: string) => Bun.hash(salt + from).toString(36).slice(0, 5), mb = () => Math.round(process.memoryUsage().rss / 1048576)
@@ -47,15 +49,18 @@ const server = Bun.serve<Sock>({
   ...(process.env.SOCKET ? { unix: process.env.SOCKET } : { hostname: '127.0.0.1', port: Number(process.env.PORT ?? 8841) }),
   fetch(req, srv) {
     const { pathname } = new URL(req.url), none = { 'X-Robots-Tag': 'noindex, nofollow' }
-    if (pathname === BASE) return new Response(null, { status: 302, headers: { ...none, Location: `${BASE}/` } })
-    if (pathname === `${BASE}/health`) return Response.json({ ok: true }, { headers: none })
-    if (pathname === `${BASE}/race` || pathname === `${BASE}/ws`) {
+    const base = [TRIAL, REAL].find(b => pathname === b || pathname.startsWith(`${b}/`))
+    if (!base) return new Response('not found', { status: 404, headers: none })
+    if (pathname === TRIAL) return new Response(null, { status: 302, headers: { ...none, Location: `${TRIAL}/` } })
+    if (pathname === `${base}/health`) return Response.json({ ok: true }, { headers: none })
+    if (pathname === `${base}/race` || pathname === `${base}/ws`) {
       if (!ORIGINS.test(req.headers.get('origin') ?? '')) return new Response('origin', { status: 403, headers: none })
       const from = req.headers.get('x-forwarded-for') ?? 'local'
       if (pathname.endsWith('/ws')) return door.allow(from) ? (srv.upgrade(req, { data: { kind: 'ask', from, asked: 0 } }) ? undefined : new Response('upgrade', { status: 400, headers: none })) : new Response('busy', { status: 503, headers: none })
+      if (!door.allow(from) || lines() >= MOST_LINES) return new Response('busy', { status: 503, headers: none })
       return srv.upgrade(req, { data: { kind: 'race', from, seat: null, born: performance.now(), heard: performance.now(), by: '' } }) ? undefined : new Response('upgrade', { status: 400, headers: none })
     }
-    const page = pathname.startsWith(`${BASE}/`) ? pages.get(pathname.slice(BASE.length)) : undefined
+    const page = base === TRIAL ? pages.get(pathname.slice(TRIAL.length)) : undefined
     if (!page) return new Response('not found', { status: 404, headers: none })
     const zip = page.packed && /\bgzip\b/.test(req.headers.get('accept-encoding') ?? '')
     return new Response(zip ? page.packed : page.body, { headers: { ...none, 'Content-Type': page.type, 'Cache-Control': page.keep ? 'public, max-age=3600' : 'no-cache', ...(page.packed ? { Vary: 'Accept-Encoding' } : {}), ...(zip ? { 'Content-Encoding': 'gzip' } : {}) } })
@@ -78,7 +83,10 @@ const server = Bun.serve<Sock>({
       if (q) return door.message(q, raw)
       if (raw.length > 4096) return ws.close(1009, 'long')
       ws.data.heard = performance.now()
-      if (ws.data.seat && !rooms.message(ws.data.seat, typeof raw === 'string' ? raw : new Uint8Array(raw))) { ws.data.by ||= '서버: 받을 수 없는 말'; ws.close(1008, 'no') }
+      let fine = false
+      // one strange message must not cost everyone else their race
+      try { fine = !ws.data.seat || rooms.message(ws.data.seat, typeof raw === 'string' ? raw : new Uint8Array(raw)) } catch (e) { log('말을 다루다 오류', { error: String((e as Error)?.stack ?? e).slice(0, 600) }) }
+      if (!fine) { ws.data.by ||= '서버: 받을 수 없는 말'; ws.close(1008, 'no') }
     },
     close(any, code, reason) {
       const q = asking(any), ws = racing(any)
@@ -93,4 +101,4 @@ const server = Bun.serve<Sock>({
   },
 })
 log('서버가 켜짐', { rss_mb: mb() })
-console.log(`kart on ${process.env.SOCKET ?? `127.0.0.1:${server.port}`}${BASE}/ with ${pages.size} files`)
+console.log(`kart on ${process.env.SOCKET ?? `127.0.0.1:${server.port}`}${TRIAL}/ with ${pages.size} files`)

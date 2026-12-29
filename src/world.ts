@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { heightAt } from '../shared/campus'
-import { onCourse } from '../shared/tracks'
+import { onCourse } from '../shared/course-clear'
 import { buildCampus } from './buildings'
 import { grassMask, paint, terrain, type Textures } from './ground'
 import { props } from './props'

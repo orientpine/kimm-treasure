@@ -21,7 +21,8 @@ export type Ticket = { run: string; pid: string; mode: string; issuedAt: number;
 export class Store {
   private db: Database
   /** whole: the overall board adds up best times and lists only those who finished every mode, instead of adding points. */
-  constructor(path: string, private modes = MODES, private whole = false) {
+  /** key: when given, only runs driven under these exact rules count; older ones stay in the file but off the boards. */
+  constructor(path: string, private modes = MODES, private whole = false, private key = '') {
     this.db = new Database(path, { create: true })
     this.db.exec(`PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
       CREATE TABLE IF NOT EXISTS players(pid TEXT PRIMARY KEY, nick TEXT NOT NULL, flat TEXT NOT NULL UNIQUE, code_hash TEXT NOT NULL, at INTEGER NOT NULL);
@@ -75,7 +76,7 @@ export class Store {
   /** Footprints are kept only for what a person may have to check: each player's few best runs and the runs still waiting. */
   private trim(pid: string, mode: string) {
     this.db.query(`UPDATE tickets SET trace=NULL WHERE pid=?1 AND mode=?2 AND trace IS NOT NULL AND result->>'held' = 0
-      AND run NOT IN (SELECT run FROM tickets WHERE pid=?1 AND mode=?2 AND result->>'saved' = 1 ORDER BY ${better(mode)}, came_at ASC LIMIT ${KEPT_TRACES})`).run(pid, mode)
+      AND run NOT IN (SELECT run FROM tickets WHERE pid=?1 AND mode=?2 AND result->>'saved' = 1 ${this.key ? `AND map='${this.key}'` : ''} ORDER BY ${better(mode)}, came_at ASC LIMIT ${KEPT_TRACES})`).run(pid, mode)
   }
 
   trace(run: string) { return this.db.query<{ trace: string | null }, [string]>('SELECT trace FROM tickets WHERE run=?').get(run)?.trace ?? null }
@@ -102,15 +103,17 @@ export class Store {
   }
 
   best(pid: string): Record<string, number> {
-    const rows = this.db.query<{ mode: string; score: number; ms: number }, [string]>('SELECT mode, max(score) score, min(ms) ms FROM runs WHERE pid=? GROUP BY mode').all(pid)
+    const rows = this.db.query<{ mode: string; score: number; ms: number }, [string]>('SELECT mode, max(score) score, min(ms) ms FROM runs WHERE pid=? ' + this.valid() + ' GROUP BY mode').all(pid)
     return Object.fromEntries(rows.map(r => [r.mode, r.mode === 'hunt' ? r.score : r.ms]))
   }
+
+  private valid() { return this.key ? `AND ticket IN (SELECT run FROM tickets WHERE map='${this.key.replaceAll("'", '')}')` : '' }
 
   /** Every board is best-run-per-player; equal results rank by who got there first. */
   private full(mode: string): (Row & { pid: string; run: string | null })[] {
     const order = mode === 'hunt' ? 'score DESC, at ASC' : 'ms ASC, at ASC'
     return this.db.query<Row & { pid: string; run: string | null }, [string]>(`SELECT p.nick nick, b.score score, b.ms ms, b.at at, b.pid pid, b.ticket run FROM
-      (SELECT *, row_number() OVER (PARTITION BY pid ORDER BY ${order}) n FROM runs WHERE mode=?) b JOIN players p USING(pid) WHERE n=1 ORDER BY ${order.replaceAll('score', 'b.score').replaceAll('ms ', 'b.ms ').replaceAll('at ', 'b.at ')}`).all(mode)
+      (SELECT *, row_number() OVER (PARTITION BY pid ORDER BY ${order}) n FROM runs WHERE mode=? ${this.valid()}) b JOIN players p USING(pid) WHERE n=1 ORDER BY ${order.replaceAll('score', 'b.score').replaceAll('ms ', 'b.ms ').replaceAll('at ', 'b.at ')}`).all(mode)
   }
 
   private total(): (Row & { pid: string })[] {
@@ -130,10 +133,13 @@ export class Store {
     return Object.fromEntries([['total', strip(this.total())], ...this.modes.map(m => [m, strip(this.full(m))])])
   }
 
+  /** The kept runs of everyone else in this mode. */
+  others(mode: string, pid: string) { return this.db.query<{ run: string; trace: string }, [string, string]>('SELECT run, trace FROM tickets WHERE mode=? AND pid<>? AND trace IS NOT NULL ORDER BY came_at DESC LIMIT 400').all(mode, pid) }
+
   /** A record to race against: the best one, or the next one above this player's own. */
   ghost(mode: string, pid: string | null, who: 'top' | 'above') {
     const all = this.full(mode), mine = all.findIndex(r => r.pid === pid), r = all[who === 'above' && mine > 0 ? mine - 1 : who === 'above' && mine < 0 ? all.length - 1 : 0], trace = r?.run ? this.trace(r.run) : null
-    return r && trace ? { nick: r.nick, ms: r.ms!, trace } : null
+    return r?.run && trace ? { run: r.run, nick: r.nick, ms: r.ms!, trace } : null
   }
 
   rank(pid: string, mode: string) { return this.full(mode).findIndex(r => r.pid === pid) + 1 }
@@ -145,7 +151,7 @@ export class Store {
   /** The runs that make up the top five totals, so a person can look at one and turn it down. */
   ranked(): { nick: string; mode: string; run: string | null; ms: number; score: number; ago: number | null }[] {
     return this.total().slice(0, 5).flatMap(p => this.modes.flatMap(mode => {
-      const r = this.db.query<{ run: string | null; ms: number; score: number; ago: number | null }, [string, string]>(`SELECT ticket run, ms, score, (SELECT heard_at - go_at FROM tickets WHERE run=ticket) ago FROM runs WHERE pid=? AND mode=? ORDER BY ${mode === 'hunt' ? 'score DESC' : 'ms ASC'}, at ASC LIMIT 1`).get(p.pid, mode)
+      const r = this.db.query<{ run: string | null; ms: number; score: number; ago: number | null }, [string, string]>(`SELECT ticket run, ms, score, (SELECT heard_at - go_at FROM tickets WHERE run=ticket) ago FROM runs WHERE pid=? AND mode=? ${this.valid()} ORDER BY ${mode === 'hunt' ? 'score DESC' : 'ms ASC'}, at ASC LIMIT 1`).get(p.pid, mode)
       return r ? [{ nick: p.nick, mode, ...r }] : []
     }))
   }
@@ -153,7 +159,7 @@ export class Store {
   /** Per mode, how the best run is backed: seconds between its finish and its arrival, or no start signal. */
   private proof(pid: string) {
     return this.modes.map(m => {
-      const r = this.db.query<{ late: number | null }, [string, string]>(`SELECT late FROM runs WHERE pid=? AND mode=? ORDER BY ${m === 'hunt' ? 'score DESC' : 'ms ASC'}, at ASC LIMIT 1`).get(pid, m)
+      const r = this.db.query<{ late: number | null }, [string, string]>(`SELECT late FROM runs WHERE pid=? AND mode=? ${this.valid()} ORDER BY ${m === 'hunt' ? 'score DESC' : 'ms ASC'}, at ASC LIMIT 1`).get(pid, m)
       return r ? `${m}:${r.late === null ? '출발 신호 없음' : r.late < -EARLY_MS ? `출발 신호보다 ${Math.round(-r.late / 1000)}초 빠름, 확인 필요` : `${Math.max(0, Math.round(r.late / 1000))}초`}` : ''
     }).filter(Boolean).join(' ')
   }

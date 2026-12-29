@@ -2,6 +2,7 @@ import { campus, doorOf, heightAt, stopName, type Pt } from '../shared/campus'
 import { cleanNick, COUNTDOWN_MS, course, HUNT_MS, KINDS, MAP, MAX_RUN_MS, REVEAL_R, SENSE_R, type Sealed, type Standing, type Ticket } from '../shared/rules'
 import { readTrace, record, Run, Trace, unseal } from '../shared/run'
 import { startDiag } from './diag'
+import { aboveKeyboard } from './keyboard'
 import { ask, bestTrace, keep, newToken, nick, sendKept, token, unsent, signalStart, slot } from './net'
 import { Player, Walls } from './player'
 import { quality } from './quality'
@@ -32,15 +33,7 @@ const resize = () => {
   cam.updateProjectionMatrix()
 }
 addEventListener('resize', resize)
-/** The on-screen keyboard covers the page instead of shrinking it, so the menu sits on top of the keyboard. */
-const vv = window.visualViewport
-vv?.addEventListener('resize', () => {
-  const covered = Math.max(0, innerHeight - vv.height - vv.offsetTop), up = covered > 80
-  $('menu').classList.toggle('typing', up)
-  $('menu').style.setProperty('--kb', `${up ? covered : 0}px`)
-  $('menu').style.setProperty('--room', `${vv.height}px`)
-  if (up) $('nick').scrollIntoView({ block: 'center' })
-})
+aboveKeyboard()
 resize()
 
 const treasures = new Treasures(bot.scene), ring = new StopRing(), mine = myRobot(bot), ghost = new Ghost(bot, scene)

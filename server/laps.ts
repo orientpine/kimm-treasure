@@ -1,9 +1,11 @@
 import { MAX_RUN_MS } from '../shared/rules'
 import { TICK } from '../shared/kart'
-import { msOf, readTape, rerun, RULES } from '../shared/tape'
+import { movesOf, msOf, pathOf, readTape, rerun, RULES, sameHand } from '../shared/tape'
 import { track, tracks } from '../shared/tracks'
 import type { Judge } from './game'
 import type { Ticket } from './store'
+
+const MOST = MAX_RUN_MS / 1000 / TICK
 
 /** Time trials: judged by driving the same course again with the same buttons. */
 export class Laps implements Judge {
@@ -11,8 +13,22 @@ export class Laps implements Judge {
   readonly map = RULES
   readonly key = RULES
   hidden() { return {} }
+  private paths = new Map<string, string>()
+  ghost(mode: string, run: string, trace: string) {
+    let p = this.paths.get(run)
+    if (this.paths.size > 200) this.paths.clear()
+    if (p === undefined) this.paths.set(run, p = pathOf(track(mode), readTape(trace, MOST)!))
+    return p
+  }
+  /** Reading a stored tape is the slow part, and live races share this process, so what was read once is kept. */
+  private read = new Map<string, Set<string>>()
+  copied(trace: string, others: { run: string; trace: string }[]) {
+    const mine = movesOf(trace)
+    if (this.read.size > 2000) this.read.clear()
+    return others.some(o => { let m = this.read.get(o.run); if (!m) this.read.set(o.run, m = movesOf(o.trace)); return sameHand(mine, m) })
+  }
   check(t: Ticket, trace: string, longest: number) {
-    const tape = readTape(trace, MAX_RUN_MS / 1000 / TICK)
+    const tape = readTape(trace, MOST)
     if (!tape) return '기록을 읽을 수 없어요.'
     const ticks = rerun(track(t.mode), tape)
     if (!ticks) return '끝까지 달린 기록이 아니에요.'
