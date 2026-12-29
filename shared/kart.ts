@@ -52,6 +52,8 @@ export type Kart = {
   a: number
   /** -1 or 1 while drifting, and for how long it has been charging. */
   drift: number; charge: number; held: boolean
+  /** This press of the button has not started a drift yet, so steering a moment later still does. */
+  armed: boolean
   boost: number; air: number; stun: number; trick: boolean
   /** Nearest slice of the track, laps done, and metres gone since the start line. */
   at: number; lap: number; gone: number
@@ -61,7 +63,7 @@ export type Kart = {
 
 export const spawn = (t: Track, slot: number): Kart => {
   const n = t.line.length, i = (n - 3 - Math.floor(slot / 2) * 3 + n) % n, s = t.line[i], o = slot % 2 ? 2.6 : -2.6, x = s.x - s.dz * o, z = s.z + s.dx * o
-  return { x, y: s.y, z, vx: 0, vy: 0, vz: 0, a: heading(s), drift: 0, charge: 0, held: false, boost: 0, air: 0, stun: 0, trick: false, at: i, lap: -1, gone: (i - n) * (t.length / n), hit: 0, off: false, land: 0, spark: 0 }
+  return { x, y: s.y, z, vx: 0, vy: 0, vz: 0, a: heading(s), drift: 0, charge: 0, held: false, armed: true, boost: 0, air: 0, stun: 0, trick: false, at: i, lap: -1, gone: (i - n) * (t.length / n), hit: 0, off: false, land: 0, spark: 0 }
 }
 /** Angle whose cos and sin point along the slice, found by halving so that it needs no atan2. */
 const heading = (s: Slice) => {
@@ -111,8 +113,9 @@ export const step = (t: Track, f: Feel, k: Kart, input: Input) => {
   // drift: starts with a small hop, bends towards the side it was started on, pays out on release
   const press = input.drift && !k.held
   k.held = input.drift
+  if (!input.drift) k.armed = true
   if (press && k.air > 0.12 && f.trick && !stunned) k.trick = true
-  if (press && ground && !stunned && !k.drift && fwd > f.top * 0.4 && Math.abs(steer) > 0.2) { k.drift = steer > 0 ? 1 : -1; k.charge = 0; k.vy = f.hop; k.air = 0.0001 }
+  if (input.drift && k.armed && ground && !stunned && !k.drift && fwd > f.top * 0.4 && Math.abs(steer) > 0.2) { k.drift = steer > 0 ? 1 : -1; k.armed = false; k.charge = 0; k.vy = f.hop; k.air = 0.0001 }
   if (k.drift && (!input.drift || stunned || fwd < f.top * 0.3)) {
     const l = stunned || fwd < f.top * 0.3 ? 0 : level(f, k.charge)
     if (l) { k.boost = Math.max(k.boost, f.boost[l - 1]); k.spark = l }

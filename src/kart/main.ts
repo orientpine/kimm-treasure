@@ -50,14 +50,14 @@ const begin = () => {
 }
 
 /** One sixtieth of a second of the race; drawing may happen more or less often than this. */
-const tick = () => {
+const tick = (at: number) => {
   was = { ...me }
   if (waiting > 0) {
     if (waiting % 60 === 0) { $('big').textContent = String(waiting / 60); motor?.count(false) }
     if (--waiting === 0) { $('big').textContent = '출발!'; motor?.count(true); setTimeout(() => { $('big').textContent = '' }, 650) }
     return
   }
-  input = replay && !over ? replay[ticks] ?? IDLE : auto || over ? pilot(course, feel, me, { line: 0, skill: 1 }) : controls.read()
+  input = replay && !over ? replay[ticks] ?? IDLE : auto || over ? pilot(course, feel, me, { line: 0, skill: 1 }) : controls.read(at)
   const lv = level(feel, me.charge), lap = me.lap
   step(course, feel, me, input)
   if (!over) { ticks++; tape.push(input) }
@@ -140,12 +140,12 @@ const draw = (part: number, dt: number) => {
   attend(x, z, camA - Math.PI / 2)
 }
 
-let last = performance.now(), owed = 0, frames = 0, fpsAt = last, fps = 60
+let filming = false, last = performance.now(), owed = 0, frames = 0, fpsAt = last, fps = 60
 const frame = (now: number) => {
   const dt = Math.min(0.1, (now - last) / 1000)
   last = now; time.value = now / 1000; frames++
   if (now - fpsAt > 1000) { fps = (frames * 1000) / (now - fpsAt); frames = 0; fpsAt = now; if (governor.second(fps)) resize() }
-  if (running) { owed += dt; while (owed >= TICK) { owed -= TICK; tick() } }
+  if (running) { owed += dt; while (owed >= TICK) { owed -= TICK; tick(filming ? Infinity : now - owed * 1000) } }
   draw(running ? owed / TICK : 1, dt)
   renderer.render(scene, cam)
 }
@@ -162,4 +162,4 @@ void sharpen(() => !running || over)
 if (query.has('tune')) void import('./tune').then(m => m.tune(feel, look))
 if (query.has('qa')) Object.assign(window, { kart: { get me() { return me }, get ticks() { return ticks }, get over() { return over }, get waiting() { return waiting }, get input() { return input }, get tape() { return tape }, play: (t: Input[]) => { replay = t }, sound: () => (motor ??= new Motor()).tap(), begin,
   /** Draws exactly one frame ms later, for films made picture by picture. */
-  film: (ms: number) => { renderer.setAnimationLoop(null); frame(last + ms) }, hint: () => pilot(course, feel, me, { line: 0, skill: 1 }), course, feel, look, cam, renderer, scene, zooAt: [-172, me.y + 0.6, 138], zoo: () => import('./zoo').then(m => m.zoo(scene, -172, me.y + 0.6, 138)), state: () => ({ fps, level: governor.level, info: renderer.info.render }) } })
+  film: (ms: number) => { filming = true; renderer.setAnimationLoop(null); frame(last + ms) }, hint: () => pilot(course, feel, me, { line: 0, skill: 1 }), course, feel, look, cam, renderer, scene, zooAt: [-172, me.y + 0.6, 138], zoo: () => import('./zoo').then(m => m.zoo(scene, -172, me.y + 0.6, 138)), state: () => ({ fps, level: governor.level, info: renderer.info.render }) } })
