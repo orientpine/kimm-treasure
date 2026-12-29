@@ -37,7 +37,9 @@ bun server/winners.ts 넣기 <판>   # 확인한 판을 순위에 넣기 (빼기
 
 - 건물 윤곽·길: © OpenStreetMap 기여자, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/). 여기서 나온 `shared/campus.json`도 ODbL을 따릅니다.
 - 동 이름: 한국기계연구원 홈페이지의 공개 [전체 배치도](https://www.kimm.re.kr/daejeon)
-- 높이: Mapzen/AWS Terrain Tiles (SRTM)
+- 높이: Copernicus DEM GLO-30 (© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved). 길의 오르막, 건물 터, 개울은 이 자료를 바탕으로 공개 거리뷰와 사진을 눈으로 보고 맞춘 값입니다.
+- 건물 겉모습: 연구원 홈페이지의 공개 자료(50년사, 준공 소식)와 거리뷰를 눈으로 보고 새로 만든 모형입니다. 사진이나 위성영상은 저장소와 게임에 없습니다.
+- 잔디, 숲, 가로수 자리: 손으로 그린 구역에서 계산합니다 (`tools/build_campus.py`).
 - 재질·하늘·잎: [Poly Haven](https://polyhaven.com) CC0
 - 로봇: Tomás Laulhé의 RobotExpressive, Don McCurdy 수정, CC0 (three.js 예제)
 

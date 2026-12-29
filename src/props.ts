@@ -1,5 +1,7 @@
 import * as THREE from 'three'
-import { campus, heightAt, inPoly, type Pt } from '../shared/campus'
+import { campus, edgeDist, heightAt, inPoly, type Pt } from '../shared/campus'
+import { solarCells } from './buildings'
+import { gate } from './gate'
 import { smooth, type Textures } from './ground'
 import { Mesher, type RGB, type V3 } from './mesher'
 import { quality } from './quality'
@@ -45,16 +47,14 @@ const cars = () => {
 
 const BEAM: RGB = [0.14, 0.2, 0.42], CONC: RGB = [0.68, 0.67, 0.64]
 
-/** The elevated urban-maglev test line that loops round the L buildings. */
-const maglev = (tex: Textures) => {
-  const line = smooth(campus.track, 3), path = new THREE.CurvePath<THREE.Vector3>()
+/** One standing stretch of the elevated maglev test line; the south side of the old loop has been taken down. */
+const stretch = (track: Pt[], conc: Mesher, rail: Mesher, piers: Pt[]) => {
+  const line = smooth(track, 3), path = new THREE.CurvePath<THREE.Vector3>()
   const ys = line.map(p => heightAt(...p))
   const level = ys.map((_, i) => { let n = 0, s = 0; for (let k = -18; k <= 18; k++) { const y = ys[i + k]; if (y !== undefined) { s += y; n++ } } return s / n + 6.1 })
   const pts = line.map((p, i) => new THREE.Vector3(p[0], level[i], p[1]))
   for (let i = 1; i < pts.length; i++) path.add(new THREE.LineCurve3(pts[i - 1], pts[i]))
-  const conc = new Mesher(), rail = new Mesher()
   let run = 0, nextPier = 6
-  const piers: Pt[] = []
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i], L = a.distanceTo(b), f = (p: THREE.Vector3, j: number) => { const q = pts[Math.max(0, j - 1)], r = pts[Math.min(pts.length - 1, j + 1)], l = Math.hypot(r.x - q.x, r.z - q.z); const nx = -(r.z - q.z) / l, nz = (r.x - q.x) / l; return (o: number, y: number): V3 => [p.x + nx * o, p.y + y, p.z + nz * o] }
     const A = f(a, i - 1), B = f(b, i), n = A(1, 0), side: V3 = [n[0] - a.x, 0, n[2] - a.z], neg: V3 = [-side[0], 0, -side[2]], uv: [number, number][] = [[run, 0], [run + L, 0], [run + L, 1.5], [run, 1.5]]
@@ -79,6 +79,12 @@ const maglev = (tex: Textures) => {
     }
     run += L
   }
+  return { path, pts }
+}
+
+const maglev = (tex: Textures) => {
+  const conc = new Mesher(), rail = new Mesher(), piers: Pt[] = []
+  const [{ path, pts }] = campus.tracks.map(t => stretch(t, conc, rail, piers))
   const group = new THREE.Group()
   const add = (g: THREE.BufferGeometry, m: THREE.Material) => { const x = new THREE.Mesh(g, m); x.castShadow = x.receiveShadow = true; group.add(x) }
   add(conc.geometry(), new THREE.MeshStandardMaterial({ map: tex('render_c', 5), vertexColors: true, roughness: 0.9 }))
@@ -152,8 +158,10 @@ const street = (tex: Textures) => {
       run += L
     }
   }
-  const lamp = new Mesher()
-  lamp.box(0, 0, 0, 0.16, 6.4, 0.16, 0, [0.3, 0.32, 0.34]); lamp.box(0, 0, 0, 0.4, 0.5, 0.4, 0, [0.28, 0.3, 0.32]); lamp.box(0.75, 6.3, 0, 1.6, 0.09, 0.1, 0, [0.3, 0.32, 0.34]); lamp.box(1.4, 6.2, 0, 0.7, 0.1, 0.28, 0, [0.85, 0.86, 0.84])
+  // bronze posts with a hooded lantern, as along the gate road
+  const lamp = new Mesher(), bronze: RGB = [0.36, 0.2, 0.11]
+  lamp.drum(0, 0, 0, 0.7, 0.16, 0.11, 8, bronze); lamp.drum(0, 0, 0.7, 4.1, 0.075, 0.06, 8, bronze); lamp.drum(0, 0, 4.1, 4.25, 0.2, 0.24, 8, bronze)
+  lamp.drum(0, 0, 4.25, 4.65, 0.15, 0.17, 8, [1.5, 1.45, 1.3]); lamp.drum(0, 0, 4.65, 4.9, 0.42, 0.08, 10, bronze)
   const steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.35 })
   group.add(instanced(lamp.geometry(), steel, lamps))
 
@@ -163,7 +171,7 @@ const street = (tex: Textures) => {
     for (let k = 0; k < n; k++) {
       const p = (t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], q = p(k / n), r = p((k + 1) / n), m: Pt = [(q[0] + r[0]) / 2, (q[1] + r[1]) / 2]
       const open = campus.roads.some(rd => rd.pts.some((c, j) => { const e = rd.pts[j + 1]; if (!e) return false; const dx = e[0] - c[0], dz = e[1] - c[1], t = Math.max(0, Math.min(1, ((m[0] - c[0]) * dx + (m[1] - c[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(m[0] - c[0] - dx * t, m[1] - c[1] - dz * t) < rd.w / 2 + 1.2 }))
-      if (open) continue
+      if (open || Math.hypot(m[0] - campus.gate[0], m[1] - campus.gate[1]) < 62) continue
       const y0 = heightAt(...q), y1 = heightAt(...r)
       posts.push(mat4(q[0], y0, q[1]))
       fence.quad([[q[0], y0 + 0.05, q[1]], [r[0], y1 + 0.05, r[1]], [r[0], y1 + 1.75, r[1]], [q[0], y0 + 1.75, q[1]]], [(b[1] - a[1]) / L, 0, -(b[0] - a[0]) / L], [[0, 0], [12, 0], [12, 9], [0, 9]], [1, 1, 1])
@@ -178,26 +186,8 @@ const street = (tex: Textures) => {
   const post = new Mesher(); post.box(0, -0.2, 0, 0.07, 2.05, 0.07, 0, [0.16, 0.34, 0.25])
   group.add(instanced(post.geometry(), steel, posts, false))
 
-  const [gx, gz] = campus.gate, sx = gx + 3, sz = gz + 9.5, sy = heightAt(sx, sz), stone = new Mesher()
-  stone.box(sx, sy - 0.5, sz, 7.4, 0.9, 1.6, 0.35, [0.45, 0.44, 0.42]); stone.box(sx, sy + 0.4, sz, 6.6, 1.9, 0.75, 0.35, [1.25, 1.18, 1.05])
-  const rock = new THREE.Mesh(stone.geometry(), new THREE.MeshStandardMaterial({ map: tex('render_c', 3), normalMap: tex('render_n', 1.2, false), vertexColors: true, roughness: 0.9 }))
-  rock.castShadow = rock.receiveShadow = true
-  group.add(rock)
-  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256
-  const x2 = cv.getContext('2d')!; x2.textAlign = 'center'; x2.fillStyle = '#33302a'
-  x2.font = '700 118px "Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR","Malgun Gothic",sans-serif'; x2.fillText('한국기계연구원', 512, 128, 960)
-  x2.font = '600 42px Arial'; x2.fillText('KOREA INSTITUTE OF MACHINERY & MATERIALS', 512, 208, 940)
-  const tt = new THREE.CanvasTexture(cv); tt.colorSpace = THREE.SRGBColorSpace; tt.anisotropy = 8
-  for (const s of [1, -1]) {
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 1.55), new THREE.MeshStandardMaterial({ map: tt, transparent: true, roughness: 0.8 }))
-    face.position.set(sx + Math.sin(0.35) * 0.39 * s, sy + 1.35, sz + Math.cos(0.35) * 0.39 * s); face.rotation.y = 0.35 + (s < 0 ? Math.PI : 0)
-    group.add(face)
-  }
-
-  const fl = new Mesher(), isle: Pt = [(668 - campus.px[0]) * campus.px[2], (1224 - campus.px[1]) * campus.px[2]]
-  for (let k = 0; k < 3; k++) { const px = isle[0] + 1 + k * 0.4, pz = isle[1] - 5 + k * 3.2, y = heightAt(px, pz); fl.box(px, y, pz, 0.12, 9.5, 0.12, 0, [0.8, 0.81, 0.82]); fl.box(px, y - 0.2, pz, 1, 0.5, 1, 0, [0.6, 0.6, 0.58]) }
-  const iy = heightAt(...isle)
-  for (let k = 0; k < 3; k++) fl.box(isle[0] - 4.2 + k * 0.6, iy - 0.2, isle[1], 0.6, 0.45 + k * 0.28, 9 - k * 1.2, 0, k === 1 ? [0.08, 0.16, 0.42] : [0.62, 0.07, 0.09])
+  const fl = new Mesher()
+  for (const [px, pz] of [[-25.6, 96.6], [-24.3, 98.8], [-23, 101]]) { const y = heightAt(px, pz); fl.box(px, y, pz, 0.12, 9.5, 0.12, 0, [0.8, 0.81, 0.82]); fl.box(px, y - 0.2, pz, 0.9, 0.4, 0.9, 0, [0.6, 0.6, 0.58]) }
   const flags = new THREE.Mesh(fl.geometry(), steel); flags.castShadow = flags.receiveShadow = true
   group.add(flags)
 
@@ -205,12 +195,17 @@ const street = (tex: Textures) => {
   for (let i = 0; i < sp.count; i++) { const k = 0.84 + 0.22 * Math.sin(sp.getX(i) * 9 + sp.getY(i) * 7) * Math.cos(sp.getZ(i) * 8); sp.setXYZ(i, sp.getX(i) * k, sp.getY(i) * k * 0.78, sp.getZ(i) * k) }
   const sn = shrub.attributes.normal, up = new THREE.Vector3()
   for (let i = 0; i < sp.count; i++) { up.set(sp.getX(i), sp.getY(i) + 0.25, sp.getZ(i)).normalize(); sn.setXYZ(i, up.x, up.y, up.z) }
+  // clipped beds in front of R1
+  for (const [a, b] of [[[-21.5, 109.6], [4.5, 96]], [[-22.4, 57.5], [-18, 71.5]]] as [Pt, Pt][]) {
+    const n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.05)
+    for (let i = 0; i <= n; i++) { const x = a[0] + ((b[0] - a[0]) * i) / n, z = a[1] + ((b[1] - a[1]) * i) / n; cl.push(mat4(x, heightAt(x, z) + 0.3, z, i * 2.1, 0.8 + (i % 3) * 0.06)) }
+  }
   for (const r of campus.roads) if (r.kind === 'main') for (let i = 1; i < r.pts.length; i++) {
     const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az)
     if ((i * 7) % 5 > 1) continue
     for (let s = 0; s < L; s += 1.15) {
       const nx = -(bz - az) / L, nz = (bx - ax) / L, x = ax + ((bx - ax) * s) / L + nx * (r.w / 2 + 2.6), z = az + ((bz - az) * s) / L + nz * (r.w / 2 + 2.6)
-      const clear = !campus.buildings.some(b => inPoly(x, z, b.poly) || (b.door && Math.hypot(b.door[0] - x, b.door[1] - z) < 9)) && !campus.roads.some(o => o !== r && o.pts.some(p => Math.hypot(p[0] - x, p[1] - z) < o.w / 2 + 2.5))
+      const clear = Math.hypot(x - campus.gate[0], z - campus.gate[1]) > 62 && !campus.buildings.some(b => inPoly(x, z, b.poly) || (b.door && Math.hypot(b.door[0] - x, b.door[1] - z) < 9)) && !campus.roads.some(o => o !== r && o.pts.some(p => Math.hypot(p[0] - x, p[1] - z) < o.w / 2 + 2.5))
       if (clear) cl.push(mat4(x, heightAt(x, z) + 0.35, z, s * 3 + i, 0.85 + ((s * 13) % 5) / 18))
     }
   }
@@ -218,8 +213,51 @@ const street = (tex: Textures) => {
   return group
 }
 
+/** The stream with its bridge under the L road, outdoor stairs, and the solar roofs over the car park. */
+const outdoors = (tex: Textures) => {
+  const group = new THREE.Group(), conc = new Mesher(), steel = new Mesher(), cells = new Mesher(), water = new Mesher(), posts: Pt[] = []
+  const line = campus.stream.flatMap((a, i): Pt[] => { const b = campus.stream[i + 1]; return b ? Array.from({ length: 12 }, (_, k): Pt => [a[0] + ((b[0] - a[0]) * k) / 12, a[1] + ((b[1] - a[1]) * k) / 12]) : [a] })
+  const strips = [...campus.roads, ...campus.city], covered = ([x, z]: Pt) => strips.some(r => r.pts.some((c, j) => { const e = r.pts[j + 1]; return e && edgeDist(x, z, [c, e]) < r.w / 2 + 2 }))
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], b = line[i], at = (p: Pt, k: number, s: number): V3 => {
+      const q = line[Math.max(0, k - 1)], r = line[Math.min(line.length - 1, k + 1)], l = Math.hypot(r[0] - q[0], r[1] - q[1])
+      return [p[0] - ((r[1] - q[1]) / l) * s, heightAt(...p) + 0.22, p[1] + ((r[0] - q[0]) / l) * s]
+    }
+    if (!covered(a) && !covered(b)) water.quad([at(a, i - 1, -2), at(b, i, -2), at(b, i, 2), at(a, i - 1, 2)], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], [1, 1, 1])
+  }
+  // parapets where the L road crosses
+  for (const s of [-1, 1]) {
+    const x = -148 + s * 0.796 * 6.6, z = 53.2 - s * 0.605 * 6.6, y = heightAt(x, z)
+    conc.box(x, y - 2.4, z, 10, 3.3, 0.5, Math.atan2(-0.796, 0.605), CONC); steel.box(x, y + 0.9, z, 10, 0.1, 0.12, Math.atan2(-0.796, 0.605), [0.6, 0.62, 0.64])
+    for (let k = -5; k <= 5; k++) posts.push([x + 0.605 * k, z + 0.796 * k])
+  }
+  const steps = (a: Pt, b: Pt, w: number) => {
+    const y0 = heightAt(...a), y1 = heightAt(...b), n = Math.max(2, Math.round((y1 - y0) / 0.16)), L = Math.hypot(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(-(b[1] - a[1]), b[0] - a[0])
+    for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; conc.box(a[0] + (b[0] - a[0]) * t, y0 + ((y1 - y0) * i) / n - 0.5, a[1] + (b[1] - a[1]) * t, L / n + 0.03, (y1 - y0) / n + 0.5, w, yaw, i % 2 ? [0.66, 0.65, 0.62] : [0.72, 0.71, 0.68]) }
+    for (const s of [-1, 1]) { const nx = (-(b[1] - a[1]) / L) * s * (w / 2 + 0.2), nz = ((b[0] - a[0]) / L) * s * (w / 2 + 0.2); for (let i = 0; i <= 4; i++) { const t = i / 4, x = a[0] + (b[0] - a[0]) * t + nx, z = a[1] + (b[1] - a[1]) * t + nz; steel.box(x, y0 + (y1 - y0) * t, z, 0.07, 1, 0.07, yaw, [0.7, 0.71, 0.73]) } }
+  }
+  steps([-106, 113.5], [-103.4, 125.2], 5); steps([-17.6, 112.4], [-12, 119.4], 3)
+  for (const [ax, az, bx, bz, w] of [[-117.5, 65.5, -78.5, 34.5, 7], [-101, 74.5, -56, 40, 12]]) {
+    const L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L, yaw = Math.atan2(-dz, dx), y = Math.max(heightAt(ax, az), heightAt(bx, bz)) + 3
+    const P = (s: number, o: number, h: number): V3 => [ax + dx * s - dz * o, y + h, az + dz * s + dx * o]
+    cells.quad([P(0, -w / 2, 0.9), P(L, -w / 2, 0.9), P(L, w / 2, 0), P(0, w / 2, 0)], [0, 1, 0], [[0, 0], [L, 0], [L, w], [0, w]], [1, 1, 1])
+    steel.box(...P(L / 2, 0, 0.1), L, 0.22, 0.3, yaw, [0.72, 0.74, 0.76])
+    for (let s = 2.5; s < L; s += 7.4) { const q = P(s, 0, 0), g = heightAt(q[0], q[2]); steel.box(q[0], g, q[2], 0.26, y + 0.3 - g, 0.26, yaw, [0.72, 0.74, 0.76]); posts.push([q[0], q[2]]) }
+  }
+  // R2 plaza: a shallow pool and rows of stone seats
+  const pool: Pt = [-93, 121.5], tilt = 0.46, py = heightAt(...pool)
+  conc.box(pool[0], py - 0.4, pool[1], 13.6, 0.52, 4.6, tilt, [0.62, 0.6, 0.56]); water.flat([[-6.4, -1.9], [6.4, -1.9], [6.4, 1.9], [-6.4, 1.9]].map(([a, b]): Pt => [pool[0] + a * Math.cos(tilt) + b * Math.sin(tilt), pool[1] - a * Math.sin(tilt) + b * Math.cos(tilt)]), py + 0.14, [1, 1, 1])
+  for (let k = 0; k < 4; k++) { const x = -76 + k * 2.6, z = 116.5 + k * 4.6; conc.box(x, heightAt(x, z) - 0.1, z, 4.4, 0.55, 0.6, tilt, [0.74, 0.73, 0.7]); for (const o of [-1.7, 0, 1.7]) posts.push([x + o * Math.cos(tilt), z - o * Math.sin(tilt)]) }
+  const add = (m: Mesher, mat: THREE.Material, shadow = true) => { const x = new THREE.Mesh(m.geometry(), mat); x.castShadow = shadow; x.receiveShadow = true; group.add(x) }
+  add(conc, new THREE.MeshStandardMaterial({ map: tex('render_c', 3), vertexColors: true, roughness: 0.9 }))
+  add(steel, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.4 }))
+  add(cells, new THREE.MeshStandardMaterial({ color: 0x0b1a33, map: solarCells(), roughness: 0.2, metalness: 0.4, side: THREE.DoubleSide }))
+  add(water, new THREE.MeshStandardMaterial({ color: 0x2c3a33, roughness: 0.08, metalness: 0.55, polygonOffset: true, polygonOffsetFactor: -2 }), false)
+  return { group, posts }
+}
+
 export const props = (tex: Textures) => {
-  const group = new THREE.Group(), m = maglev(tex), s = street(tex)
-  group.add(...cars(), m.group, s)
-  return { group, move: m.move, piers: m.piers }
+  const group = new THREE.Group(), m = maglev(tex), g = gate(tex), o = outdoors(tex)
+  group.add(...cars(), m.group, g.group, o.group, street(tex))
+  return { group, move: m.move, piers: [...m.piers, ...g.posts, ...o.posts] }
 }
