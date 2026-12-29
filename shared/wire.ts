@@ -29,6 +29,6 @@ export const unpack = (b: Uint8Array): Placed[] => {
 
 export type Entry = { id: number; nick: string; kind: number; slot: number; human: boolean }
 /** From a phone. */
-export type Say = { t: 'join'; course: string; nick: string; kind: number } | { t: 'ping'; at: number } | { t: 'did'; list: Happening[] }
+export type Say = { t: 'join'; course: string; nick: string; kind: number } | { t: 'ping'; at: number } | { t: 'back'; key: string; why: string } | { t: 'did'; list: Happening[] }
 /** From the server. now and go are on the server's clock, in ms. */
-export type Hear = { t: 'pong'; at: number; now: number } | { t: 'lobby'; people: number; left: number } | { t: 'start'; you: number; seed: number; go: number; now: number; list: Entry[] } | { t: 'did'; list: Happening[] } | { t: 'left'; id: number } | { t: 'end' }
+export type Hear = { t: 'pong'; at: number; now: number } | { t: 'lobby'; people: number; left: number } | { t: 'back' } | { t: 'start'; you: number; key: string; seed: number; go: number; now: number; list: Entry[] } | { t: 'did'; list: Happening[] } | { t: 'left'; id: number } | { t: 'end' }

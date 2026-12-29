@@ -1,9 +1,11 @@
 import { MAX_AGO_MS, MAX_TRACE, type Answer, type Ask, type Result } from '../shared/rules'
 
 const REMOTE = 'https://ori0a83.taila51692.ts.net/kimm-treasure'
-const base = location.hostname.endsWith('github.io') ? REMOTE : `${location.origin}/kimm-treasure`
+/** Two games share this file; each has its own server path and its own drawer in the phone. */
+const KART = /kart/.test(location.pathname)
+const base = location.hostname.endsWith('github.io') ? REMOTE : `${location.origin}/${KART ? 'kimm-kart-test' : 'kimm-treasure'}`
 
-const KEY = 'kimm-treasure'
+const KEY = KART ? 'kimm-kart' : 'kimm-treasure'
 
 /** What the phone's storage would not take, because it is full or blocked, lives here until the page closes. */
 const memory = new Map<string, string>()

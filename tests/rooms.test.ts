@@ -4,7 +4,7 @@ import { pilot } from '../shared/pilot'
 import { Race, type Happening } from '../shared/race'
 import { tracks } from '../shared/tracks'
 import { pack, unpack, type Hear } from '../shared/wire'
-import { GATHER_MS, LIGHTS_MS, Rooms } from '../server/rooms'
+import { GATHER_MS, KEEP_MS, LIGHTS_MS, Rooms } from '../server/rooms'
 
 const setup = () => {
   let now = 1000, n = 0
@@ -44,6 +44,8 @@ test('a race goes on to the end for whoever stays, and a computer takes over for
   const s = started(a), race = new Race(tracks[0], 5, false), k = race.join(s.you, '남는이', 1, 7).k
   skip(LIGHTS_MS + 200)
   rooms.leave(b.seat)
+  expect(a.heard.some(m => m.t === 'left')).toBe(false)
+  skip(KEEP_MS + 100)
   expect(a.heard.some(m => m.t === 'left')).toBe(true)
   for (let i = 0; i < 60 * 140 && !a.closed; i++) {
     if (k.lap < tracks[0].laps) { step(tracks[0], FEEL, k, pilot(tracks[0], FEEL, k, { line: 0, skill: 1 })); if (i % 3 === 0) rooms.message(a.seat, pack(s.you, rooms.rooms[0].race!.tick, k, IDLE)) }
@@ -72,4 +74,27 @@ test('a kart survives the trip over the wire closely enough to be carried forwar
   for (let i = 0; i < 12; i++) { step(t, FEEL, k, input); step(t, FEEL, p.k, input) }
   expect(Math.hypot(p.k.x - k.x, p.k.z - k.z)).toBeLessThan(0.1)
   expect(900 * TICK).toBe(15)
+})
+
+test('a phone whose line breaks for a moment gets its own place back and hears what it missed', () => {
+  const { player, skip, rooms } = setup(), a = player('한결이'), b = player('끊긴이')
+  skip(GATHER_MS + LIGHTS_MS + 1000)
+  const { you, key } = started(b)
+  rooms.leave(b.seat)
+  skip(1500)
+  rooms.message(a.seat, JSON.stringify({ t: 'did', list: [{ t: 'used', who: started(a).you, item: 'shield', prey: -1 }] }))
+  const heard: Hear[] = [], again = rooms.seat(m => { if (typeof m === 'string') heard.push(JSON.parse(m)) }, () => {})
+  expect(rooms.message(again, JSON.stringify({ t: 'back', key, why: '1006' }))).toBe(true)
+  expect(heard[0]).toEqual({ t: 'back' })
+  expect(heard.some(m => m.t === 'did' && m.list.some(e => e.t === 'used'))).toBe(true)
+  const k = spawn(tracks[0], 0)
+  k.x += 1
+  rooms.message(again, pack(you, rooms.rooms[0].race!.tick, k, IDLE))
+  expect(rooms.rooms[0].race!.find(you)!.k.x).toBeCloseTo(k.x, 1)
+  // the old line's late goodbye must not throw the player out again
+  rooms.leave(b.seat)
+  skip(KEEP_MS + 500)
+  expect(a.heard.some(m => m.t === 'left')).toBe(false)
+  const thief = rooms.seat(() => {}, () => {})
+  expect(rooms.message(thief, JSON.stringify({ t: 'back', key: 'guess', why: '' }))).toBe(false)
 })

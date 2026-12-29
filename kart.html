@@ -38,7 +38,9 @@
   <div id="machines" class="choose four" role="group" aria-label="탈것 (성능은 모두 같아요)"></div>
   <input id="nick" maxlength="10" autocomplete="off" placeholder="닉네임 (안 써도 돼요)" aria-label="닉네임">
   <p id="why" role="alert"></p>
+  <div id="ghosts" class="choose four" role="group" aria-label="유령 차" hidden><button type="button" value="top">1등<small>유령 차</small></button><button type="button" value="above">바로 위<small>유령 차</small></button><button type="button" value="mine">내 최고<small>유령 차</small></button><button type="button" value="none">없음<small>혼자</small></button></div>
   <button id="go" type="button" disabled>준비 중</button>
+  <section id="ranks"><h2>기록전 순위</h2><p id="due"></p><div id="tabs"></div><ol id="board"></ol></section>
   <p class="fine"><b>한국기계연구원 공식 서비스가 아니라 개인이 만든 비공식 게임이에요.</b><br>지도 자료 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 기여자</a> · 높이 자료 Copernicus DEM GLO-30 © DLR e.V. 2010-2014, © Airbus Defence and Space GmbH 2014-2018, 유럽연합·ESA의 COPERNICUS 제공</p>
 </main>
 <script type="module" src="./src/kart/main.ts"></script>

@@ -1,12 +1,22 @@
 import { gzipSync } from 'node:zlib'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import type { ServerWebSocket } from 'bun'
+import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { DEADLINE } from '../shared/rules'
+import { Door, MAX_BYTES, type Asker } from './door'
+import { Game } from './game'
+import { Laps } from './laps'
 import { Rooms, type Seat } from './rooms'
+import { Store } from './store'
 
 /** The machine race on its own: another process, another folder, nothing shared with the treasure game or its records. */
 const BASE = '/kimm-kart-test'
 const DIST = process.env.DIST_DIR ?? join(import.meta.dir, '../dist-kart')
 const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', webp: 'image/webp', hdr: 'application/octet-stream', glb: 'model/gltf-binary' }
+
+const DATA = process.env.DATA_DIR ?? join(import.meta.dir, '../data-kart')
+mkdirSync(DATA, { recursive: true })
+const laps = new Laps(), door = new Door(new Game(new Store(join(DATA, 'kart.sqlite'), laps.modes, true), laps, Number(process.env.DEADLINE_MS ?? DEADLINE)))
 
 type Page = { body: Uint8Array<ArrayBuffer>; packed: Uint8Array<ArrayBuffer> | null; type: string; keep: boolean }
 /** Every file is read once at the start; an address that is not in this table does not exist. */
@@ -18,19 +28,32 @@ pages.set('/', pages.get('/kart.html')!)
 /** The public tunnel lets about twenty connections in per address. Races may hold this many; the rest stays free for the page and for records. */
 const PER_ADDRESS = 12
 const ORIGINS = /^https:\/\/ori0a83\.taila51692\.ts\.net$|^http:\/\/(localhost|127\.0\.0\.1):\d+$/
-const rooms = new Rooms(), held = new Map<string, number>()
-setInterval(() => rooms.step(), 15)
+/** One line per event in the journal, so that a broken race can be explained afterwards. Addresses are only told apart, never written down. */
+const log = (what: string, more: object) => console.log(JSON.stringify({ at: new Date().toISOString(), what, ...more }))
+const salt = crypto.randomUUID(), mask = (from: string) => Bun.hash(salt + from).toString(36).slice(0, 5), mb = () => Math.round(process.memoryUsage().rss / 1048576)
+const rooms = new Rooms(undefined, undefined, log), held = new Map<string, number>()
+let stepped = performance.now(), stall = 0
+setInterval(() => { const now = performance.now(); stall = Math.max(stall, now - stepped); stepped = now; rooms.step() }, 15)
+const lines = () => [...held.values()].reduce((a, b) => a + b, 0)
+setInterval(() => { if (held.size || stall > 200) log('1분 상태', { lines: lines(), rooms: rooms.rooms.length, rss_mb: mb(), longest_stall_ms: Math.round(stall) }); stall = 0 }, 60_000)
+for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => { log('서버가 꺼짐', { signal: s, lines: lines(), rooms: rooms.rooms.length, rss_mb: mb() }); process.exit(0) })
+for (const s of ['uncaughtException', 'unhandledRejection'] as const) process.on(s, e => { log('서버 오류', { kind: s, error: String((e as Error)?.stack ?? e).slice(0, 900) }); process.exit(1) })
 
-type Sock = { from: string; seat: Seat | null; silent?: Timer }
+type Racer = { kind: 'race'; from: string; seat: Seat | null; silent?: Timer; born: number; heard: number; by: string }
+type Sock = Racer | (Asker & { kind: 'ask' })
+/** Bun types a socket by the whole union; the kind says which half it is. */
+const asking = (ws: ServerWebSocket<Sock>) => (ws.data.kind === 'ask' ? (ws as unknown as ServerWebSocket<Asker>) : null), racing = (ws: ServerWebSocket<Sock>) => ws as unknown as ServerWebSocket<Racer>
 const server = Bun.serve<Sock>({
   ...(process.env.SOCKET ? { unix: process.env.SOCKET } : { hostname: '127.0.0.1', port: Number(process.env.PORT ?? 8841) }),
   fetch(req, srv) {
     const { pathname } = new URL(req.url), none = { 'X-Robots-Tag': 'noindex, nofollow' }
     if (pathname === BASE) return new Response(null, { status: 302, headers: { ...none, Location: `${BASE}/` } })
     if (pathname === `${BASE}/health`) return Response.json({ ok: true }, { headers: none })
-    if (pathname === `${BASE}/race`) {
+    if (pathname === `${BASE}/race` || pathname === `${BASE}/ws`) {
       if (!ORIGINS.test(req.headers.get('origin') ?? '')) return new Response('origin', { status: 403, headers: none })
-      return srv.upgrade(req, { data: { from: req.headers.get('x-forwarded-for') ?? 'local', seat: null } }) ? undefined : new Response('upgrade', { status: 400, headers: none })
+      const from = req.headers.get('x-forwarded-for') ?? 'local'
+      if (pathname.endsWith('/ws')) return door.allow(from) ? (srv.upgrade(req, { data: { kind: 'ask', from, asked: 0 } }) ? undefined : new Response('upgrade', { status: 400, headers: none })) : new Response('busy', { status: 503, headers: none })
+      return srv.upgrade(req, { data: { kind: 'race', from, seat: null, born: performance.now(), heard: performance.now(), by: '' } }) ? undefined : new Response('upgrade', { status: 400, headers: none })
     }
     const page = pathname.startsWith(`${BASE}/`) ? pages.get(pathname.slice(BASE.length)) : undefined
     if (!page) return new Response('not found', { status: 404, headers: none })
@@ -38,22 +61,36 @@ const server = Bun.serve<Sock>({
     return new Response(zip ? page.packed : page.body, { headers: { ...none, 'Content-Type': page.type, 'Cache-Control': page.keep ? 'public, max-age=3600' : 'no-cache', ...(page.packed ? { Vary: 'Accept-Encoding' } : {}), ...(zip ? { 'Content-Encoding': 'gzip' } : {}) } })
   },
   websocket: {
-    maxPayloadLength: 4096,
+    maxPayloadLength: MAX_BYTES,
+    perMessageDeflate: true,
     idleTimeout: 20,
-    open(ws) {
+    open(any) {
+      const q = asking(any), ws = racing(any)
+      if (q) return door.open(q)
       const n = held.get(ws.data.from) ?? 0
       held.set(ws.data.from, n + 1)
-      if (n >= PER_ADDRESS && ws.data.from !== 'local') return ws.close(4001, 'full')
-      ws.data.seat = rooms.seat(m => { ws.send(m) }, () => ws.close(1000, 'over'))
-      ws.data.silent = setTimeout(() => { if (!ws.data.seat?.room) ws.terminate() }, 6000)
+      if (n >= PER_ADDRESS && ws.data.from !== 'local') { ws.data.by = '서버: 한 주소 자리 참'; return ws.close(4001, 'full') }
+      ws.data.seat = rooms.seat(m => { ws.send(m) }, () => { ws.data.by ||= '서버: 경주 끝 또는 새 연결로 바뀜'; ws.close(1000, 'over') })
+      ws.data.silent = setTimeout(() => { if (!ws.data.seat?.room && !ws.data.seat?.stands) { ws.data.by = '서버: 아무 말 없음'; ws.terminate() } }, 6000)
     },
-    message(ws, raw) { if (ws.data.seat && !rooms.message(ws.data.seat, typeof raw === 'string' ? raw : new Uint8Array(raw))) ws.close(1008, 'no') },
-    close(ws) {
+    message(any, raw) {
+      const q = asking(any), ws = racing(any)
+      if (q) return door.message(q, raw)
+      if (raw.length > 4096) return ws.close(1009, 'long')
+      ws.data.heard = performance.now()
+      if (ws.data.seat && !rooms.message(ws.data.seat, typeof raw === 'string' ? raw : new Uint8Array(raw))) { ws.data.by ||= '서버: 받을 수 없는 말'; ws.close(1008, 'no') }
+    },
+    close(any, code, reason) {
+      const q = asking(any), ws = racing(any)
+      if (q) return door.close(q)
       clearTimeout(ws.data.silent)
+      const now = performance.now(), s = ws.data.seat?.stands ?? ws.data.seat, race = s?.room?.race
+      log('연결 닫힘', { by: ws.data.by || '폰이나 터널', code, reason, lived_s: Math.round((now - ws.data.born) / 100) / 10, quiet_ms: Math.round(now - ws.data.heard), unsent_bytes: ws.getBufferedAmount(), who: mask(ws.data.from), racing: !!race, tick: race?.tick ?? null, lines: lines(), rooms: rooms.rooms.length, rss_mb: mb() })
       const n = (held.get(ws.data.from) ?? 1) - 1
       if (n > 0) held.set(ws.data.from, n); else held.delete(ws.data.from)
       if (ws.data.seat) rooms.leave(ws.data.seat)
     },
   },
 })
+log('서버가 켜짐', { rss_mb: mb() })
 console.log(`kart on ${process.env.SOCKET ?? `127.0.0.1:${server.port}`}${BASE}/ with ${pages.size} files`)

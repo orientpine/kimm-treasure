@@ -7,6 +7,7 @@ import type { Marks, Sparkle } from './sparkle'
 
 const SPARK = [[0.6, 0.6, 0.62], [0.25, 0.7, 1], [1, 0.6, 0.1], [1, 0.25, 0.65]] as const
 const bubble = new THREE.MeshPhysicalMaterial({ color: 0x7fe0ff, transparent: true, opacity: 0.28, roughness: 0.05, emissive: 0x2299ff, emissiveIntensity: 0.5, depthWrite: false })
+const mist = new THREE.MeshLambertMaterial({ color: 0xbfe6ff, emissive: 0x3a9bd8, emissiveIntensity: 0.5, transparent: true, opacity: 0.42, depthWrite: false })
 const ball = new THREE.SphereGeometry(1.45, 20, 14)
 
 const label = (text: string) => {
@@ -27,8 +28,9 @@ export class Avatar {
   private lean = 0; private dive = 0; private wobble = Math.random() * 9; private spin = 0
   private shield = new THREE.Mesh(ball, bubble); private tag: THREE.Sprite | null
 
-  constructor(readonly racer: Racer, scene: THREE.Scene, named: boolean) {
+  constructor(readonly racer: Racer, scene: THREE.Scene, named: boolean, private pale = false) {
     this.machine = build(racer.kind, racer.id)
+    if (pale) this.machine.root.traverse(o => { if (o instanceof THREE.Mesh) { o.material = mist; o.castShadow = false } })
     this.was = { ...racer.k }
     this.tag = named ? label(racer.nick) : null
     this.shield.position.y = 0.95; this.machine.root.add(this.shield)
@@ -62,9 +64,9 @@ export class Avatar {
     this.shield.visible = racer.shield > 0; this.shield.scale.setScalar(1 + Math.sin(time * 9) * 0.03)
     const far = Math.hypot(x - eye.x, z - eye.z)
     // one that sits right behind the camera would only fill the screen
-    m.root.visible = !this.tag || far > 3.8
+    m.root.visible = !this.tag || far > (this.pale ? 2 : 3.8)
     if (this.tag) { this.tag.position.set(x, y + 2.75, z); this.tag.visible = far < 55 && far > 4 }
-    if (!moving || far > 90) return
+    if (!moving || far > 90 || this.pale) return
 
     const fx = Math.cos(a), fz = -Math.sin(a), bx = x - fx * 0.75, bz = z - fz * 0.75, ax = -fz, az = fx, id = racer.id, few = far > 25 ? 0.35 : 1
     if (k.air <= 0 && v > 5 && k.drift) for (const s of [-1, 1]) {

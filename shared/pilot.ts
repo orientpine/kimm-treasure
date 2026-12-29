@@ -24,5 +24,5 @@ export const pilot = (t: Track, f: Feel, k: Kart, who: Nature): Input => {
     steer = Math.max(-1, Math.min(1, off * 3.4))
   } else if (k.air > 0.2) drift = who.skill > 0.6 && !k.trick
   else drift = who.skill > 0.3 && Math.abs(bend) > 0.42 && v > f.top * 0.6 && -bend * off > 0 && Math.abs(off) > 0.1
-  return { steer: Math.round(steer * 15), drift, brake: false, use: false }
+  return { steer: Math.round(steer * 15) || 0, drift, brake: false, use: false }
 }

@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { stopName } from '../shared/campus'
 import { course, DEADLINE, GRACE_MS, KINDS } from '../shared/rules'
 import { readTrace, Run } from '../shared/run'
-import { Game } from './game'
+import { Hunt } from './hunt'
 import { readSpots } from './spots'
 import { Store } from './store'
 
@@ -12,8 +12,8 @@ const [word, run] = process.argv.slice(2), clock = (ms: number) => new Date(ms).
 const look = (id: string) => {
   const t = store.ticket(id), trace = store.trace(id)
   if (!t || !trace) return console.log('그 판의 발자취가 없어요.')
-  const spots = readSpots(join(data, 'spots.json')), game = spots && new Game(store, spots, DEADLINE)
-  if (!game || t.map !== game.map) return console.log('이 폴더의 지도가 그 판을 뛴 지도와 달라서 다시 돌려 볼 수 없어요. 서버와 같은 판을 받은 뒤 해 주세요.')
+  const spots = readSpots(join(data, 'spots.json')), game = spots && new Hunt(spots)
+  if (!game || t.map !== game.key) return console.log('이 폴더의 지도가 그 판을 뛴 지도와 달라서 다시 돌려 볼 수 없어요. 서버와 같은 판을 받은 뒤 해 주세요.')
   const r = new Run(t.mode, t.mode === 'hunt' ? game.items(t.run, t.seed) : []), at = (ms: number) => `${(ms / 1000).toFixed(1).padStart(6)}초`
   let metres = 0, still = 0
   for (const [ms, x, z] of readTrace(trace, r.stops[0])) {
