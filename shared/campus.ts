@@ -1,0 +1,62 @@
+import raw from './campus.json'
+
+export type Pt = [number, number]
+export type WallStyle = 'stone' | 'panel' | 'slab' | 'metal' | 'dorm' | 'dark'
+export type Building = { code: string; old: string; poly: Pt[]; h: number; floors: number; style: WallStyle; roof: string; door?: Pt }
+export type Course = { id: string; name: string; stops: string[]; length: number }
+export type Campus = {
+  px: [number, number, number]
+  buildings: Building[]
+  neighbours: Building[]
+  roads: { w: number; kind: string; pts: Pt[] }[]
+  city: { w: number; pts: Pt[] }[]
+  parks: { poly: Pt[]; rows: [number, number, number, number][] }[]
+  track: Pt[]
+  station: Pt[]
+  bound: Pt[]
+  spawn: Pt
+  gate: Pt
+  courses: Course[]
+  trees: [number, number, number, number][]
+  cars: [number, number, number, number][]
+  height: { x0: number; z0: number; step: number; nx: number; nz: number; data: number[] }
+}
+
+export const campus = raw as unknown as Campus
+
+export const inPoly = (x: number, z: number, poly: Pt[]) => {
+  let hit = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ax, az] = poly[i], [bx, bz] = poly[j]
+    if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) hit = !hit
+  }
+  return hit
+}
+
+export const edgeDist = (x: number, z: number, poly: Pt[]) => {
+  let best = Infinity
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ax, az] = poly[j], [bx, bz] = poly[i]
+    const dx = bx - ax, dz = bz - az
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)))
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t))
+  }
+  return best
+}
+
+export const heightAt = (x: number, z: number) => {
+  const { x0, z0, step, nx, nz, data } = campus.height
+  const fx = Math.max(0, Math.min(nx - 1.001, (x - x0) / step)), fz = Math.max(0, Math.min(nz - 1.001, (z - z0) / step))
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, o = j * nx + i
+  const b = data[o + nx], d = data[o + 1]
+  // same diagonal as the terrain mesh, so feet and road paint sit exactly on the rendered surface
+  return u + v <= 1 ? data[o] + (d - data[o]) * u + (b - data[o]) * v : data[o + nx + 1] + (b - data[o + nx + 1]) * (1 - u) + (d - data[o + nx + 1]) * (1 - v)
+}
+
+export const doorOf = (code: string): Pt => {
+  if (code === 'GATE') return campus.gate
+  const door = campus.buildings.find(b => b.code === code)?.door
+  if (!door) throw new Error(`no door for ${code}`)
+  return door
+}
+export const stopName = (code: string) => (code === 'GATE' ? '정문' : `${code}동`)

@@ -1,0 +1,9 @@
+[Unit]
+Description=127.0.0.1:8830 for the KIMM treasure score server
+
+[Socket]
+ListenStream=127.0.0.1:8830
+NoDelay=true
+
+[Install]
+WantedBy=sockets.target

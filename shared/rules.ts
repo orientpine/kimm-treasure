@@ -1,0 +1,72 @@
+import { campus, edgeDist, inPoly } from './campus'
+
+export const SPEED = 8.5
+export const BODY = 0.45
+export const DOOR_R = 5
+export const PICK_R = 2.4
+export const REVEAL_R = 32
+export const SENSE_R = 90
+export const HUNT_MS = 180_000
+export const COUNTDOWN_MS = 3_000
+export const DEADLINE = Date.parse('2027-01-03T23:59:00+09:00')
+
+export const KINDS = [
+  { name: '청동 톱니', points: 10, count: 20 },
+  { name: '은 톱니', points: 30, count: 10 },
+  { name: '금 톱니', points: 60, count: 5 },
+  { name: '황금 로봇', points: 200, count: 1 },
+] as const
+
+export type Mode = 'hunt' | string
+export const course = (id: string) => campus.courses.find(c => c.id === id)
+
+/** Fastest possible run is worth 1000; the grid path overestimates diagonals by up to 8 %. */
+export const coursePoints = (id: string, ms: number) => {
+  const c = course(id)
+  if (!c || ms <= 0) return 0
+  return Math.min(1000, Math.round((1000 * ((c.length * 0.92) / SPEED)) / (ms / 1000)))
+}
+
+export const blocked = (x: number, z: number, margin: number) => {
+  if (!inPoly(x, z, campus.bound)) return true
+  for (const b of campus.buildings) {
+    const inside = inPoly(x, z, b.poly)
+    if (margin >= 0 ? inside || edgeDist(x, z, b.poly) < margin : inside && edgeDist(x, z, b.poly) > -margin) return true
+  }
+  return false
+}
+
+const BAD = ['시발', '씨발', '씨팔', '시팔', 'ㅅㅂ', 'ㅆㅂ', '병신', 'ㅂㅅ', '개새', '새끼', '지랄', 'ㅈㄹ', '좆', '존나', '졸라', '보지', '자지', '섹스', '창녀', '걸레', '느금', '니애미', '엠창', '씹', '꺼져', '한남', '한녀', '김치녀', '일베', '운지', '노무', '홍어', '짱깨', '쪽바리', 'fuck', 'shit', 'bitch', 'sex', 'nigg', 'cunt', 'dick', 'porn', 'asshole', '관리자', '운영자', 'admin']
+
+export const cleanNick = (raw: unknown): { ok: true; nick: string } | { ok: false; why: string } => {
+  if (typeof raw !== 'string') return { ok: false, why: '닉네임을 적어 주세요.' }
+  const nick = raw.normalize('NFC').trim().replace(/\s+/g, ' ')
+  if (nick.length < 2 || nick.length > 10) return { ok: false, why: '닉네임은 2~10글자로 적어 주세요.' }
+  if (!/^[가-힣ㄱ-ㅎa-zA-Z0-9_ ]+$/.test(nick)) return { ok: false, why: '한글, 영어, 숫자만 쓸 수 있어요.' }
+  const flat = nick.toLowerCase().replace(/[^가-힣ㄱ-ㅎa-z]/g, '')
+  if (BAD.some(w => flat.includes(w))) return { ok: false, why: '다른 닉네임으로 부탁해요.' }
+  return { ok: true, nick }
+}
+
+export type Row = { nick: string; score: number; ms?: number; at: number }
+export type Boards = Record<string, Row[]>
+export type FromClient =
+  | { t: 'hello'; nick: string; token?: string }
+  | { t: 'start'; mode: Mode }
+  | { t: 'p'; x: number; z: number; r: number }
+  | { t: 'quit' }
+  | { t: 'ping'; c: number }
+export type FromServer =
+  | { t: 'welcome'; id: number; nick: string; token: string; code: string; boards: Boards; now: number; deadline: number; best: Record<string, number>; online: number }
+  | { t: 'nope'; why: string }
+  | { t: 'begin'; mode: Mode; x: number; z: number; wait: number; stops: string[]; ms: number }
+  | { t: 'snap'; x: number; z: number }
+  | { t: 'cp'; i: number; ms: number }
+  | { t: 'near'; items: [number, number, number, number][] }
+  | { t: 'got'; id: number; kind: number; score: number; found: number }
+  | { t: 'sense'; v: number }
+  | { t: 'end'; mode: Mode; ms: number; score: number; best: number; rank: number; found: number; saved: boolean }
+  | { t: 'boards'; boards: Boards; online: number; closed: boolean }
+  | { t: 'crowd'; list: [number, number, number, number][] }
+  | { t: 'who'; id: number; nick: string }
+  | { t: 'pong'; c: number; now: number }
