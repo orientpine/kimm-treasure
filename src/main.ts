@@ -78,7 +78,7 @@ scene.background = sky
 scene.backgroundIntensity = 1.25
 scene.environment = hdr
 scene.environmentIntensity = 0.42
-scene.add(new THREE.HemisphereLight(0xc4d8f0, 0x6f6a4c, 0.85))
+scene.add(new THREE.HemisphereLight(0xcfdcec, 0x857d63, 1.25))
 scene.backgroundRotation.y = scene.environmentRotation.y = SKY_TURN
 
 const trees = forest(tex, foliage), grass = lawn(grassMask(mask.image)), things = props(tex)
