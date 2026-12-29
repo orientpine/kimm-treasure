@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { campus, heightAt } from '../shared/campus'
 import type { Textures } from './ground'
-import { GATE_U, gateAt as at } from './obstacles'
+import { GATE_U, gateAt as at } from '../shared/obstacles'
 import { Mesher, type RGB, type V3 } from './mesher'
 
 /** Paints a sign face; size in metres, drawn at 64 px per metre or whatever fits 2048. */

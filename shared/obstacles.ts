@@ -1,4 +1,4 @@
-import { campus, yardAt, type Pt } from '../shared/campus'
+import { campus, yardAt, type Pt } from './campus'
 
 /** Things that stop feet but are not buildings. Kept apart from the drawing code so tests can walk around them without a canvas. */
 
