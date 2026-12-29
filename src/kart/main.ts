@@ -1,6 +1,7 @@
 import { heightAt } from '../../shared/campus'
 import { IDLE, level, speedOf, TICK, wrap, type Feel, type Input } from '../../shared/kart'
 import { pilot } from '../../shared/pilot'
+import type { Entry } from '../../shared/wire'
 import { ITEMS, Race, type Happening, type Item, type Racer } from '../../shared/race'
 import { drive, RIVALS } from '../../shared/rival'
 import { clearRoad, track } from '../../shared/tracks'
@@ -12,6 +13,7 @@ import { Controls } from './controls'
 import { styles, type Look } from './look'
 import { NAMES } from './machines'
 import { Chart } from './chart'
+import { Link } from './link'
 import { Motor } from './noise'
 import { road } from './road'
 import { Marks, Sparkle } from './sparkle'
@@ -43,21 +45,28 @@ const resize = () => {
 addEventListener('resize', resize); resize()
 
 const controls = new Controls($('wheel'), $('drift'), $('item'), $('touch'))
-const LIGHTS = 180, ME = 0, SEATS = 8
+const LIGHTS = 180, SEATS = 8
+let ME = 0, link: Link | null = null, goAt = 0
 let motor: Motor | null = null, mode: 'party' | 'solo' = saved('mode', 'party') === 'solo' ? 'solo' : 'party', kind = Number(saved('machine', '0')) % 4
 let race: Race, me: Racer, avatars: Avatar[] = [], mine: Avatar, things: Things
 let input: Input = IDLE, waiting = 0, running = false, over = false
 let tape: Input[] = [], replay: Input[] | null = null, lapAt = 0, best = Infinity, shown = 0
 const auto = query.has('auto')
 
-const setup = () => {
+/** Puts everyone on the grid: the list from the server, or computers drawn here. */
+const setup = (list?: Entry[], seed = (Math.random() * 1e9) | 0) => {
   for (const a of avatars) a.remove(scene)
   things?.remove()
-  race = new Race(course, (Math.random() * 1e9) | 0, mode === 'party')
+  race = new Race(course, seed, mode === 'party', id => !link?.racing || id === ME)
   // people start at the back, where there is more to win
   const names = [...RIVALS].sort(() => Math.random() - 0.5)
-  if (mode === 'party') for (let i = 1; i < SEATS; i++) race.join(i, names[i], i % 4, i - 1)
-  me = race.join(ME, '나', kind, mode === 'party' ? SEATS - 1 : 0)
+  if (list) for (const e of list) race.join(e.id, e.nick, e.kind, e.slot)
+  else {
+    ME = 0
+    if (mode === 'party') for (let i = 1; i < SEATS; i++) race.join(i, names[i], i % 4, i - 1)
+    race.join(ME, nick() || '나', kind, mode === 'party' ? SEATS - 1 : 0)
+  }
+  me = race.find(ME)!
   avatars = race.racers.map(r => new Avatar(r, scene, r.id !== ME)); mine = avatars.find(a => a.racer === me)!
   things = new Things(scene, race)
   camA = me.k.a; camY = me.k.y
@@ -68,10 +77,33 @@ const say = (text: string, ms = 1100) => { const n = $('note'); n.textContent = 
 const clock = (t: number) => { const s = t * TICK, m = Math.floor(s / 60); return `${m}:${(s - m * 60).toFixed(2).padStart(5, '0')}` }
 const buzz = (ms: number) => { navigator.vibrate?.(ms) }
 
+const nick = () => $<HTMLInputElement>('nick').value.trim()
+const people = new Set<number>()
+/** Looks for people first; whatever goes wrong, a race against computers starts instead. */
 const begin = () => {
   motor ??= new Motor(); motor.wake()
-  setup(); tape = []; waiting = LIGHTS; running = true; over = false; lapAt = 0; best = Infinity; shown = 0; replayAt = 0
+  link?.close(); link = null; people.clear()
+  if (mode === 'solo' || query.has('alone')) return race0()
+  $('menu').hidden = true; $('wait').hidden = false; $('wait').textContent = '상대를 찾고 있어요'
+  let until = 0
+  const count = window.setInterval(() => { if (until) $('wait').textContent = `${crowd}명 모였어요. ${Math.max(0, Math.ceil((until - performance.now()) / 1000))}초 뒤 출발` }, 200)
+  let crowd = 1
+  const settle = () => { clearInterval(count); $('wait').hidden = true }
+  link = new Link(`${location.origin.replace(/^http/, 'ws')}${location.pathname.replace(/[^/]*$/, '')}race`, { t: 'join', course: course.id, nick: nick(), kind }, {
+    lobby: (n, left) => { crowd = n; until = performance.now() + left },
+    start: s => { settle(); ME = s.you; goAt = s.go; for (const e of s.list) if (e.human) people.add(e.id); race0(s.list, s.seed); if (people.size > 1) say(`사람 ${people.size}명과 함께!`, 2200) },
+    put: list => { for (const p of list) { const a = avatars.find(o => o.racer.id === p.id); if (!a || p.id === ME) continue; const from = a.racer.k; race.put(p.id, p.k, p.input, p.tick); a.shift(from) } },
+    did: list => { for (const e of list) { race.told(e); heard(e) } },
+    left: id => { people.delete(id); const r = race.find(id); if (r && running) say(`${r.nick} 나감. 컴퓨터가 이어 달려요`) },
+    over: () => { link = null; results() },
+    lost: () => { settle(); const racing = running && link !== null && goAt > 0; link = null; if (racing) { goAt = 0; say('신호가 끊겨 컴퓨터와 이어 달려요', 2600) } else race0() },
+  })
+}
+const race0 = (list?: Entry[], seed?: number) => {
+  if (!list) goAt = 0
+  setup(list, seed); tape = []; waiting = LIGHTS; running = true; over = false; lapAt = 0; best = Infinity; shown = 0; replayAt = 0
   $('menu').hidden = true; $('hud').hidden = false; $('touch').hidden = !quality.phone; $('place').hidden = $('item').hidden = mode === 'solo'; $('item').innerHTML = ''; $('results').hidden = true
+  owed = 0
   if (quality.phone && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {})
 }
 let replayAt = 0
@@ -85,8 +117,12 @@ const finish = () => {
     const old = Number(saved(`best-${course.id}`, '0')), record = mode === 'solo' && (!old || t < old)
     if (record) save(`best-${course.id}`, String(t))
     $('how').innerHTML = `기록 <b>${clock(t)}</b> · 가장 빠른 바퀴 <b>${clock(best)}</b>${mode === 'solo' ? (record ? ' · <b>내 최고 기록!</b>' : ` · 내 최고 ${clock(old)}`) : ''}`
-    if (mode === 'party') { const list = $('results'); list.hidden = false; list.replaceChildren(...race.order().map((r, i) => { const li = document.createElement('li'); li.className = r === me ? 'me' : ''; li.append(`${i + 1}위 `, Object.assign(document.createElement('b'), { textContent: r.nick }), Object.assign(document.createElement('span'), { textContent: r.done ? clock(r.done) : '달리는 중' })); return li })) }
+    results()
   }, 2600)
+}
+const results = () => {
+  if (mode !== 'party' || !over || $('menu').hidden) return
+  const list = $('results'); list.hidden = false; list.replaceChildren(...race.order().map((r, i) => { const li = document.createElement('li'); li.className = r === me ? 'me' : ''; li.append(`${i + 1}위 `, Object.assign(document.createElement('b'), { textContent: r.nick }), Object.assign(document.createElement('span'), { textContent: r.done ? clock(r.done) : '달리는 중' })); return li }))
 }
 
 const heard = (e: Happening) => {
@@ -120,7 +156,7 @@ const tick = (at: number) => {
   input = over || auto ? pilot(course, feel, k, { line: 0, skill: 1 }) : replay ? replay[replayAt++] ?? IDLE : controls.read(at)
   if (auto && me.item && race.tick % 90 === 0) input.use = true
   me.input = input
-  for (const r of race.racers) if (r !== me) drive(race, r, id => id === ME)
+  if (!link?.racing) for (const r of race.racers) if (r !== me) drive(race, r, id => id === ME)
   if (!over) tape.push(input)
   const lv = level(feel, k.charge), lap = k.lap, events = race.advance()
   if (k.drift && !was.drift) motor?.hop()
@@ -134,6 +170,8 @@ const tick = (at: number) => {
     motor?.lap(); say(k.lap === course.laps - 1 ? `마지막 바퀴! ${clock(t)}` : clock(t), 1600)
   } else if (me.done === race.tick) best = Math.min(best, race.tick - lapAt)
   for (const e of events) heard(e)
+  if (link?.racing) { const mine = events.filter(e => e.t !== 'got'); if (mine.length) link.did(mine); if (race.tick % 3 === 0) link.place(ME, race.tick, k, input) }
+  else if (over && race.tick % 60 === 0) results()
   if (me.roll > 0 && race.tick % 5 === 0) { itemShown = ''; showItem() }
 }
 
@@ -188,7 +226,15 @@ const frame = (now: number) => {
   const dt = Math.min(0.1, (now - last) / 1000)
   last = now; time.value = now / 1000; frames++
   if (now - fpsAt > 1000) { fps = (frames * 1000) / (now - fpsAt); frames = 0; fpsAt = now; if (governor.second(fps)) resize() }
-  if (running) { owed += dt; while (owed >= TICK) { owed -= TICK; tick(filming ? Infinity : now - owed * 1000) } }
+  if (running) {
+    owed += dt
+    if (goAt && link) {
+      // everyone counts from the same moment on the server's clock
+      const since = (link.now(now) - goAt) / 1000, due = since < 0 ? LIGHTS + Math.floor(since / TICK) : LIGHTS + since / TICK, at = waiting > 0 ? LIGHTS - waiting : LIGHTS + race.tick
+      owed = Math.min(10, Math.max(0, (due - at) * TICK))
+    }
+    while (owed >= TICK) { owed -= TICK; tick(filming ? Infinity : now - owed * 1000) }
+  }
   draw(running ? owed / TICK : 1, dt)
   renderer.render(scene, cam)
 }
@@ -198,6 +244,7 @@ const pick = (box: string, now: () => string, act: (v: string) => void) => {
   for (const b of $(box).querySelectorAll('button')) b.onclick = () => { act(b.value); show() }
   show()
 }
+$<HTMLInputElement>('nick').value = saved('nick', ''); $('nick').addEventListener('change', () => save('nick', nick()))
 $('machines').replaceChildren(...NAMES.map((n, i) => Object.assign(document.createElement('button'), { type: 'button', value: String(i), textContent: n })))
 pick('machines', () => String(kind), v => { kind = Number(v); save('machine', v); if (go.disabled) return; running = false; setup() })
 pick('modes', () => mode, v => { mode = v as typeof mode; save('mode', v) })
@@ -211,6 +258,6 @@ go.disabled = false; go.textContent = '달리기'; go.onclick = begin
 document.documentElement.dataset.ready = '1'
 void sharpen(() => !running || over)
 if (query.has('tune')) void import('./tune').then(m => m.tune(feel, look))
-if (query.has('qa')) Object.assign(window, { kart: { get race() { return race }, get racer() { return me }, get me() { return me.k }, get ticks() { return race.tick }, get over() { return over }, get waiting() { return waiting }, get input() { return input }, get tape() { return tape }, play: (t: Input[]) => { replay = t }, sound: () => (motor ??= new Motor()).tap(), begin,
+if (query.has('qa')) Object.assign(window, { kart: { get race() { return race }, get link() { return link }, get id() { return ME }, get avatars() { return avatars }, get racer() { return me }, get me() { return me.k }, get ticks() { return race.tick }, get over() { return over }, get waiting() { return waiting }, get input() { return input }, get tape() { return tape }, play: (t: Input[]) => { replay = t }, sound: () => (motor ??= new Motor()).tap(), begin,
   /** Draws exactly one frame ms later, for films made picture by picture. */
   film: (ms: number) => { filming = true; renderer.setAnimationLoop(null); frame(last + ms) }, hint: () => pilot(course, feel, me.k, { line: 0, skill: 1 }), course, feel, look, cam, renderer, scene, state: () => ({ fps, level: governor.level, info: renderer.info.render }) } })

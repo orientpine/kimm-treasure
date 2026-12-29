@@ -83,7 +83,8 @@ export const floor = (t: Track, at: number, x: number, z: number) => {
   return h
 }
 
-const follow = (t: Track, k: Kart) => {
+/** Finds the slice a kart is on and how far it has come. */
+export const follow = (t: Track, k: Kart) => {
   const n = t.line.length
   let best = k.at, d = Infinity
   for (let j = -3; j <= 5; j++) {

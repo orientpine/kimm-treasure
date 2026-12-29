@@ -23,6 +23,7 @@ export class Avatar {
   was: Kart
   x = 0; y = 0; z = 0; a = 0
   squash = 0
+  private ox = 0; private oy = 0; private oz = 0; private oa = 0
   private lean = 0; private dive = 0; private wobble = Math.random() * 9; private spin = 0
   private shield = new THREE.Mesh(ball, bubble); private tag: THREE.Sprite | null
 
@@ -35,13 +36,22 @@ export class Avatar {
     scene.add(this.machine.root)
   }
   remove(scene: THREE.Scene) { scene.remove(this.machine.root); if (this.tag) { scene.remove(this.tag); this.tag.material.map?.dispose(); this.tag.material.dispose() } }
+  /** Its owner has just said it is somewhere else than drawn: keep the picture where it is and let it glide over. */
+  shift(from: Kart) {
+    const k = this.racer.k, dx = from.x - k.x, dy = from.y - k.y, dz = from.z - k.z, da = wrap(from.a - k.a)
+    this.was = { ...this.was, x: this.was.x - dx, y: this.was.y - dy, z: this.was.z - dz, a: wrap(this.was.a - da) }
+    if (Math.hypot(this.ox + dx, this.oz + dz) > 9) { this.ox = this.oy = this.oz = this.oa = 0; return }
+    this.ox += dx; this.oy += dy; this.oz += dz; this.oa = wrap(this.oa + da)
+  }
   /** Call right before the race moves on, so drawing can slide between the two states. */
   keep() { this.was = { ...this.racer.k } }
   get leaning() { return this.lean }
 
   draw(part: number, dt: number, time: number, feel: Feel, moving: boolean, eye: THREE.Vector3, sparkle: Sparkle, marks: Marks) {
     const { was, racer } = this, k = racer.k, mix = (p: number, q: number) => p + (q - p) * part, ease = (n: number) => 1 - Math.exp(-dt * n)
-    const x = this.x = mix(was.x, k.x), y = this.y = mix(was.y, k.y), z = this.z = mix(was.z, k.z), a = this.a = was.a + wrap(k.a - was.a) * part
+    const glide = Math.exp(-dt * 7)
+    this.ox *= glide; this.oy *= glide; this.oz *= glide; this.oa *= glide
+    const x = this.x = mix(was.x, k.x) + this.ox, y = this.y = mix(was.y, k.y) + this.oy, z = this.z = mix(was.z, k.z) + this.oz, a = this.a = was.a + wrap(k.a - was.a) * part + this.oa
     const v = speedOf(k), pace = v / feel.top, boost = k.boost > 0, air = k.air > 0.1, steer = racer.input.steer / 15, m = this.machine
     this.lean += ((k.drift ? -k.drift * 0.13 : steer * -0.06 * pace) - this.lean) * ease(9)
     this.dive += ((air ? Math.max(-0.3, Math.min(0.35, k.vy * 0.03)) : boost ? 0.09 : Math.max(-0.2, Math.min(0.2, k.vy * 0.035))) - this.dive) * ease(air ? 4 : 10)
@@ -51,6 +61,8 @@ export class Avatar {
     m.pose({ go: moving ? v * dt : 0, pace, steer, drift: k.drift, air, boost, squash: this.squash, time, dt })
     this.shield.visible = racer.shield > 0; this.shield.scale.setScalar(1 + Math.sin(time * 9) * 0.03)
     const far = Math.hypot(x - eye.x, z - eye.z)
+    // one that sits right behind the camera would only fill the screen
+    m.root.visible = !this.tag || far > 3.8
     if (this.tag) { this.tag.position.set(x, y + 2.75, z); this.tag.visible = far < 55 && far > 4 }
     if (!moving || far > 90) return
 

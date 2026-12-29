@@ -1,4 +1,5 @@
-import { cos, FEEL, IDLE, sin, spawn, speedOf, step, TICK, type Input, type Kart } from './kart'
+import { cos, FEEL, follow, IDLE, sin, spawn, speedOf, step, TICK, type Input, type Kart } from './kart'
+import { pilot } from './pilot'
 import { STEP, type Track } from './tracks'
 
 /** What a box can give. Weights by place: first number for the leader, last for whoever is at the back. */
@@ -11,6 +12,7 @@ const KINDS = Object.keys(ITEMS) as Item[]
 const secs = (s: number) => Math.round(s / TICK)
 const JET = 1.3, SHIELD = secs(7), PULL = secs(1.7), ROLL = secs(0.9), SPIN = 0.85, SAFE = secs(1.6), BOX_BACK = secs(4), DIRT_LAST = secs(20), CONE_LAST = secs(5), CONE_SPEED = 46
 const BODY = 1.05
+const TRUST = 21, COAST = { line: 0, skill: 0 }
 
 export type Racer = {
   id: number; nick: string; kind: number; k: Kart; input: Input
@@ -21,6 +23,8 @@ export type Racer = {
   prey: number
   /** Tick on which the last lap ended, or 0. */
   done: number
+  /** Tick of the last word from its owner, for karts driven elsewhere. */
+  told: number
 }
 export type Trap = { id: number; kind: 'dirt' | 'cone'; by: number; x: number; y: number; z: number; at: number; off: number; born: number }
 export type Box = { at: number; off: number; x: number; y: number; z: number; back: number }
@@ -45,7 +49,7 @@ export class Race {
   private luck() { return ((this.seed = (this.seed * 16807) % 2147483647) - 1) / 2147483646 }
 
   join(id: number, nick: string, kind: number, slot: number) {
-    const r: Racer = { id, nick, kind, k: spawn(this.track, slot), input: IDLE, item: null, roll: 0, shield: 0, safe: 0, pull: 0, prey: -1, done: 0 }
+    const r: Racer = { id, nick, kind, k: spawn(this.track, slot), input: IDLE, item: null, roll: 0, shield: 0, safe: 0, pull: 0, prey: -1, done: 0, told: 0 }
     this.racers.push(r)
     return r
   }
@@ -89,8 +93,39 @@ export class Race {
     out.push({ t: 'used', who: r.id, item, prey })
   }
 
-  /** Traps told by someone else's machine. */
-  lay(t: Trap) { if (!this.traps.some(o => o.id === t.id)) this.traps.push({ ...t }) }
+  /** Hands a kart to this machine, or takes it away. */
+  own(owns: (id: number) => boolean) { this.owns = owns }
+
+  /** Where the owner says its kart was at an earlier tick, brought forward to now. */
+  put(id: number, k: Kart, input: Input, tick: number) {
+    const r = this.find(id)
+    if (!r || this.owns(id)) return
+    r.k = k; r.input = input
+    follow(this.track, k)
+    r.told = tick
+    const late = Math.min(60, this.tick - tick)
+    for (let i = 1; i <= late; i++) this.guess(r, i)
+  }
+  /** Carries a kart on without word from its owner: a moment as it last steered, after that along the road. */
+  private guess(r: Racer, silent: number) { step(this.track, FEEL, r.k, silent > TRUST ? { ...pilot(this.track, FEEL, r.k, COAST), use: false } : { ...r.input, use: false }) }
+
+  /** Something that happened on another machine. */
+  told(e: Happening) {
+    if (e.t === 'took') { const b = this.boxes[e.box]; if (b) b.back = this.tick + BOX_BACK; return }
+    if (e.t === 'laid') {
+      if (this.traps.some(o => o.id === e.trap.id)) return
+      const trap = { ...e.trap }
+      this.traps.push(trap)
+      if (trap.kind === 'cone') for (let i = Math.min(60, this.tick - trap.born); i > 0; i--) this.roll(trap, this.track.line.length)
+      return
+    }
+    const r = this.find(e.who)
+    if (!r || this.owns(e.who)) return
+    if (e.t === 'used' && e.item === 'shield') r.shield = SHIELD
+    if (e.t === 'used' && e.item === 'magnet' && e.prey >= 0) { r.pull = PULL; r.prey = e.prey }
+    if (e.t === 'hit') { this.remove(e.trap); r.shield = 0; r.safe = SAFE }
+    if (e.t === 'done') r.done = e.tick
+  }
   remove(id: number) { this.traps = this.traps.filter(t => t.id !== id) }
 
   /** One sixtieth of a second. */
@@ -101,8 +136,9 @@ export class Race {
       if (r.safe > 0) r.safe--
       if (r.shield > 0) r.shield--
       if (r.pull > 0) r.pull--
-      if (!this.owns(r.id)) continue
       const k = r.k
+      // someone else's kart: carry on as it last steered until its owner says better
+      if (!this.owns(r.id)) { this.guess(r, this.tick - r.told); continue }
       if (r.roll > 0 && --r.roll === 0) { r.item = this.draw(r); out.push({ t: 'got', who: r.id, item: r.item }) }
       if (r.input.use && r.item && k.stun <= 0 && !r.done) this.use(r, out)
       step(t, FEEL, k, r.done ? { ...r.input, use: false } : r.input)
