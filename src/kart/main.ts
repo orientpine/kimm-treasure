@@ -280,7 +280,7 @@ const finish = () => {
   if (sending) setTimeout(() => { if (runs === of && /보내는 중/.test(news.textContent)) news.textContent = '아직 보내는 중이에요. 닫아도 기록은 이 폰에 남아요.' }, 5000)
   if (ticket) records.finish(ticket, COURSE.id, writeRun({ kind: race.kind, tape }), msOf(t), o => { if (runs !== of) return; $('send').hidden = o !== ''; news.textContent = typeof o === 'string' ? o && andNow(o, '다시 달려 주세요.') || '신호가 약해 이 폰에 보관했어요. 저절로 다시 보내고, 1월 4일 0시 9분까지 도착해야 순위에 들어요.' : o.held ? '늦게 도착해서 확인하고 있어요. 더 할 일은 없고, 1월 4일 오전에 정해져요.' : o.saved ? `${o.best ? '' : '내 최고 기록으로 '}지금 ${o.rank}위예요.${records.ahead ? ` 바로\u00a0위까지\u00a0${records.ahead}초!` : ''}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.' })
   const show = () => {
-    clearTimeout(soon); removeEventListener('pointerdown', tap); removeEventListener('keydown', tap)
+    clearTimeout(soon); removeEventListener('touchend', tap); removeEventListener('click', tap); removeEventListener('keydown', tap)
     if (!over || runs !== of) return
     fit(false)
     void records.poll()
@@ -290,9 +290,9 @@ const finish = () => {
     $('again').hidden = false; $('menu').scrollTop = 0; if (!nick()) return
     go.focus({ preventScroll: true })
   }
-  // a press opens the result at once, except one that was still meant for the race
-  const tap = () => { if (performance.now() - home > 500) show() }, home = performance.now(), soon = setTimeout(show, 1400)
-  addEventListener('pointerdown', tap); addEventListener('keydown', tap)
+  // a press opens the result at once, except one that was still meant for the race; it ends here, or letting go would press what has just appeared
+  const tap = (e: Event) => { if (performance.now() - home < 500) return; e.preventDefault(); show() }, home = performance.now(), soon = setTimeout(show, 1400)
+  addEventListener('touchend', tap, { passive: false }); addEventListener('click', tap); addEventListener('keydown', tap)
 }
 
 /** One sixtieth of a second of the race; drawing may happen more or less often than this. */
