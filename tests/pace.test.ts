@@ -2,12 +2,12 @@ import { afterAll, beforeEach, expect, test } from 'bun:test'
 import type { WebGLRenderer } from 'three'
 import { cleanLoad } from '../server/loads'
 
-const box = new Map<string, string>(), names = ['matchMedia', 'devicePixelRatio', 'requestAnimationFrame', 'document', 'location', 'localStorage'] as const, was = names.map(n => Object.getOwnPropertyDescriptor(globalThis, n))
-Object.assign(globalThis, { matchMedia: () => ({ matches: true }), devicePixelRatio: 3, requestAnimationFrame: () => 0, document: { hidden: false }, location: { hostname: '127.0.0.1', origin: '', search: '' }, localStorage: { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => box.set(k, v) } })
+const box = new Map<string, string>(), names = ['matchMedia', 'devicePixelRatio', 'requestAnimationFrame', 'document', 'location', 'localStorage', 'sessionStorage'] as const, was = names.map(n => Object.getOwnPropertyDescriptor(globalThis, n))
+Object.assign(globalThis, { matchMedia: () => ({ matches: true }), devicePixelRatio: 3, requestAnimationFrame: () => 0, document: { hidden: false }, location: { hostname: '127.0.0.1', origin: '', search: '' }, localStorage: { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => box.set(k, v) }, sessionStorage: { getItem: (k: string) => box.get(`s-${k}`) ?? null, setItem: (k: string, v: string) => box.set(`s-${k}`, v) } })
 const { Governor } = await import('../src/quality')
 afterAll(() => names.forEach((n, i) => (was[i] ? Object.defineProperty(globalThis, n, was[i]) : Reflect.deleteProperty(globalThis, n))))
 beforeEach(() => box.clear())
-const make = (even = true) => { let ratio = 0; const g = new Governor({ setPixelRatio: (r: number) => { ratio = r } } as unknown as WebGLRenderer, even); return { g, ratio: () => ratio, run: (...fps: number[]) => fps.forEach(f => g.second(f)) } }
+const make = (even = true) => { let ratio = 0; const shadowMap = { enabled: true }, g = new Governor({ shadowMap, setPixelRatio: (r: number) => { ratio = r } } as unknown as WebGLRenderer, even); return { g, shadowMap, ratio: () => ratio, run: (...fps: number[]) => fps.forEach(f => g.second(f)) } }
 
 test('a phone that keeps up is left alone, and one slow second changes nothing', () => {
   const { g, ratio, run } = make()
@@ -51,10 +51,13 @@ test('a look at the screen without drawing tells a phone that saves its battery 
 })
 
 test('the treasure page, which cannot leave pictures out, is only helped below 30', () => {
-  const { g, run } = make(false)
-  run(...Array(6).fill(45))
+  const { g, run, shadowMap } = make(false)
+  run(...Array(6).fill(45), 29, 29)
   expect([g.level, g.half]).toEqual([0, false])
-  run(...Array(30).fill(20))
+  run(...Array(12).fill(20))
+  // moving shadows are drawn anew every time there, so they are given up when nothing else helped
+  expect([g.level, shadowMap.enabled]).toEqual([4, false])
+  run(...Array(9).fill(20))
   expect([g.level, g.half]).toEqual([5, false])
 })
 

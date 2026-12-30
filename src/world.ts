@@ -25,7 +25,7 @@ export type Hooks<T> = {
 /** The campus on a canvas: light, sky, ground, buildings and trees. Both games start from here. */
 export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) => {
   // shadows that follow the player need the real trees around him to throw them, and a map of the old size to stay quick
-  if (!hooks.even && settings.still) Object.assign(settings, { still: false, shadow: 1536, nearTrees: settings.reach * 0.85 })
+  if (!hooks.even && settings.still) Object.assign(settings, { still: false, ...(quality.tier === 'low' ? { shadow: 1024, nearTrees: 35 } : { shadow: 1536, nearTrees: 50 }) })
   const renderer = (() => {
     try { return new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }) }
     catch (e) { hooks.failed('이 브라우저에서는 3D 화면을 그릴 수 없어요. 크롬이나 사파리로 열어 주세요.'); throw e }
@@ -104,6 +104,12 @@ export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) =
     if (settings.still) frame()
     await Promise.race([renderer.compileAsync(scene, cam), new Promise(r => setTimeout(r, 4000))])
     await pictures.ready().catch(failed)
+    once()
+    // a phone may throw away everything on the graphics card while the page is in the background; three.js brings back what it was given, but not what was drawn there
+    canvas.addEventListener('webglcontextrestored', once)
+  }
+  /** The pictures that are taken once and then used all the time. */
+  const once = () => {
     trees.picture(renderer)
     // everything is drawn once into a single pixel, so that nothing has to travel to the graphics card in the middle of a race
     const hidden: THREE.Object3D[] = [], culled: THREE.Object3D[] = [], all = settings.still ? trees.casters() : null

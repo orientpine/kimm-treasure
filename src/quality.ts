@@ -17,7 +17,7 @@ export const settings = {
   high: { ratio: 2, shadow: 3072, reach: 95, nearTrees: 80, grass: 9000, still: false },
 }[quality.tier]
 
-const reached = slot('level2')
+const reached = slot('level2'), reachedOld = slot('level', () => sessionStorage)
 /** Keeps the pictures coming evenly: fewer pixels first, then less grass, and when all of that is not enough every second picture is left out, because a steady 30 looks calmer than a wavering 45. */
 export class Governor {
   level = 0; hz = 60; half = false
@@ -32,9 +32,10 @@ export class Governor {
     const ratio = Math.min(devicePixelRatio, settings.ratio), scale = (k: number) => () => renderer.setPixelRatio(Math.max(0.6, ratio * k))
     this.full = scale(1)
     this.full()
-    this.steps = [scale(0.87), scale(0.75), () => { settings.grass = 0; settings.nearTrees *= 0.75 }, scale(0.64), scale(0.54)]
+    const thin = () => { settings.grass = 0; settings.nearTrees *= even ? 0.75 : 0.6 }
+    this.steps = even ? [scale(0.87), scale(0.75), thin, scale(0.64), scale(0.54)] : [scale(0.8), thin, scale(0.64), () => { renderer.shadowMap.enabled = false }, scale(0.5)]
     // one step better than last time: whatever slowed the phone down then may be gone, and the menu is long enough to find out
-    const known = asked ? 0 : Math.max(0, Math.min(Number(reached.get()) || 0, this.steps.length) - 1)
+    const known = asked ? 0 : even ? Math.max(0, Math.min(Number(reached.get()) || 0, this.steps.length) - 1) : Math.min(Number(reachedOld.get()) || 0, this.steps.length)
     while (this.level < known) this.steps[this.level++]()
     if (!even) this.hz = 30
   }
@@ -58,14 +59,14 @@ export class Governor {
   /** Fed once a second; true when the canvas has to be resized. */
   second(fps: number) {
     const goal = this.half ? 30 : this.hz
-    this.slow = fps < goal * 0.93 && !document.hidden ? this.slow + 1 : 0
-    if (this.slow < 2 || asked) return false
+    this.slow = fps < (this.even ? goal * 0.93 : 30) && !document.hidden ? this.slow + 1 : 0
+    if (this.slow < (this.even ? 2 : 3) || asked) return false
     this.slow = 0
     this.before.push(fps)
     // two steps down and not a frame gained, right at 30: the screen itself is the limit, so the pixels come back
     const b = this.before
     if (!this.idle && this.hz > 30 && b.length > 2 && b.every(v => v > 27 && v < 32)) { this.hz = 30; this.level = 0; this.before = []; reached.set('0'); this.full(); return true }
-    if (this.level < this.steps.length) { this.steps[this.level++](); reached.set(String(this.level)); return true }
+    if (this.level < this.steps.length) { this.steps[this.level++](); (this.even ? reached : reachedOld).set(String(this.level)); return true }
     if (this.even && this.hz > 30) this.half = true
     return false
   }

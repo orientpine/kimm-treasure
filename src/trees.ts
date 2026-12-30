@@ -175,7 +175,7 @@ export const forest = (tex: Textures, foliage: THREE.Texture) => {
     return all
   }
   /** Once the leaves have arrived. */
-  const picture = (renderer: THREE.WebGLRenderer) => { flat.map = portraits(renderer, crowns, trunks, foliage, bark.map!); flat.needsUpdate = true }
+  const picture = (renderer: THREE.WebGLRenderer) => { flat.map?.dispose(); flat.map = portraits(renderer, crowns, trunks, foliage, bark.map!); flat.needsUpdate = true }
   return { group, update, casters, picture }
 }
 
