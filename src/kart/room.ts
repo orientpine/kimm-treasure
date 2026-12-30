@@ -38,14 +38,17 @@ export class RoomPanel {
     document.body.classList.add('inroom'); $('room').hidden = false; $('meet').hidden = true
     $('code4').textContent = code
     const ran = list.some(p => p.raced && !racing), order = ran ? [...list].sort((a, b) => (a.raced ? a.place || 90 : 99) - (b.raced ? b.place || 90 : 99)) : list
+    // four rows always, so that nothing moves under a thumb when somebody comes or goes
+    const empty = Array.from({ length: Math.max(0, SEATS - list.length) }, () => Object.assign(document.createElement('li'), { className: 'empty', textContent: ran ? '빈자리' : '기다리는 중…' }))
     $('members').replaceChildren(...order.map(p => {
       const li = document.createElement('li'), put = (tag: string, text: string, cls = '') => li.append(Object.assign(document.createElement(tag), { textContent: text, className: cls }))
       if (p.id === you) li.className = 'me'
       if (ran && p.raced) put('i', p.place ? `${p.place}등` : '못 들어옴', p.place === 1 ? 'first' : '')
-      put('b', p.nick); put('small', MACHINES[p.kind].name)
+      put('u', String(list.indexOf(p) + 1), `seat s${list.indexOf(p) + 1}`); 
+      const who = Object.assign(document.createElement('div'), { className: 'who' }); who.append(Object.assign(document.createElement('b'), { textContent: p.nick }), ...(p.id === you ? [Object.assign(document.createElement('em'), { textContent: '나' })] : []), Object.assign(document.createElement('small'), { textContent: MACHINES[p.kind].name })); li.append(who)
       put('span', !p.here ? '연결 끊김' : p.ready ? '준비됨' : ran && p.raced && p.place ? secs(p.ms) : '고르는 중', p.ready ? 'on' : '')
       return li
-    }))
+    }), ...empty)
     const here = list.filter(p => p.here), late = racing && !list.find(p => p.id === you)?.raced
     $('roomsay').textContent = late ? '지금 판이 끝나면 같이 달려요.' : here.length < 2 ? `링크나 코드를 보내 친구를 불러요. ${SEATS}명까지 들어와요.` : this.ready ? '모두 준비하면 바로 출발해요.' : ran ? '한 판 더? 코스는 새로 나와요.' : '다 같이 준비를 누르면 출발해요.'
     $('ready').textContent = this.ready ? '준비 취소' : ran ? '한 판 더 준비' : '준비'
