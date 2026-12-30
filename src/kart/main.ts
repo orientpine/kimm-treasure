@@ -49,7 +49,7 @@ let files = 0, movedAt = performance.now()
 const failed = (why: string, drawable: boolean) => { const typed = $<HTMLInputElement>('nick').value.trim(); if (typed) save('nick', typed); clearInterval(patience); $('slow').textContent = ''; $('menu').classList.add('failed'); $('ride').hidden = true; go.hidden = false; $('why').textContent = why; go.disabled = false; go.textContent = drawable ? '다시 받기' : '주소 복사'; go.onclick = drawable ? () => location.reload() : carry }
 const patience = window.setInterval(() => {
   if (performance.now() > 10_000) $('slow').textContent = '처음 한 번이 가장 오래 걸려요. 신호가 약하면 와이파이가 나아요.'
-  if (files > 0 && performance.now() - movedAt > 60_000) failed('받다가 멈췄어요. 신호를 확인하고 다시 받아 주세요.', true)
+  if (files > 0 && performance.now() - movedAt > 60_000) failed('받는 것이 멈춘 것 같아요. 신호를 확인하고 다시 받아 주세요.', true)
 }, 1000)
 const { renderer, scene, cam, governor, attend, ready, sharpen } = await openWorld($<HTMLCanvasElement>('view'), {
   waiting: n => { files = n; movedAt = performance.now() },
@@ -504,7 +504,7 @@ const hush = () => { toggleSound(); label() }
 $('mute').onclick = hush; label()
 $('up').onclick = () => $('menu').scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 // a key held since the race presses no button that has just got the focus
-go.addEventListener('keydown', e => { if (e.repeat) e.preventDefault() })
+go.addEventListener('keydown', e => { if (e.repeat && /^(Enter| )$/.test(e.key)) e.preventDefault() })
 // an iPhone shows a pressed button only on a page that listens for touches
 document.addEventListener('touchstart', () => {}, { passive: true })
 $('whole').onclick = () => records.toggle()

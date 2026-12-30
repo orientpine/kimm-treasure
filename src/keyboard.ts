@@ -4,7 +4,8 @@ const $ = (id: string) => document.getElementById(id)!
 export const aboveKeyboard = () => {
   const vv = window.visualViewport
   vv?.addEventListener('resize', () => {
-    const covered = Math.max(0, innerHeight - vv.height - vv.offsetTop), up = covered > 80
+    // two fingers that enlarge the page make its window smaller as well; only what is gone at full size is the keyboard
+    const enlarged = vv.scale > 1.01, covered = Math.max(0, innerHeight - vv.height * vv.scale - (enlarged ? 0 : vv.offsetTop)), up = covered > 80
     $('menu').classList.toggle('typing', up)
     $('menu').style.setProperty('--kb', `${up ? covered : 0}px`)
     $('menu').style.setProperty('--room', `${vv.height}px`)
