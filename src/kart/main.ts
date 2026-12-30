@@ -135,6 +135,8 @@ const lay = (done: boolean) => {
 const own = (what: string) => `${what}-${COURSE.id}-${RULES}`
 /** Whose next press means: go, even though the run will not be on the boards. */
 let unranked = ''
+/** Whether whoever drives now could not be made known to the server, which still takes this browser for the one before. */
+let apart = false
 /** Why the server would not take the nickname this time, for saying so at the finish. */
 let barred = ''
 /** Up to two ways on, right under the reason why the race did not start. */
@@ -200,6 +202,7 @@ const begin = async () => {
   // the ghost is asked for at the same time: nobody waits for one and then for the other
   const from = performance.now(), soon = chosen === 'none' || chosen === 'mine' ? null : records.ghost(COURSE.id, chosen as 'top' | 'above')
   // whoever wants to be on the boards is not sent off on a run that cannot count: a crowded server is waited for, and what it says is shown
+  apart = alone
   const name = nick(), sure = unranked === name, slow = setTimeout(() => { $('why').textContent = '사람이 많아 차례를 기다리는 중이에요…' }, 2500)
   const why = name && !alone ? await Promise.race([records.join(name).then(w => (barred = w)), new Promise<string>(r => setTimeout(() => r(''), sure ? 3000 : 9000))]) : ''
   clearTimeout(slow); $('why').textContent = ''; unranked = ''
@@ -288,7 +291,7 @@ const quit = () => { relearn = false; stay(); fit(false); if (history.state?.rac
 
 const finish = () => {
   stay(); perf?.send(); over = true; motor?.win(); buzz(60); $('quit').hidden = $('back').hidden = $('fire').hidden = $('touch').hidden = true
-  const t = race.done, here0 = Number(saved(own('best'), '0')), known0 = Math.round(records.best / 1000 / TICK), old = here0 && known0 ? Math.min(here0, known0) : here0 || known0, record = !old || t < old, sending = ticket !== null, ahead = ghost && !ghost.race.done
+  const t = race.done, here0 = Number(saved(own('best'), '0')), known0 = apart || !nick() ? 0 : Math.round(records.best / 1000 / TICK), old = here0 && known0 ? Math.min(here0, known0) : here0 || known0, record = old ? t < old : apart || records.sure, sending = ticket !== null, ahead = ghost && !ghost.race.done
   $('big').textContent = ahead ? '이겼다!' : '완주!'
   // paper flies for a new best only, and not for whoever asked for less motion
   party = record && look.fovBoost ? 150 : 0
@@ -306,7 +309,7 @@ const finish = () => {
     void records.poll()
     $('big').textContent = ''; $('menu').hidden = false; $('fire').hidden = $('touch').hidden = $('hud').hidden = true; go.textContent = '다시 달리기'
     lay(true); $('title').textContent = ahead ? '이겼다!' : '완주!'; $('score').textContent = clock(t); { const [m, s, part] = clock(t).split(/[:.]/); $('score').ariaLabel = `${m}분 ${Number(s)}초 ${part}` } $('tell').hidden = false
-    $('verdict').textContent = !old ? '첫 기록이에요! 다음엔 굽은 길에서 드리프트로 부스터를 모아 봐요.' : t === old ? '내 최고와 똑같아요!' : record ? `내 최고 기록! ${((old - t) * TICK).toFixed(2)}초 빨라졌어요.` : `내 최고 ${clock(old)}보다 ${((t - old) * TICK).toFixed(2)}초 늦어요.`; $('verdict').classList.toggle('slower', !record && t !== old)
+    $('verdict').textContent = !old ? `${record ? '첫 기록이에요! ' : ''}다음엔 굽은 길에서 드리프트로 부스터를 모아 봐요.` : t === old ? '내 최고와 똑같아요!' : record ? `내 최고 기록! ${((old - t) * TICK).toFixed(2)}초 빨라졌어요.` : `내 최고 ${clock(old)}보다 ${((t - old) * TICK).toFixed(2)}초 늦어요.`; $('verdict').classList.toggle('slower', !record && t !== old)
     $('again').hidden = false; $('menu').scrollTop = 0; if (!nick()) return
     go.focus({ preventScroll: true })
   }

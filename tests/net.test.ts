@@ -6,6 +6,7 @@ const heard: Ask[] = []
 /** What the server knows of the ranking; null while it cannot say. */
 let ranking: { nick: string; ms: number }[] | null = null
 let phase = 'open', pending = 0
+let best: Record<string, number> = {}
 /** Tickets given out with a name or a code, and whose they are: like the real server, a run is taken only from the one its ticket belongs to. */
 let issue: string[] = []
 const owner = new Map<string, string>()
@@ -22,7 +23,7 @@ const server = Bun.serve({
       if (m.t === 'join' || m.t === 'link') {
         const linked = m.t === 'link'
         if (!linked) await held
-        ws.send(JSON.stringify({ t: 'welcome', nick: linked ? '이어온이' : '먼저온이', token: '', code: linked ? '' : 'OLDOLDOL', best: {}, next: issue.splice(0, 1).map(run => { owner.set(run, m.token ?? ''); return { t: 'ticket', run, mode: 'campus', hidden: [] } }), map: RULES, waiting: 0, boards: {}, phase: 'open', now: DEADLINE - 864e5 }))
+        ws.send(JSON.stringify({ t: 'welcome', nick: linked ? '이어온이' : '먼저온이', token: '', code: linked ? '' : 'OLDOLDOL', best, next: issue.splice(0, 1).map(run => { owner.set(run, m.token ?? ''); return { t: 'ticket', run, mode: 'campus', hidden: [] } }), map: RULES, waiting: 0, boards: {}, phase: 'open', now: DEADLINE - 864e5 }))
         return ws.close()
       }
       if (m.t === 'start' && issue.length) { const run = issue.shift()!; owner.set(run, m.token); ws.send(JSON.stringify({ t: 'ticket', run, mode: 'campus', hidden: [] })); return ws.close() }
@@ -149,6 +150,12 @@ test('a ranking nobody has sent yet is not called empty, and the way to the next
   await r.link('ABCDEFGH')
   await r.poll()
   expect([r.name, r.ahead]).toEqual(['이어온이', '1.25'])
+  // beyond the twentieth nobody is on the board, and this browser has driven nothing itself
+  const board = ranking; ranking = [board[0]]; best = { campus: 140_000 }
+  await r.link('ABCDEFGH'); await r.poll()
+  expect([r.place, r.best, r.sure]).toEqual([0, 140_000, true])
+  ranking = board; best = {}
+  await r.link('ABCDEFGH'); await r.poll()
   ranking = [ranking[0], { ...ranking[1], ms: 80_000 }]
   await r.poll()
   expect(r.ahead).toBe('')
