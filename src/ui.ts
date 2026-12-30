@@ -44,7 +44,7 @@ export const due = () => {
     return
   }
   const d = Math.floor(left / 864e5), h = Math.floor(left / 36e5) % 24, m = Math.floor(left / 6e4) % 60
-  p.replaceChildren(document.createTextNode('1월 3일 23:59 마감. 종합 1등에게 스타벅스 상품권. '), el('b', `${d ? `${d}일 ` : ''}${h}시간 ${m}분 남음`))
+  p.replaceChildren(document.createTextNode('1월 3일 23:59 마감. '), el('b', `${d ? `${d}일 ` : ''}${h}시간 ${m}분 남음`))
 }
 
 export const showModes = (best: Record<string, number>, pick: (mode: string) => void) => {
