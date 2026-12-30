@@ -5,8 +5,8 @@ import { MACHINES } from '../shared/machines'
 import { cleanNick } from '../shared/rules'
 
 const MAX_ROOMS = 40, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-/** How long a place in the waiting room is kept for a phone that went quiet, and how long a race waits for one. */
-export const KEEP_MS = 20_000, WAIT_MS = 30_000
+/** How long a place in the waiting room is kept for a phone that went quiet: long enough to call one more friend from another app. AWAIT_MS is how long the others are held back for it when all of them are ready, and WAIT_MS how long a race waits for one. */
+export const KEEP_MS = 120_000, AWAIT_MS = 20_000, WAIT_MS = 30_000
 /** A waiting room nobody is in at the moment stays this long: whoever made it is most likely in another app, sending the link. */
 export const EMPTY_MS = 5 * 60_000
 /** A room in which nothing happens is closed. */
@@ -148,13 +148,15 @@ export class Duels {
 
   private named(r: Room, s: Seat, wish: unknown) {
     const n = cleanNick(typeof wish === 'string' ? wish : ''), nick = n.ok ? n.nick : `손님${s.id + 1}`, taken = (v: string) => r.seats.some(o => o !== s && o.nick === v)
-    return taken(nick) ? `${nick.slice(0, 8)}${s.id + 1}` : nick
+    if (!taken(nick)) return nick
+    let i = s.id + 1; while (taken(`${nick.slice(0, 8)}${i}`)) i++
+    return `${nick.slice(0, 8)}${i}`
   }
 
   /** Off they go as soon as two or more are here and all of them are ready. */
   private start(r: Room, now: number) {
     const here = r.seats.filter(s => s.line)
-    if (r.go || here.length < 2 || !here.every(s => s.ready)) return
+    if (r.go || here.length < 2 || !here.every(s => s.ready) || r.seats.some(s => !s.line && now - s.gone < AWAIT_MS)) return
     let plan: Plan
     try { plan = this.plan() } catch { this.note(r.n, '코스를 못 뽑음'); for (const s of r.seats) s.ready = false; return }
     r.race(plan, now + LEAD_MS)
@@ -202,7 +204,11 @@ export class Duels {
       }
       const out = r.seats.filter(s => s.rider && !s.place && !(s.gone && now - s.gone > WAIT_MS))
       if (!out.length || (r.firstHome && now - r.firstHome > REST_MS) || now - r.go > MAX_RACE_MS) { this.note(r.n, '판 끝', { racing_s: r.since(now), home: r.homes, not_home: out.length, cut_off: r.seats.filter(s => s.rider && !s.place && !s.line).length }); r.go = 0; r.arena = r.plan = null; r.busy = now; for (const s of r.seats) s.rider = null; this.all(r, { t: 'end' }); r.tell() }
-    } else for (const s of [...r.seats]) if (!s.line && now - s.gone > (r.seats.some(o => o.line) ? KEEP_MS : EMPTY_MS)) this.drop(r, s)
+    } else {
+      for (const s of [...r.seats]) if (!s.line && now - s.gone > (r.seats.some(o => o.line) ? KEEP_MS : EMPTY_MS)) this.drop(r, s)
+      // those who are ready have waited long enough for the one who is away
+      if (r.seats.some(s => !s.line)) this.start(r, now)
+    }
     if (!r.go && this.rooms.has(r.code) && now - r.busy > IDLE_MS) { for (const s of r.seats) if (s.line) { this.no(s.line, '오래 쉬어서 방을 닫았어요.'); s.line.seat = null } this.rooms.delete(r.code) }
   }
 }

@@ -6,7 +6,7 @@ import { IDLE, spawn, speedOf, step, type Input } from '../shared/kart'
 import { feelOf } from '../shared/machines'
 import { pilot } from '../shared/pilot'
 import { Ways } from '../shared/way'
-import { Duels, EMPTY_MS, KEEP_MS, WAIT_MS, type Line } from '../server/duels'
+import { AWAIT_MS, Duels, EMPTY_MS, KEEP_MS, WAIT_MS, type Line } from '../server/duels'
 import { FIT, passable, plan } from '../server/layout'
 
 const chance = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -267,4 +267,29 @@ test('a name typed at the last moment is known to everybody before the course is
   const at = a.heard.findIndex(m => m.t === 'plan'), before = a.heard.slice(0, at).findLast(m => m.t === 'room')
   expect(at).toBeGreaterThan(0)
   expect(before).toMatchObject({ list: [{ nick: '가온' }, { nick: '늦은이름', raced: true }] })
+})
+
+test('a friend who looks into another app is waited for a moment, does not hold the others up for long, and finds the place still there', () => {
+  const { friends, ready, pass, phone, duels } = setup(), [a, b, c] = friends(3), key = c.room().key
+  ready([a, b]); duels.leave(c.line)
+  expect(a.room().go).toBe(0)
+  pass(AWAIT_MS - 1000)
+  expect(a.room().go).toBe(0)
+  pass(2000)
+  expect(a.room().go).toBeGreaterThan(0)
+  expect(a.last('plan')!.riders).toHaveLength(2)
+  // back after a minute, long after the others have set off: still one of the room
+  pass(40_000)
+  const again = phone(); again.say({ t: 'back', key })
+  expect(again.room().list.map(p => [p.nick, p.here, p.raced])).toEqual([['가온', true, true], ['나래', true, true], ['다솜', true, false]])
+})
+
+test('whoever comes back in time starts with the others, and two of one name are told apart', () => {
+  const { friends, ready, pass, phone, duels } = setup(), [a, b, c] = friends(3), key = c.room().key
+  ready([a, b]); duels.leave(c.line); pass(5000)
+  const again = phone(); again.say({ t: 'back', key, set: { t: 'set', nick: '다솜', kind: 2, ready: true } })
+  expect(again.last('plan')!.riders).toHaveLength(3)
+  const other = setup(), [d, e, f] = other.friends(3), say = (p: typeof d, nick: string) => p.say({ t: 'set', nick, kind: 0, ready: false })
+  say(d, '하나3'); say(e, '하나'); say(f, '하나')
+  expect(new Set(d.room().list.map(p => p.nick)).size).toBe(3)
 })

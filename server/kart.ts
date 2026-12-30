@@ -95,6 +95,8 @@ const server = Bun.serve<Asker | Friend>({
       if (n > PER_ADDRESS && from !== 'local') { ws.data.full = true; ws.send(JSON.stringify({ t: 'no', why: '이 와이파이에서는 대전 자리가 찼어요. LTE로 바꾸면 들어올 수 있어요.' })); return ws.close(4001, 'full') }
       // a phone that hears too slowly gets fewer pictures of the race, not all of them late
       ws.data.line = duels!.line(m => { if (typeof m === 'string' || ws.getBufferedAmount() < 6000) ws.send(m) }, () => ws.close(MOVED, 'moved'), ws.data.phone)
+      // a line that never comes into any room must not hold one of the few its address has
+      setTimeout(() => { if (ws.data.line && !ws.data.line.seat) ws.close(1000, 'quiet') }, 15_000).unref()
     },
     message: (any, raw) => {
       const ws = friend(any)

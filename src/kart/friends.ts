@@ -37,7 +37,7 @@ export class Friends {
         // the quickest answer tells the server's clock best; it is forgotten slowly, because clocks drift
         this.lag += 0.5
         if (rtt <= this.lag) { this.lag = rtt; this.skew = m.now + rtt / 2 - now }
-      } else if (m.t === 'room') { this.key = m.key; this.seated = true; this.wish = null; if (this.broke) { this.broke = this.tries = 0; this.ears.shaky(false) } this.ears.room(m) }
+      } else if (m.t === 'room') { this.key = m.key; this.seated = true; const me = m.list.find(p => p.id === m.you); if (this.wish && me?.kind === this.wish.kind && (me.ready === this.wish.ready || me.raced)) this.wish = null; if (this.broke) { this.broke = this.tries = 0; this.ears.shaky(false) } this.ears.room(m) }
       else if (m.t === 'plan') this.ears.plan(m)
       else if (m.t === 'gone') this.ears.gone(m.cars)
       else if (m.t === 'end') this.ears.end()
