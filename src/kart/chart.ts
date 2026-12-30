@@ -1,7 +1,7 @@
 import type { Race } from '../../shared/race'
 import type { Track } from '../../shared/tracks'
 
-/** Small map of the campus roads: the ways to the next stop stand out, with everyone on it. */
+/** Small map of the campus roads: the ways to the next stop stand out, with the ghost on it. */
 export class Chart {
   private g: CanvasRenderingContext2D; private roads: HTMLCanvasElement[]
   private at: (x: number, z: number) => [number, number]
@@ -18,10 +18,10 @@ export class Chart {
       return o
     })
   }
-  draw(race: Race, me: number) {
-    const g = this.g, leg = Math.max(0, race.find(me)?.k.lap ?? 0), end = this.t.legs[leg + 1]?.ways[0].from
+  draw(race: Race, ghost: Race | null) {
+    const g = this.g, leg = race.k.lap, end = this.t.legs[leg + 1]?.ways[0].from
     g.clearRect(0, 0, this.c.width, this.c.height); g.drawImage(this.roads[Math.min(leg, this.roads.length - 1)], 0, 0)
     if (end !== undefined) { const s = this.t.line[end], [x, y] = this.at(s.x, s.z); g.beginPath(); g.arc(x, y, 14 + (race.tick % 60) / 12, 0, 7); g.fillStyle = 'rgba(255,206,31,.9)'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#14213a'; g.stroke() }
-    for (const r of [...race.racers].sort((a, b) => Number(a.id === me) - Number(b.id === me))) { const [x, y] = this.at(r.k.x, r.k.z), mine = r.id === me; g.beginPath(); g.arc(x, y, mine ? 11 : 6, 0, 7); g.fillStyle = mine ? '#ff3b1f' : '#0d3f94'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke() }
+    for (const r of [ghost, race]) { if (!r) continue; const [x, y] = this.at(r.k.x, r.k.z), mine = r === race; g.beginPath(); g.arc(x, y, mine ? 11 : 6, 0, 7); g.fillStyle = mine ? '#ff3b1f' : '#7fb8ff'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke() }
   }
 }

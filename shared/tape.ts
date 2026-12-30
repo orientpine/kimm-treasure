@@ -3,7 +3,7 @@ import { digest } from './rules'
 import { tracks, type Track } from './tracks'
 
 /** Raise when kart.ts moves differently for the same input: older pages must not mix with a newer server. */
-const PHYSICS = 5
+const PHYSICS = 6
 /** Names the exact rules of driving. A tape only means something together with them. */
 export const RULES = digest(PHYSICS + JSON.stringify(FEEL) + JSON.stringify(tracks.map(t => [t.legs, t.ramps, t.line])))
 
@@ -21,7 +21,7 @@ export const readTape = (text: string, most: number): Input[] | null => {
     if (!m) return null
     const n = parseInt(m[1], 36), steer = parseInt(m[2], 36) - 15, b = Number(m[3])
     if (!n || out.length + n > most) return null
-    for (let i = 0; i < n; i++) out.push({ steer, drift: !!(b & 1), brake: !!(b & 2), use: false, fire: !!(b & 4) })
+    for (let i = 0; i < n; i++) out.push({ steer, drift: !!(b & 1), brake: !!(b & 2), fire: !!(b & 4) })
   }
   return out
 }

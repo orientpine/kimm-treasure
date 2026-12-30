@@ -49,14 +49,14 @@ export type Feel = {
 }
 export const FEEL: Feel = {
   top: 26, accel: 17, grass: 0.58, turnSlow: 2.6, turnFast: 1.6, grip: 12, slide: 2.1, driftTurn: 1.35, driftSteer: 1.15,
-  fill: 0.25, hold: 2, scrub: 0.2, boost: 2, burst: [0.5, 0.7], burstFrom: [0.09, 0.3], burstTop: 1.2, climb: 1.2, snuff: 3, boostTop: 1.42, boostAccel: 45, hop: 3.4, trick: 0.15, guide: 0.9,
+  fill: 0.75, hold: 2, scrub: 0.2, boost: 2, burst: [0.5, 0.7], burstFrom: [0.09, 0.3], burstTop: 1.2, climb: 1.2, snuff: 3, boostTop: 1.42, boostAccel: 45, hop: 3.4, trick: 0.15, guide: 0.9,
 }
 
 /** steer is -15 (full left) to 15 (full right), so that a finger and a server agree on it exactly. */
-export type Input = { steer: number; drift: boolean; brake: boolean; use: boolean
+export type Input = { steer: number; drift: boolean; brake: boolean
   /** Lights a booster, if there is one. */
   fire: boolean }
-export const IDLE: Input = { steer: 0, drift: false, brake: false, use: false, fire: false }
+export const IDLE: Input = { steer: 0, drift: false, brake: false, fire: false }
 
 export type Kart = {
   x: number; y: number; z: number; vx: number; vy: number; vz: number
@@ -67,7 +67,7 @@ export type Kart = {
   /** This press of the button has not started a drift yet, so steering a moment later still does. */
   armed: boolean
   /** Seconds left of a booster and of the small push. lit: the button is still down from the last time. */
-  boost: number; kick: number; lit: boolean; air: number; stun: number; trick: boolean
+  boost: number; kick: number; lit: boolean; air: number; trick: boolean
   /** Nearest slice of the track, stops passed, ticks spent pressed against something, and metres gone since the start. */
   at: number; lap: number; jam: number; gone: number
   /** What happened in the last step, for sound and pictures only. */
@@ -78,7 +78,7 @@ export type Kart = {
 
 export const spawn = (t: Track, slot: number): Kart => {
   const i = 9 - Math.floor(slot / 2) * 2, s = t.line[i], off = (slot % 2 ? 1 : -1) * s.w * 0.42, x = s.x - s.dz * off, z = s.z + s.dx * off
-  return { x, y: s.y, z, vx: 0, vy: 0, vz: 0, a: heading(s), drift: 0, charge: 0, slid: 0, stock: 0, held: false, armed: true, boost: 0, kick: 0, lit: false, air: 0, stun: 0, trick: false, at: i, lap: 0, jam: 0, gone: i * t.ways[0].step, hit: 0, off: false, land: 0, spark: 0 }
+  return { x, y: s.y, z, vx: 0, vy: 0, vz: 0, a: heading(s), drift: 0, charge: 0, slid: 0, stock: 0, held: false, armed: true, boost: 0, kick: 0, lit: false, air: 0, trick: false, at: i, lap: 0, jam: 0, gone: i * t.ways[0].step, hit: 0, off: false, land: 0, spark: 0 }
 }
 /** Angle whose cos and sin point along the slice, found by halving so that it needs no atan2. */
 const heading = (s: Slice) => {
@@ -130,24 +130,23 @@ const bent = (t: Track, k: Kart) => {
 export const step = (t: Track, f: Feel, k: Kart, input: Input) => {
   const dt = TICK, steer = clamp(input.steer, -15, 15) / 15
   k.hit = 0; k.land = 0; k.spark = 0
-  if (k.stun > 0) k.stun -= dt
   if (k.boost > 0) k.boost -= dt
   if (k.kick > 0) k.kick -= dt
   const cx = cos(k.a), cz = -sin(k.a)
   let fwd = k.vx * cx + k.vz * cz, side = k.vx * -cz + k.vz * cx
-  const ground = k.air <= 0, stunned = k.stun > 0
+  const ground = k.air <= 0
 
   // drift: starts with a small hop, bends towards the side it was started on, pays out on release
   const press = input.drift && !k.held
   k.held = input.drift
   if (!input.drift) k.armed = true
-  if (press && k.air > 0.12 && f.trick && !stunned) k.trick = true
-  if (input.drift && k.armed && ground && !stunned && !k.drift && fwd > f.top * 0.4 && Math.abs(steer) > 0.2) { k.drift = steer > 0 ? 1 : -1; k.armed = false; k.slid = 0; k.vy = f.hop; k.air = 0.0001 }
-  if (k.drift && (!input.drift || stunned || fwd < f.top * 0.3)) {
-    if (!input.drift && !stunned && k.slid >= f.burstFrom[0]) { k.kick = f.burst[0] + (f.burst[1] - f.burst[0]) * clamp((k.slid - f.burstFrom[0]) / (f.burstFrom[1] - f.burstFrom[0]), 0, 1); k.spark = 1 }
+  if (press && k.air > 0.12 && f.trick) k.trick = true
+  if (input.drift && k.armed && ground && !k.drift && fwd > f.top * 0.4 && Math.abs(steer) > 0.2) { k.drift = steer > 0 ? 1 : -1; k.armed = false; k.slid = 0; k.vy = f.hop; k.air = 0.0001 }
+  if (k.drift && (!input.drift || fwd < f.top * 0.3)) {
+    if (!input.drift && k.slid >= f.burstFrom[0]) { k.kick = f.burst[0] + (f.burst[1] - f.burst[0]) * clamp((k.slid - f.burstFrom[0]) / (f.burstFrom[1] - f.burstFrom[0]), 0, 1); k.spark = 1 }
     k.drift = 0; k.slid = 0
   }
-  if (input.fire && !k.lit && k.stock > 0 && k.boost <= 0.2 && !stunned) { k.stock--; k.boost = f.boost; fill(f, k, 0); k.spark = 3 }
+  if (input.fire && !k.lit && k.stock > 0 && k.boost <= 0.2) { k.stock--; k.boost = f.boost; fill(f, k, 0); k.spark = 3 }
   k.lit = input.fire
 
   let turn = 0
@@ -160,21 +159,19 @@ export const step = (t: Track, f: Feel, k: Kart, input: Input) => {
   } else turn = -steer * (f.turnSlow + (f.turnFast - f.turnSlow) * clamp(fwd / f.top, 0, 1)) * clamp(fwd / 5, 0, 1)
   // faster than the engine alone can go, a machine runs wide: a booster is for straights
   if (fwd > f.top) { const over = f.top / fwd; turn *= over * over * over }
-  if (stunned) turn *= 0.2
   if (!k.drift && ground && f.guide) {
     const r = t.line[on(t, k.at, 3)], cross = cos(k.a) * r.dz + sin(k.a) * r.dx, loose = 1 - Math.abs(steer)
     turn -= clamp(cross * 3, -1, 1) * f.guide * loose * clamp(fwd / 10, 0, 1)
   }
   k.a = wrap(k.a + turn * dt * (ground ? 1 : 0.55))
 
-  const boosting = k.boost > 0 && !stunned, pushed = k.kick > 0 && !stunned && !boosting, rise = (t.line[on(t, k.at, 2)].y - t.line[k.at].y) / (STEP * 2)
+  const boosting = k.boost > 0, pushed = k.kick > 0 && !boosting, rise = (t.line[on(t, k.at, 2)].y - t.line[k.at].y) / (STEP * 2)
   const top = (boosting ? f.top * f.boostTop : pushed ? f.top * f.burstTop : f.top * (1 - f.climb * clamp(rise, 0, 0.15))) * (k.off ? f.grass : 1) * (1 - f.scrub * (1 - bend))
   if (ground || boosting) {
-    const push = stunned ? 0 : input.brake ? -28 : boosting ? f.boostAccel : pushed ? f.boostAccel * 0.8 : f.accel * (1 - clamp(fwd / f.top, 0, 1) * 0.55)
+    const push = input.brake ? -28 : boosting ? f.boostAccel : pushed ? f.boostAccel * 0.8 : f.accel * (1 - clamp(fwd / f.top, 0, 1) * 0.55)
     if (push < 0) fwd = Math.max(fwd > 0 ? 0 : fwd, fwd + push * dt)
     else if (fwd < top) fwd = Math.min(top, fwd + push * dt)
     if (fwd > top) fwd += (top - fwd) * Math.min(1, dt * (k.off ? 5 : 1.6))
-    if (stunned) fwd -= fwd * Math.min(1, dt * 3.2)
   }
   if (ground) side -= side * Math.min(1, dt * (k.drift ? f.slide : f.grip))
 
@@ -203,7 +200,7 @@ export const step = (t: Track, f: Feel, k: Kart, input: Input) => {
   }
 
   // pressed against something for most of a second: back to the middle of the road, facing the right way
-  k.jam = speedOf(k) < 2.5 && ground && !stunned && !input.brake ? k.jam + 1 : 0
+  k.jam = speedOf(k) < 2.5 && ground && !input.brake ? k.jam + 1 : 0
   if (k.jam > 45) { const c = t.line[k.at]; k.x = c.x; k.z = c.z; k.y = c.y; k.a = heading(c); k.vx = c.dx * 8; k.vz = c.dz * 8; k.jam = 0; k.drift = 0; follow(t, k) }
 
   const h = floor(t, k.at, k.x, k.z)

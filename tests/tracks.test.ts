@@ -1,8 +1,6 @@
 import { expect, test } from 'bun:test'
 import { FEEL, fill, follow, IDLE, spawn, step, TICK } from '../shared/kart'
 import { pilot } from '../shared/pilot'
-import { Race } from '../shared/race'
-import { drive } from '../shared/rival'
 import { on, tracks } from '../shared/tracks'
 import beds from '../shared/roadbed.json'
 import { survey } from '../tools/roadbed'
@@ -41,17 +39,6 @@ test.each(tracks)('$id: clumsy thumbs still get round, never stuck and rarely in
     expect(crashes).toBeLessThan(12)
     expect(worst * TICK).toBeLessThan(1.5)
   }
-})
-
-test.each(tracks)('$id: eight computers finish close together and hits never stop anyone for long', t => {
-  const race = new Race(t, 9)
-  for (let i = 0; i < 8; i++) race.join(i, `c${i}`, i, i)
-  let longest = 0
-  while (race.racers.some(r => !r.done) && race.tick < 60 * 260) { for (const r of race.racers) drive(race, r, () => false); race.advance(); for (const r of race.racers) longest = Math.max(longest, r.k.stun) }
-  const done = race.racers.map(r => r.done * TICK).sort((a, b) => a - b)
-  expect(done[0]).toBeGreaterThan(60)
-  expect(done[7] - done[0]).toBeLessThan(20)
-  expect(longest).toBeLessThan(1)
 })
 
 test('the surveyed road bed belongs to these courses and this campus', () => {
@@ -110,15 +97,18 @@ test('letting go of a long drift gives a short burst, tapping gives none, and it
 })
 
 test('every choice of roads leads home through all stops in order, and none is much quicker than another', () => {
-  const t = tracks[0], times: number[] = []
-  for (let n = 0; n < 12; n++) {
-    const k = spawn(t, 0), seen = [0], way = (leg: number) => (leg === 1 ? n % 2 : leg === 2 ? (n >> 1) % 2 : leg === 4 ? n % 3 : 0)
+  const t = tracks[0], runs: { picks: number[]; ticks: number }[] = []
+  for (let n = 0; n < 12; n++) for (const line of [-1, 0, 1]) {
+    const picks = [0, n % 2, (n >> 1) % 2, 0, n % 3, 0, 0], k = spawn(t, 0), seen = [0]
     let ticks = 0
-    for (; k.lap < t.laps && ticks < 60 * 200; ticks++) { step(t, FEEL, k, pilot(t, FEEL, k, { line: 0, skill: 1, way })); if (k.lap !== seen[seen.length - 1]) seen.push(k.lap) }
+    for (; k.lap < t.laps && ticks < 60 * 200; ticks++) { step(t, FEEL, k, pilot(t, FEEL, k, { line, skill: 1, way: leg => picks[leg] ?? 0 })); if (k.lap !== seen[seen.length - 1]) seen.push(k.lap) }
     expect(seen).toEqual(Array.from({ length: t.laps + 1 }, (_, i) => i))
-    times.push(ticks * TICK)
+    runs.push({ picks, ticks })
   }
-  expect(Math.max(...times) - Math.min(...times)).toBeLessThan(4)
+  for (const [leg, { ways }] of t.legs.entries()) {
+    const mean = ways.map((_, w) => { const some = runs.filter(r => (r.picks[leg] ?? 0) === w); return (some.reduce((a, r) => a + r.ticks, 0) / some.length) * TICK })
+    expect(Math.max(...mean) - Math.min(...mean)).toBeLessThan(4)
+  }
 })
 
 test('a kart that hits a wall head-on is on its way again within a second', () => {

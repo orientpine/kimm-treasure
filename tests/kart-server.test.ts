@@ -19,7 +19,6 @@ const line = (path: string, from: string, say: object, as = ''): Line => {
   ws.onopen = () => ws.send(JSON.stringify(say))
   return { ws, first: new Promise(done => { ws.onmessage = e => done(String(e.data)) }), closed: new Promise(done => { ws.onclose = e => done({ code: e.code, reason: e.reason }) }) }
 }
-const enter = (from: string, n = 0) => line('/race', from, { t: 'join', course: 'campus', nick: `손님${n}`, kind: 0 })
 
 test('the page is served, kept out of search engines, and nothing beside it', async () => {
   const page = await fetch(`http://${at}/`)
@@ -33,38 +32,17 @@ test('the page is served, kept out of search engines, and nothing beside it', as
 })
 
 test('another site cannot open a line', async () => {
-  expect((await enterFrom('https://evil.example').closed).code).not.toBe(1000)
-})
-const enterFrom = (as: string) => line('/race', '5.5.5.5', { t: 'join', course: 'campus', nick: '손님', kind: 0 }, as)
-
-test('one address holds twelve race lines, still gets its questions answered, and a freed place can be taken again', async () => {
-  const all = Array.from({ length: 12 }, (_, i) => enter('9.9.9.9', i))
-  expect((await Promise.all(all.map(l => l.first))).every(m => m.includes('lobby'))).toBe(true)
-  expect(await enter('9.9.9.9', 13).closed).toEqual({ code: 4001, reason: 'full' })
-  // someone coming back to a race gets past the limit, though a key nobody has ends it
-  expect((await line('/race', '9.9.9.9', { t: 'back', key: 'x', why: 'x' }).closed).code).toBe(1008)
-  expect(await enter('8.8.8.8').first).toContain('lobby')
-  const asked = line('/ws', '9.9.9.9', { t: 'boards' })
-  expect(JSON.parse(await asked.first)).toMatchObject({ t: 'boards', phase: 'open' })
-  all[0].ws.close()
-  await all[0].closed
-  expect(await enter('9.9.9.9', 14).first).toContain('lobby')
+  expect((await line('/ws', '5.5.5.5', { t: 'boards' }, 'https://evil.example').closed).code).not.toBe(1000)
 })
 
-test('strange values close their own line and nobody else is hurt', async () => {
-  const trick = { toString: 1, valueOf: 1 }, good = enter('6.6.6.6')
-  await good.first
-  await line('/race', '6.6.6.7', { t: 'join', course: trick, nick: '손님', kind: 0 }).closed
+test('questions are answered, strange ones close their own line and nobody else is hurt', async () => {
+  const good = line('/ws', '6.6.6.6', { t: 'boards' }), trick = { toString: 1, valueOf: 1 }
+  expect(JSON.parse(await good.first)).toMatchObject({ t: 'boards', phase: 'open' })
   for (const q of [{ t: 'go', run: 'x', ago: trick }, { t: 'ghost', mode: trick, who: trick }, { t: 'start', token: trick, mode: trick }, { t: 'finish', token: 'x', run: trick, trace: trick }]) await line('/ws', '6.6.6.8', q).closed
-  expect(good.ws.readyState).toBe(1)
+  expect(JSON.parse(await line('/ws', '6.6.6.6', { t: 'boards' }).first)).toMatchObject({ t: 'boards' })
   expect((await fetch(`http://${at}/health`)).status).toBe(200)
-})
-
-test('a line that talks too much at once is cut', async () => {
-  const l = enter('7.7.7.7')
-  await l.first
-  l.ws.send('x'.repeat(5000))
-  expect((await l.closed).code).toBe(1009)
+  // racing side by side is gone; a page left open from then gets no line
+  expect((await fetch(`http://${at}/race`, { headers: { origin } })).status).toBe(404)
 })
 
 test('once the contest is open, trial links lead to the real page and a trial page left open gets no line', async () => {
