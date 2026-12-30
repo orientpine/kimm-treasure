@@ -1,0 +1,75 @@
+import { Database } from 'bun:sqlite'
+import { afterAll, expect, test } from 'bun:test'
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Answer } from '../shared/rules'
+import { STOPS } from '../shared/course'
+import { spawn, step, type Input } from '../shared/kart'
+import { feelOf } from '../shared/machines'
+import { pilot } from '../shared/pilot'
+import { writeRun } from '../shared/tape'
+import { Ways } from '../shared/way'
+import { Game } from '../server/game'
+import { Laps } from '../server/laps'
+import { Store } from '../server/store'
+
+const root = mkdtempSync(join(tmpdir(), 'erase-')), data = join(root, 'kimm-kart-test/data'), aside = join(root, 'kimm-kart-test/backup/open-1'), old = join(root, 'kimm-treasure/data')
+for (const d of [data, aside, old]) mkdirSync(d, { recursive: true })
+afterAll(() => rmSync(root, { recursive: true }))
+const erase = async (...say: string[]) => { const p = Bun.spawn(['bun', join(import.meta.dir, '../server/erase.ts'), ...say], { env: { ...process.env, STORE_DIR: root }, stdout: 'pipe', stderr: 'inherit' }); const text = await new Response(p.stdout).text(); return { text, code: await p.exited } }
+/** Everything any file of any game holds, journals included. */
+const raw = () => { const all = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? all(join(d, e.name)) : /sqlite(-wal|-journal)?$/.test(e.name) ? [join(d, e.name)] : [])); return Buffer.concat(all(root).map(f => readFileSync(f))) }
+
+const lap = (() => {
+  const out: Input[][] = []
+  for (const late of [0, 1, 2]) { const f = feelOf(1), ways = new Ways(2, 1 / f.grass, f.ram), k = spawn(), tape: Input[] = []; while (k.lap < STOPS.length && tape.length < 12_000) { const p = pilot(ways, f, k), i = tape.length % 40 === late * 9 ? { ...p, steer: Math.max(-15, Math.min(15, p.steer + late * 2)) } : p; tape.push(i); step(f, k, i) } out.push(tape) }
+  return out.map(tape => ({ trace: writeRun({ kind: 1, tape }), ms: (tape.length * 1000) / 60 }))
+})()
+
+test('an erased player is gone from every file and answer while the server runs, the others stay, and nothing brings the name back', async () => {
+  let now = 1_000_000
+  const laps = new Laps(), store = new Store(join(data, 'kart.sqlite'), laps.modes, laps.key), game = new Game(store, laps, 1e12, () => now), mode = laps.modes[0]
+  const people = ['지울사람', '남을사람', '또다른이'].map((nick, i) => {
+    const w = game.answer({ t: 'join', nick, token: String(i).repeat(24) }) as Extract<Answer, { t: 'welcome' }>, { run } = w.next[0]
+    game.answer({ t: 'go', run, ago: 0 }); now += lap[i].ms + 500
+    expect(game.answer({ t: 'finish', token: w.token, run, trace: lap[i].trace })).toMatchObject({ t: 'result', saved: true })
+    return { ...w, run }
+  }), [gone] = people
+  // linked to a second browser, and copied aside twice as an opening and the deadline do
+  const second = 'z'.repeat(24)
+  expect(game.answer({ t: 'link', code: gone.code, token: second })).toMatchObject({ t: 'welcome', nick: '지울사람' })
+  new Database(join(data, 'kart.sqlite')).exec(`VACUUM INTO '${join(data, 'deadline-1.sqlite')}'`)
+  copyFileSync(join(data, 'deadline-1.sqlite'), join(aside, 'kart.sqlite')); copyFileSync(join(data, 'deadline-1.sqlite'), join(old, 'game.sqlite'))
+  expect(raw().includes('지울사람')).toBe(true)
+
+  const shown = await erase('닉네임', '지울 사람')
+  expect(shown.text).toContain('아직 아무것도 안 지웠어요')
+  expect(store.winners().map(r => r.nick)).toContain('지울사람')
+  const done = await erase('닉네임', '지울 사람', '--진짜')
+  expect([done.code, done.text.match(/지움: /g)?.length]).toEqual([0, 4])
+
+  const pid = new Bun.CryptoHasher('sha256').update(gone.token).digest('hex')
+  for (const word of ['지울사람', pid, gone.run, lap[0].trace.slice(0, 200)]) expect(raw().includes(word)).toBe(false)
+  now += 60_000
+  const board = (game.answer({ t: 'boards' }) as Extract<Answer, { t: 'boards' }>).boards[mode]
+  expect(board.map(r => r.nick).sort()).toEqual(['남을사람', '또다른이'])
+  expect(store.owner(gone.code)).toBeNull()
+  expect(game.answer({ t: 'link', code: gone.code, token: 'y'.repeat(24) })).toMatchObject({ t: 'nope' })
+  expect(store.decide(gone.run, true)).toBe(false)
+  expect(game.answer({ t: 'finish', token: gone.token, run: gone.run, trace: lap[0].trace })).toMatchObject({ t: 'nope' })
+  // neither browser signs the name up again by merely being opened
+  for (const token of [gone.token, second]) expect(game.answer({ t: 'join', nick: '지울사람', token, again: true })).toMatchObject({ t: 'nope' })
+  expect(store.winners().map(r => r.nick)).not.toContain('지울사람')
+  // the others go on as before
+  expect(game.answer({ t: 'join', nick: '남을사람', token: people[1].token, again: true })).toMatchObject({ t: 'welcome', nick: '남을사람', code: people[1].code })
+
+  expect((await erase('닉네임', '없는사람', '--진짜')).text).toContain('어디에도 없어요')
+  expect((await erase('전부')).text).toContain('아직 아무것도 안 지웠어요')
+  expect((await erase('전부', '--진짜')).code).toBe(0)
+  for (const word of ['남을사람', '또다른이', people[1].run]) expect(raw().includes(word)).toBe(false)
+  now += 60_000
+  expect((game.answer({ t: 'boards' }) as Extract<Answer, { t: 'boards' }>).boards[mode] ?? []).toEqual([])
+  // whoever wants to can start afresh
+  expect(game.answer({ t: 'join', nick: '지울사람', token: gone.token })).toMatchObject({ t: 'welcome', nick: '지울사람' })
+}, 40_000)
