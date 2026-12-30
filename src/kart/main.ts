@@ -314,16 +314,18 @@ const draw = (part: number, dt: number) => {
 /** On 30 pictures a second a trembling camera looks like a stumbling one. */
 const calm = () => governor.hz === 30 || governor.half
 const smear = new Smear()
-let filming = false, last = performance.now(), owed = 0, frames = 0, fpsAt = last, fps = 60
+let filming = false, last = performance.now(), owed = 0, frames = 0, fpsAt = last, fps = 60, raced = false
 const beat = new Beat()
 const frame = (told: number) => {
   if (governor.watching(told, running)) return
   const now = filming ? told : beat.at(told, governor.idle)
   // every second picture, or every fourth on a fast screen
   if (governor.half && !filming && now - last < 29) return
-  const gap = now - last, from = performance.now(), dt = Math.min(0.1, gap / 1000)
+  const gap = now - last, from = performance.now(), dt = Math.min(0.1, gap / 1000), racing = running && waiting === 0 && !over
+  // the second in which a race begins or ends belongs to neither side
+  if (racing !== raced) { raced = racing; fpsAt = now; frames = 0 }
   last = now; time.value = now / 1000; frames++
-  if (now - fpsAt > 1000) { fps = (frames * 1000) / (now - fpsAt); frames = 0; fpsAt = now; if (governor.second(fps)) { resize(); perf?.mark('ratio') } }
+  if (now - fpsAt > 1000) { fps = (frames * 1000) / (now - fpsAt); frames = 0; fpsAt = now; if (governor.second(fps, racing)) { resize(); perf?.mark('ratio') } }
   if (running) {
     owed += dt
     if (goAt && !filming) {
