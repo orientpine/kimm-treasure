@@ -144,8 +144,8 @@ const teach = (p: Practice, to: number) => {
   const s = STEPS[to], el = $('teach')
   if (!s) { stopTeaching(); save('knows3', '1'); p.then(); return }
   Object.assign(p, { step: to, tried: false, since: performance.now(), turned: false })
-  // drifting needs a run-up, wherever backing up has led
-  if (s.hand === 'drift') { Object.assign(race.k, spawn()); mine.keep(); camA = race.k.a }
+  // drifting needs a run-up and the beam has to stand ahead, wherever the step before has led
+  if (s.hand === 'drift' || s.hand === '') { Object.assign(race.k, spawn()); mine.keep(); camA = race.k.a }
   // a practice booster, so that nobody has to fill the gauge first
   if (s.hand === 'fire') race.k.stock = Math.max(1, race.k.stock)
   p.beacon = s.hand === '' ? along(ways.path(race.k.x, race.k.z, 0, 80), 55) : null
