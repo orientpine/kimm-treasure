@@ -113,6 +113,8 @@ const lay = (done: boolean) => {
 }
 /** Where this phone keeps its own best of the course. Another set of rules starts afresh. */
 const own = (what: string) => `${what}-${COURSE.id}-${RULES}`
+/** Counts the runs, so that a late answer about one is not taken for the next. */
+let runs = 0
 /** The nickname and the ghost are fetched first, but nothing waits longer than a moment. */
 const begin = async () => {
   // a browser without sound still gets its race
@@ -132,7 +134,7 @@ const begin = async () => {
   const start = () => {
   // the page may have been left while the server was asked
   motor?.wake()
-  setup(); ticket = null; tape = []; waiting = LIGHTS; running = true; lost = 0; replayAt = 0; owed = 0
+  runs++; setup(); ticket = null; tape = []; waiting = LIGHTS; running = true; lost = 0; replayAt = 0; owed = 0
   $('menu').hidden = true; $('hud').hidden = $('quit').hidden = $('back').hidden = false; $('fire').hidden = $('touch').hidden = !quality.phone
   goAt = performance.now() + LIGHTS * TICK * 1000
   // with nobody on the board yet, my own best is still someone to race
@@ -192,9 +194,9 @@ const finish = () => {
   $('big').textContent = ahead ? '이겼다!' : '완주!'
   if (record) { save(own('best'), String(t)); save(own('tape'), writeRun({ kind: race.kind, tape })) }
   // kept and sent at once: whoever closes the page on the finish line still has the record
-  const news = $('news'), of = race, late = t * TICK * 1000 > MAX_RUN_MS - 2000
+  const news = $('news'), of = runs, late = t * TICK * 1000 > MAX_RUN_MS - 2000
   news.textContent = sending ? '기록을 보내는 중이에요…' : late ? '10분이 넘어서 순위에는 안 올라가요.' : records.closed ? '마감 뒤라 순위에는 안 올라가요.' : nick() ? '연결이 약했던 판이라 순위에는 안 올라가요.' : '닉네임을 쓰면 다음 판부터 순위에 올라가요.'
-  if (ticket) records.finish(ticket, COURSE.id, writeRun({ kind: race.kind, tape }), msOf(t), o => { if (race !== of) return; news.textContent = typeof o === 'string' ? o || '신호가 약해 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.' : o.held ? '늦게 도착해 운영자가 확인한 뒤 넣어요.' : o.saved ? `${o.best ? '' : '내 최고 기록으로 '}지금 ${o.rank}위예요.${records.ahead ? ` 바로\u00a0위까지\u00a0${records.ahead}초!` : ''}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.' })
+  if (ticket) records.finish(ticket, COURSE.id, writeRun({ kind: race.kind, tape }), msOf(t), o => { if (runs !== of) return; news.textContent = typeof o === 'string' ? o || '신호가 약해 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.' : o.held ? '늦게 도착해 운영자가 확인한 뒤 넣어요.' : o.saved ? `${o.best ? '' : '내 최고 기록으로 '}지금 ${o.rank}위예요.${records.ahead ? ` 바로\u00a0위까지\u00a0${records.ahead}초!` : ''}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.' })
   setTimeout(() => {
     if (!over) return
     void records.poll()
@@ -406,9 +408,10 @@ setup(); draw(1, 0.016)
 const early = new Avatar(new Race('', 1), scene, true)
 await ready()
 early.rest()
+await governor.look()
 // another machine may have been picked meanwhile
 if (race!.kind !== kind) setup()
-await governor.look(); resize()
+resize()
 frame(performance.now())
 renderer.setAnimationLoop(frame)
 $('ride').hidden = true; go.hidden = go.disabled = false; go.textContent = '달리기'; go.onclick = begin; $('again').hidden = !saved('knows3', '')
