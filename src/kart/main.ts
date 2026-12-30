@@ -48,6 +48,8 @@ const resize = () => {
 addEventListener('resize', resize); resize()
 aboveKeyboard()
 
+// on glass the gauge sits by the booster it fills, where no left thumb covers it
+document.body.classList.toggle('thumbs', quality.phone)
 const controls = new Controls($('wheel'), $('drift'), $('fire'), $('touch'))
 const LIGHTS = 180
 let goAt = 0
@@ -267,7 +269,7 @@ const draw = (part: number, dt: number) => {
     $('clock').textContent = clock(race.done || race.tick); $('lap').textContent = `${Math.min(STOPS.length, k.lap)} / ${STOPS.length} 곳`
     guide(x, z)
     $('speed').firstElementChild!.textContent = String(Math.round(v * 3.6))
-    if (ghost && !race.done) { const d = Math.round(ways.left(ghost.race.k.x, ghost.race.k.z, ghost.race.k.lap) - ways.left(k.x, k.z, k.lap)); $('gap').textContent = `${ghost.race.nick}보다 ${Math.abs(d)}m ${d < 0 ? '뒤' : '앞'}`; $('gap').classList.toggle('ahead', d >= 0) }
+    if (ghost && !race.done) { const d = Math.round(ways.left(ghost.race.k.x, ghost.race.k.z, ghost.race.k.lap) - ways.left(k.x, k.z, k.lap)); $('gap').textContent = `${ghost.race.nick}보다\n${Math.abs(d)}m ${d < 0 ? '뒤' : '앞'}`; $('gap').classList.toggle('ahead', d >= 0) }
     chart.draw(race, ghost && ghost.race)
     motor?.run(Math.min(1.5, pace), k.drift !== 0, boosting || bursting, air)
     if (waiting === 0 && !over && !document.hidden) motor?.play(k.lap === HOME)
