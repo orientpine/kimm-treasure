@@ -65,6 +65,20 @@ test('a phone that starts saving its battery after the look gets its sharp pictu
   expect([g.hz, g.level, ratio()]).toEqual([30, 0, 1.5])
 })
 
+test('slow seconds behind the menu do not blur a phone that drives evenly', () => {
+  const { g, ratio } = make()
+  for (let i = 0; i < 12; i++) g.second(40, false)
+  // nor do two that only touch across the menu
+  g.second(44); g.second(44, false); g.second(44)
+  expect([g.level, ratio()]).toEqual([0, 1.5])
+  // what the look at the screen found still reaches the canvas
+  g.probe(); let now = 0; while (g.watching((now += 33.3), false));
+  expect(g.second(30, false)).toBe(true)
+  // and one that is slow on the road is still helped
+  const slow = make(); slow.run(45, 45)
+  expect(slow.g.level).toBe(1)
+})
+
 test('the treasure page, which cannot leave pictures out, is only helped below 30', () => {
   const { g, run, shadowMap } = make(false)
   run(...Array(6).fill(45), 29, 29)
