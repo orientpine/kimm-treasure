@@ -444,21 +444,21 @@ const startDuel = (d: Duel, m: Extract<Hear, { t: 'plan' }>) => {
   say(`새 코스! 목적점 ${course.stops.length}곳`, 2600)
 }
 const endDuel = (d: Duel) => { stay(); fit(false); document.body.classList.remove('among'); d.mirror = null; over = running = false; goAt = 0; motor?.quiet(); $('big').textContent = ''; $('hud').hidden = $('touch').hidden = $('quit').hidden = $('back').hidden = $('fire').hidden = true; $('menu').hidden = false; $('menu').scrollTop = 0; setup(); governor.probe() }
-const leaveRoom = (why = '') => { const d = duel; duel = null; if (d?.mirror) endDuel(d); d?.line.leave(); seat.set(''); panel.hide(why); history.replaceState(history.state, '', location.pathname) }
+const leaveRoom = (why = '') => { const d = duel; duel = null; if (d?.mirror) endDuel(d); d?.line.leave(); lastSeat.set(''); panel.hide(why); history.replaceState(history.state, '', location.pathname) }
 /** The place in a room outlives a page that is loaded anew, but not a second visit. */
-const seat = { get: (room: string) => { try { const [code, key] = (sessionStorage.getItem('kart-seat') ?? '').split(' '); return code === room ? key ?? '' : '' } catch { return '' } }, set: (v: string) => { try { sessionStorage.setItem('kart-seat', v) } catch { /* private windows may refuse */ } } }
+const lastSeat = { get: (room: string) => { try { const [code, key] = (sessionStorage.getItem('kart-seat') ?? '').split(' '); return code === room ? key ?? '' : '' } catch { return '' } }, set: (v: string) => { try { sessionStorage.setItem('kart-seat', v) } catch { /* private windows may refuse */ } } }
 const goIn = (room: string) => {
   try { motor ??= new Motor() } catch (e) { console.warn('no sound', e) }
   motor?.wake()
   const d: Duel = duel = { you: -1, go: 0, list: [], mirror: null, ends: 0, back: false, line: new Friends(`${base.replace(/^http/, 'ws')}/duel`, room ? { t: 'enter', room, nick: nick(), kind } : { t: 'open', nick: nick(), kind }, {
-    room: m => { if (duel !== d) return; seat.set(`${m.code} ${m.key}`); d.you = m.you; d.list = m.list; if (d.mirror && m.go !== d.go) endDuel(d); const me = m.list.find(p => p.id === m.you); if (d.mirror && !over && me?.place) arrive(me.place); else if (d.mirror && m.ends && !d.ends && !over) say('첫 골인! 1분 안에 들어와요', 2600); d.ends = m.ends; panel.show(m.code, m.you, m.list, m.go > 0); history.replaceState(history.state, '', `${location.pathname}?room=${m.code}`); const off = m.list.filter(p => p.raced && !p.here && p.id !== m.you); if (d.mirror && off.length) say(`${off.map(p => p.nick).join(', ')} 연결 끊김`, 1800) },
+    room: m => { if (duel !== d) return; lastSeat.set(`${m.code} ${m.key}`); d.you = m.you; d.list = m.list; if (d.mirror && m.go !== d.go) endDuel(d); const me = m.list.find(p => p.id === m.you); if (d.mirror && !over && me?.place) arrive(me.place); else if (d.mirror && m.ends && !d.ends && !over) say('첫 골인! 1분 안에 들어와요', 2600); d.ends = m.ends; panel.show(m.code, m.you, m.list, m.go > 0); history.replaceState(history.state, '', `${location.pathname}?room=${m.code}`); const off = m.list.filter(p => p.raced && !p.here && p.id !== m.you); if (d.mirror && off.length) say(`${off.map(p => p.nick).join(', ')} 연결 끊김`, 1800) },
     plan: m => { if (duel === d) startDuel(d, m) },
     state: b => { if (!d.mirror) return; aside(d.mirror.told(b)); upright(d.mirror); race.tick = d.mirror.tick; if (d.back) { d.back = false; if (d.mirror.moved > 4) say('다시 붙었어요. 끊긴 동안 멈춰 있던 자리예요', 2200) } },
     gone: cars => { d.mirror?.gone(cars); aside(cars) },
     end: () => { if (duel === d && d.mirror) endDuel(d) },
     shaky: now => { d.back = !now; if (duel === d && d.mirror) say(now ? '연결이 끊겨 다시 붙는 중이에요' : '다시 붙었어요', now ? 4000 : 1200) },
     shut: why => { if (duel === d) leaveRoom(why) },
-  }, room && seat.get(room)) }
+  }, room && lastSeat.get(room)) }
 }
 const panel = new RoomPanel({ open: () => goIn(''), enter: goIn, ready: yes => duel?.line.say({ t: 'set', nick: nick(), kind, ready: yes }), leave: () => leaveRoom() })
 
