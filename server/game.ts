@@ -62,7 +62,10 @@ export class Game {
   }
 
   private join(m: Extract<Ask, { t: 'join' }>): Answer {
-    const old = m.again === true && typeof m.token === 'string' ? this.store.nickOf(m.token) : null, name = old === null ? cleanNick(m.nick) : { ok: true as const, nick: old }
+    const old = m.again === true && typeof m.token === 'string' ? this.store.nickOf(m.token) : null
+    // a page that merely opens does not sign anybody up: a player who was erased stays erased until they press start themselves
+    if (m.again === true && old === null) return nope('닉네임을 다시 등록해 주세요.')
+    const name = old === null ? cleanNick(m.nick) : { ok: true as const, nick: old }
     if (!name.ok) return nope(name.why)
     const who = this.store.enter(name.nick, typeof m.token === 'string' ? m.token : '', this.now())
     if (!who) return nope(`이미 누가 쓰는 닉네임이에요.${this.judge.taken ?? ''}`)
