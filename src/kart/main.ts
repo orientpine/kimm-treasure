@@ -291,7 +291,7 @@ const quit = () => { relearn = false; stay(); fit(false); if (history.state?.rac
 
 const finish = () => {
   stay(); perf?.send(); over = true; motor?.win(); buzz(60); $('quit').hidden = $('back').hidden = $('fire').hidden = $('touch').hidden = true
-  const t = race.done, here0 = Number(saved(own('best'), '0')), { old, first, record } = measure(t, here0, apart || !nick() ? 0 : Math.round(records.best / 1000 / TICK), !apart && records.sure), sending = ticket !== null, ahead = ghost && !ghost.race.done
+  const t = race.done, here0 = Number(saved(own('best'), '0')), { old, first, record } = measure(t, here0, apart || !nick() ? 0 : Math.round(records.best / 1000 / TICK), !apart && records.sure && (!!nick() || !records.name)), sending = ticket !== null, ahead = ghost && !ghost.race.done
   $('big').textContent = ahead ? '이겼다!' : '완주!'
   // paper flies for a new best only, and not for whoever asked for less motion
   party = record && look.fovBoost ? 150 : 0
@@ -580,7 +580,7 @@ settle()
 resize()
 frame(performance.now())
 renderer.setAnimationLoop(frame)
-clearInterval(patience); $('slow').textContent = ''; if ($('menu').classList.contains('failed')) { $('menu').classList.remove('failed'); $('why').textContent = '' }
+clearInterval(patience); $('slow').textContent = ''; if ($('menu').classList.contains('failed')) { $('menu').classList.remove('failed'); $('why').textContent = ''; save('typed', '') }
 $('ride').hidden = true; go.hidden = go.disabled = false; go.textContent = '달리기'; go.onclick = begin; $('again').hidden = !saved('knows3', '')
 document.documentElement.dataset.ready = '1'
 // while the graphics card starts over, and shortly after, the pace says nothing about this phone either
