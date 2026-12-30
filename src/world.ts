@@ -20,7 +20,7 @@ export type Hooks<T> = {
   failed: (why: string) => void
   /** For a page where everything that moves brings its own dark patch and which can leave out every second picture: shadows are then taken once on a phone, and the pace aims for an even 60 or 30. */
   even?: boolean
-  /** Whatever else the page needs before it opens, loaded in the first round. */
+  /** Whatever else the page needs before it opens, loaded alongside the first pictures. */
   extra: (manager: THREE.LoadingManager) => Promise<T>
 }
 
@@ -64,10 +64,10 @@ export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) =
     return t
   }
 
-  let asked = 0, here = 0, shown = 0
+  let asked = 0, here = 0, shown = 0, built = false
   const { itemStart } = manager, weight = (url: string) => WEIGHT[url] ?? 1
   manager.itemStart = url => { asked += weight(url); itemStart(url) }
-  manager.onProgress = url => { here += weight(url); hooks.progress((shown = Math.max(shown, here / asked))) }
+  manager.onProgress = url => { here += weight(url); hooks.progress((shown = Math.max(shown, (here / asked) * (built ? 1 : 0.9)))) }
   const failed = (e: unknown): never => { hooks.failed('게임을 다 받지 못했어요. 신호를 확인하고 다시 받아 주세요.'); throw e }
   const foliage = pictures.get('foliage'), sky = pictures.get('sky')
   // the campus is built while its pictures are still on their way: on a slow line that is most of the wait
@@ -97,6 +97,7 @@ export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) =
   await breath()
   const tiles = cut(fixed)
   scene.add(fixed, trees.group, grass.mesh)
+  built = true
   const extra = (await arrived)[2] as T
   grows = grassMask(mask.image)
 
