@@ -91,7 +91,7 @@ export class Duels {
         if (r.seats.length >= SEATS) return this.no(l, `방이 찼어요. ${SEATS}명까지 들어갈 수 있어요.`)
       } else {
         // whoever opens rooms and walks away must not shut everybody else out: the one left alone the longest makes place
-        if (this.rooms.size >= MAX_ROOMS) { const [old] = [...this.rooms.values()].filter(o => !o.seats.some(q => q.line)).sort((a, b) => a.busy - b.busy); if (old) this.rooms.delete(old.code) }
+        if (this.rooms.size >= MAX_ROOMS) { const [old] = [...this.rooms.values()].filter(o => !o.go && !o.seats.some(q => q.line)).sort((a, b) => a.busy - b.busy); if (old) this.rooms.delete(old.code) }
         if (this.rooms.size >= MAX_ROOMS) return this.no(l, '지금은 방이 다 찼어요. 조금 뒤에 다시 해 주세요.')
         let code = ''
         do code = Array.from({ length: 4 }, () => LETTERS[Math.floor(this.luck() * LETTERS.length)]).join(''); while (this.rooms.has(code))
@@ -111,6 +111,9 @@ export class Duels {
         const old = o.line
         if (old) { old.seat = null; old.close() }
         o.line = l; o.gone = 0; l.seat = o
+        // what was chosen while the line was down comes first: the others may only have been waiting for this one
+        if (m.set && kindOk(m.set.kind)) this.choose(r, o, m.set)
+        this.start(r, now)
         r.tell(); r.show(l)
         return true
       }
@@ -121,14 +124,16 @@ export class Duels {
     if (m.t === 'set') {
       if (!kindOk(m.kind)) return false
       room.busy = now
-      // what is being raced with stays as it is
-      if (!(room.go && s.raced)) { s.kind = m.kind; s.nick = this.named(room, s, m.nick); s.ready = m.ready === true }
+      this.choose(room, s, m)
       this.start(room, now)
       room.tell()
       return true
     }
     return false
   }
+
+  /** What is being raced with stays as it is. */
+  private choose(r: Room, s: Seat, m: Extract<Say, { t: 'set' }>) { if (!(r.go && s.raced)) { s.kind = m.kind; s.nick = this.named(r, s, m.nick); s.ready = m.ready === true } }
 
   private named(r: Room, s: Seat, wish: unknown) {
     const n = cleanNick(typeof wish === 'string' ? wish : ''), nick = n.ok ? n.nick : `손님${s.id + 1}`, taken = (v: string) => r.seats.some(o => o !== s && o.nick === v)
