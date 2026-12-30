@@ -131,9 +131,9 @@ const begin = async () => {
   running = over = false; goAt = 0
   $('why').textContent = ''
   go.disabled = true; go.textContent = '준비 중'
-  // whoever wants to be on the boards is not sent off on a run that cannot count: a crowded server is waited for, and what it says is shown
   // the ghost is asked for at the same time: nobody waits for one and then for the other
   const soon = chosen === 'none' || chosen === 'mine' ? null : Promise.race([records.ghost(COURSE.id, chosen as 'top' | 'above'), new Promise<null>(r => setTimeout(() => r(null), 3000))])
+  // whoever wants to be on the boards is not sent off on a run that cannot count: a crowded server is waited for, and what it says is shown
   const name = nick(), sure = unranked === name, slow = setTimeout(() => { $('why').textContent = '사람이 많아 차례를 기다리는 중이에요…' }, 2500)
   const why = name ? await Promise.race([records.join(name), new Promise<string>(r => setTimeout(() => r(''), sure ? 3000 : 9000))]) : ''
   clearTimeout(slow); $('why').textContent = ''; unranked = ''
