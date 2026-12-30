@@ -359,18 +359,16 @@ const draw = (part: number, dt: number) => {
 /** On 30 pictures a second a trembling camera looks like a stumbling one. */
 const calm = () => governor.hz === 30 || governor.half
 const smear = new Smear()
-let filming = false, last = performance.now(), owed = 0, frames = 0, fpsAt = last, fps = 60, raced = false, picturedFrom = 0
+let filming = false, last = performance.now(), owed = 0
 const beat = new Beat()
 const frame = (told: number) => {
   if (governor.watching(told, running)) return
   const now = filming ? told : beat.at(told, governor.idle)
   // every second picture, or every fourth on a fast screen
   if (governor.half && !filming && now - last < 29) return
-  const gap = now - last, from = performance.now(), dt = Math.min(0.1, gap / 1000), racing = running && waiting === 0 && !over && told > picturedFrom
-  // the second in which a race begins or ends belongs to neither side
-  if (racing !== raced) { raced = racing; fpsAt = now; frames = 0 }
-  last = now; time.value = now / 1000; frames++
-  if (now - fpsAt > 1000) { fps = (frames * 1000) / (now - fpsAt); frames = 0; fpsAt = now; if (governor.second(fps, racing)) { resize(); perf?.mark('ratio') } }
+  const gap = now - last, from = performance.now(), dt = Math.min(0.1, gap / 1000)
+  last = now; time.value = now / 1000
+  if (governor.picture(now, running && waiting === 0 && !over)) { resize(); perf?.mark('ratio') }
   if (running) {
     owed += dt
     if (goAt && !filming) {
@@ -435,15 +433,15 @@ frame(performance.now())
 renderer.setAnimationLoop(frame)
 $('ride').hidden = true; go.hidden = go.disabled = false; go.textContent = '달리기'; go.onclick = begin; $('again').hidden = !saved('knows3', '')
 document.documentElement.dataset.ready = '1'
-/** Whoever comes back from another app, a call or a locked screen goes on where they were. */
 // while the graphics card starts over, and shortly after, the pace says nothing about this phone either
-renderer.domElement.addEventListener('webglcontextlost', () => { picturedFrom = Infinity })
-renderer.domElement.addEventListener('webglcontextrestored', () => { picturedFrom = performance.now() + 3000 })
+renderer.domElement.addEventListener('webglcontextlost', () => governor.ignore(Infinity))
+renderer.domElement.addEventListener('webglcontextrestored', () => governor.ignore(performance.now() + 3000))
+/** Whoever comes back from another app, a call or a locked screen goes on where they were. */
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { motor?.sleep(); return }
   if (running) motor?.wake()
   // the time away says nothing about how fast this phone is
-  fpsAt = performance.now(); frames = 0
+  governor.ignore()
   if (!$('menu').hidden) void records.poll()
 })
 // after a call a phone only gives the sound back at the next touch
@@ -457,4 +455,4 @@ if (__LAB__ && query.has('qa')) Object.assign(window, { kart: { get race() { ret
   /** When tick 0 of this race was due, on the page's clock. */
   get zero() { return last - (owed + race.tick * TICK) * 1000 }, records, get me() { return race.k }, get ticks() { return race.tick }, get over() { return over }, get waiting() { return waiting }, get lesson() { return practice ? practice.step : -1 }, get beacon() { return practice?.beacon ?? null }, governor, get input() { return input }, get tape() { return tape }, play: (t: Input[]) => { replay = t; ticket = null }, sound: () => (motor ??= new Motor()).tap(), begin,
   /** Draws exactly one frame ms later, for films made picture by picture. */
-  film: (ms: number) => { filming = true; renderer.setAnimationLoop(null); frame(last + ms) }, hint: () => pilot(ways, feel, race.k), get ways() { return ways }, STOPS, cars: campus.cars, get feel() { return feel }, look, cam, renderer, scene, state: () => ({ fps, level: governor.level, info: renderer.info.render }) } })
+  film: (ms: number) => { filming = true; renderer.setAnimationLoop(null); frame(last + ms) }, hint: () => pilot(ways, feel, race.k), get ways() { return ways }, STOPS, cars: campus.cars, get feel() { return feel }, look, cam, renderer, scene, state: () => ({ fps: governor.fps, level: governor.level, info: renderer.info.render }) } })
