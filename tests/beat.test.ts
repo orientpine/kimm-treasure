@@ -20,3 +20,14 @@ test('a picture that was left out is caught up at once, and so is a long pause',
   expect(b.at(1000 + 53 * 16.7, 16.7) - before).toBeCloseTo(50.1, 0)
   expect(b.at(9000, 16.7)).toBe(9000)
 })
+
+test('a screen that turns to 120 in the middle of a race shows every moment once, and slower ones are left as they are', () => {
+  let seed = 5
+  const rough = (ms: number) => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647 - 0.5) * 2 * ms }
+  const drawn = (gap: number, real: number, ms: number) => { const b = new Beat(), at: number[] = []; for (let i = 1; i <= 600; i++) { const t = b.at(1000 + i * real + rough(ms), gap); if (!b.again && i > 20) at.push(t) } return at.slice(1).map((t, i) => t - at[i]) }
+  const quick = drawn(16.6, 8.33, 0.4)
+  expect(quick.length).toBeLessThan(300)
+  for (const step of quick) expect(Math.abs(step - 16.6)).toBeLessThan(2.5)
+  // nothing is left out on a screen that is as fast as it was thought to be, however unevenly it reports
+  for (const [gap, real, ms] of [[16.6, 16.67, 2], [16.6, 16.67, 7], [33.3, 33.33, 6], [8.33, 8.33, 1]]) expect(drawn(gap, real, ms)).toHaveLength(579)
+})
