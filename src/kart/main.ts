@@ -1,10 +1,11 @@
-import { heightAt } from '../../shared/campus'
-import { FEEL, follow as place, IDLE, level, speedOf, TICK, wrap, type Input } from '../../shared/kart'
+import { campus, heightAt, inPoly } from '../../shared/campus'
+import { FEEL, IDLE, level, speedOf, TICK, wrap, type Input } from '../../shared/kart'
 import { pilot } from '../../shared/pilot'
 import { Race } from '../../shared/race'
 import { MACHINES } from '../../shared/machines'
 import { msOf, PACE, RULES, readPath, readTape, writeTape, type Spot } from '../../shared/tape'
-import { clearRoad, on, tracks } from '../../shared/tracks'
+import { COURSE, STOPS } from '../../shared/course'
+import { along, Ways } from '../../shared/way'
 import { aboveKeyboard } from '../keyboard'
 import { quality } from '../quality'
 import { soundOn, toggleSound } from '../sound'
@@ -16,27 +17,26 @@ import { LOOK } from './look'
 import { Chart } from './chart'
 import { Motor } from './noise'
 import { Records } from './records'
-import { road } from './road'
+import { stops } from './stops'
 import { Marks, Sparkle } from './sparkle'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const query = new URLSearchParams(location.search), go = $<HTMLButtonElement>('go')
-const course = tracks[0]
+const HOME = STOPS.length - 1
 const feel = FEEL, look = LOOK
 const saved = (k: string, d: string) => { try { return localStorage.getItem('kart-' + k) ?? d } catch { return d } }
 const save = (k: string, v: string) => { try { localStorage.setItem('kart-' + k, v) } catch { /* private windows may refuse */ } }
 
-clearRoad(course)
-const { renderer, scene, cam, governor, tex, attend, ready, sharpen } = await openWorld($<HTMLCanvasElement>('view'), {
-  progress: p => { if (go.disabled) go.textContent = `${Math.round(p * 100)}%` },
-  failed: why => { $('why').textContent = why; go.disabled = false; go.textContent = '다시 받기'; go.onclick = () => location.reload() },
+const { renderer, scene, cam, governor, attend, ready, sharpen } = await openWorld($<HTMLCanvasElement>('view'), {
+  progress: p => { $('ride').style.setProperty('--part', String(p)); $('part').textContent = `${Math.round(p * 100)}%` },
+  failed: why => { $('ride').hidden = true; go.hidden = false; $('why').textContent = why; go.disabled = false; go.textContent = '다시 받기'; go.onclick = () => location.reload() },
   extra: async () => null,
 })
 const sparkle = new Sparkle(), marks = new Marks()
-const roads = road(course, tex)
-scene.add(roads.group, sparkle.points, marks.mesh)
+const rings = stops(), ways = new Ways(2, 1 / FEEL.grass)
+scene.add(rings.group, sparkle.points, marks.mesh)
 
-const streaks = $<HTMLCanvasElement>('streaks'), ink = streaks.getContext('2d')!, chart = new Chart($<HTMLCanvasElement>('chart'), course)
+const streaks = $<HTMLCanvasElement>('streaks'), ink = streaks.getContext('2d')!, chart = new Chart($<HTMLCanvasElement>('chart'))
 const resize = () => {
   renderer.setSize(innerWidth, innerHeight, false)
   cam.aspect = innerWidth / innerHeight
@@ -56,12 +56,12 @@ let tape: Input[] = [], replay: Input[] | null = null, lost = 0
 const auto = __LAB__ && query.has('auto')
 /** The run's ticket, and the ghost beside it: my own best is driven again from its tape, someone else's is led along its path. */
 let ticket: string | null = null, ghost: { race: Race; avatar: Avatar; tape: Input[]; path: Spot[] } | null = null, chosen = saved('ghost', 'top')
-const records = new Records(course.id, () => { if (!running || over) { $('why').textContent = '새 판이 나왔어요. 다시 받아 주세요.'; go.textContent = '다시 받기'; go.disabled = false; go.onclick = () => location.reload() } })
+const records = new Records(COURSE.id, () => { if (!running || over) { $('why').textContent = '새 판이 나왔어요. 다시 받아 주세요.'; go.textContent = '다시 받기'; go.disabled = false; go.onclick = () => location.reload() } })
 
 /** A fresh machine on the start line. */
 const setup = () => {
   mine?.remove(scene); ghost?.avatar.remove(scene); ghost = null
-  race = new Race(course, nick() || '나', kind); mine = new Avatar(race, scene)
+  race = new Race(nick() || '나', kind); mine = new Avatar(race, scene)
   camA = race.k.a; camY = race.k.y
 }
 
@@ -72,7 +72,7 @@ const buzz = (ms: number) => { navigator.vibrate?.(ms) }
 
 const nick = () => $<HTMLInputElement>('nick').value.trim()
 /** Where this phone keeps its own best of the course. Another set of rules starts afresh. */
-const own = (what: string) => `${what}-${course.id}-${RULES}`
+const own = (what: string) => `${what}-${COURSE.id}-${RULES}`
 /** The nickname and the ghost are fetched first, but nothing waits longer than a moment. */
 const begin = async () => {
   motor ??= new Motor(); motor.wake()
@@ -81,45 +81,45 @@ const begin = async () => {
   $('why').textContent = ''; $('prize').after($('mycode'))
   go.disabled = true; go.textContent = '준비 중'
   const why = nick() ? await Promise.race([records.join(nick()), new Promise<string>(r => setTimeout(() => r(''), 3000))]) : ''
-  const kept = saved(own('tape'), ''), best = kept ? { nick: '내 최고', tape: kept, path: '' } : null, theirs = chosen === 'none' || chosen === 'mine' ? null : await Promise.race([records.ghost(course.id, chosen as 'top' | 'above'), new Promise<null>(r => setTimeout(() => r(null), 2500))])
+  const kept = saved(own('tape'), ''), best = kept ? { nick: '내 최고', tape: kept, path: '' } : null, theirs = chosen === 'none' || chosen === 'mine' ? null : await Promise.race([records.ghost(COURSE.id, chosen as 'top' | 'above'), new Promise<null>(r => setTimeout(() => r(null), 2500))])
   go.disabled = false
   if (records.stale) return
   go.textContent = '달리기'
   if (why && /닉네임|한글|이미/.test(why)) { $('why').textContent = why; return }
   setup(); ticket = null; tape = []; waiting = LIGHTS; running = true; lost = 0; replayAt = 0; owed = 0
-  $('menu').hidden = true; $('hud').hidden = $('quit').hidden = false; $('fire').hidden = $('touch').hidden = !quality.phone; learn = quality.phone && !saved('knows', '') ? 0 : 9
+  $('menu').hidden = true; $('hud').hidden = $('quit').hidden = $('back').hidden = false; $('fire').hidden = $('touch').hidden = !quality.phone; learn = quality.phone && !saved('knows2', '') ? 0 : 9
   if (quality.phone && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {})
   goAt = performance.now() + LIGHTS * TICK * 1000
   // with nobody on the board yet, my own best is still someone to race
   const g = chosen === 'none' ? null : theirs ?? best, again = g && 'tape' in g ? readTape(g.tape, 60 * 600) ?? [] : [], path = g?.path ? readPath(g.path) : []
-  if (g && again.length + path.length) { const r = new Race(course, g.nick, (kind + 1) % MACHINES.length); ghost = { race: r, avatar: new Avatar(r, scene, true), tape: again, path } }
+  if (g && again.length + path.length) { const r = new Race(g.nick, (kind + 1) % MACHINES.length); ghost = { race: r, avatar: new Avatar(r, scene, true), tape: again, path } }
   $('gap').hidden = !ghost
   // a run no thumb has driven gets no ticket
-  ticket = auto || replay ? null : records.start(nick(), course.id, goAt)
+  ticket = auto || replay ? null : records.start(nick(), COURSE.id, goAt)
   say(ticket ? '이 판은 순위에 올라가요' : records.closed ? '마감 뒤라 연습이에요' : nick() ? '연결이 약해 연습이에요' : '닉네임을 쓰면 순위에 올라가요', 2400)
 }
 let replayAt = 0
 /** The first race on a phone teaches one thing at a time, and waits until it has been done. */
 let learn = 9, learnAt = 0
-const LESSONS: [string, () => boolean][] = [['<b>왼쪽</b>에 엄지를 대고 좌우로 밀어요', () => Math.abs(input.steer) > 5], ['굽은 길에서 <b>오른쪽을 누른 채</b> 돌면 미끄러지며 게이지가 차요', () => race.k.drift !== 0 && race.k.slid > 0.05], ['길게 미끄러진 뒤 <b>떼면</b> 짧은 부스터가 나가요', () => race.k.kick > 0], ['게이지가 가득 차면 <b>부스터</b>가 하나 생겨요. 두 개까지 모여요', () => race.k.stock > 0], ['곧은 길이나 오르막에서 <b>부스터 단추</b>를 눌러요!', () => race.k.boost > 0]]
+const LESSONS: [string, () => boolean][] = [['<b>왼쪽</b>에 엄지를 대고 <b>위로 밀면</b> 달려요', () => speedOf(race.k) > 8], ['비스듬히 밀면 돌고, <b>아래로</b> 당기면 멈춰요', () => Math.abs(input.steer) > 5], ['달리다가 <b>오른쪽을 누른 채</b> 돌면 미끄러지며 게이지가 차요', () => race.k.drift !== 0 && race.k.slid > 0.05], ['길게 미끄러진 뒤 <b>떼면</b> 짧은 부스터가 나가요', () => race.k.kick > 0], ['게이지가 가득 차면 <b>부스터</b>가 하나 생겨요. 두 개까지 모여요', () => race.k.stock > 0], ['앞이 트이면 <b>부스터 단추</b>를 눌러요!', () => race.k.boost > 0]]
 const teach = () => {
   const l = LESSONS[learn], el = $('teach')
   if (!l || over) { el.hidden = true; return }
   if (el.hidden || learnAt === 0) { el.innerHTML = l[0]; el.hidden = false; learnAt = race.tick || 1 }
-  if (!l[1]() && race.tick - learnAt < 60 * (learn === 3 ? 30 : 14)) return
+  if (!l[1]() && race.tick - learnAt < 60 * (learn === 4 ? 30 : 14)) return
   learn++; learnAt = 0; el.hidden = true
-  if (learn === LESSONS.length) save('knows', '1')
+  if (learn === LESSONS.length) save('knows2', '1')
 }
-const quit = () => { goAt = 0; running = false; over = false; ticket = null; motor?.quiet(); $('big').textContent = ''; $('teach').hidden = $('hud').hidden = $('touch').hidden = $('quit').hidden = $('fire').hidden = true; $('menu').hidden = false; $('note').className = ''; setup() }
+const quit = () => { goAt = 0; running = false; over = false; ticket = null; motor?.quiet(); $('big').textContent = ''; $('teach').hidden = $('hud').hidden = $('touch').hidden = $('quit').hidden = $('back').hidden = $('fire').hidden = true; $('menu').hidden = false; $('note').className = ''; setup() }
 
 const finish = () => {
-  over = true; motor?.win(); $('quit').hidden = true; party = 150
+  over = true; motor?.win(); $('quit').hidden = $('back').hidden = true; party = 150
   const t = race.done, old = Number(saved(own('best'), '0')), record = !old || t < old, sending = ticket !== null, ahead = ghost && !ghost.race.done
   $('big').textContent = ahead ? '이겼다!' : '완주!'
   if (record) { save(own('best'), String(t)); save(own('tape'), writeTape(tape)) }
   // kept and sent at once: whoever closes the page on the finish line still has the record
   const news = Object.assign(document.createElement('span'), { textContent: '기록을 보내는 중이에요…' })
-  if (ticket) records.finish(ticket, course.id, writeTape(tape), msOf(t), o => { news.textContent = typeof o === 'string' ? o || '신호가 약해 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.' : o.held ? '늦게 도착해 운영자가 확인한 뒤 넣어요.' : o.saved ? `순위에 올랐어요. 지금 ${o.rank}위${o.best ? '' : ' (내 최고 기록 기준)'}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.' })
+  if (ticket) records.finish(ticket, COURSE.id, writeTape(tape), msOf(t), o => { news.textContent = typeof o === 'string' ? o || '신호가 약해 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.' : o.held ? '늦게 도착해 운영자가 확인한 뒤 넣어요.' : o.saved ? `순위에 올랐어요. 지금 ${o.rank}위${o.best ? '' : ' (내 최고 기록 기준)'}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.' })
   setTimeout(() => {
     if (!over) return
     $('big').textContent = ''; $('menu').hidden = false; $('fire').hidden = $('touch').hidden = $('hud').hidden = true; go.textContent = '다시 달리기'
@@ -135,12 +135,13 @@ const tick = (at: number) => {
   ghost?.avatar.keep()
   if (waiting > 0) {
     controls.read(at)
+    if (waiting % 20 === 10) ways.far(Math.min(HOME, Math.floor((LIGHTS - waiting) / 20)))
     if (waiting % 60 === 0) { $('big').textContent = String(waiting / 60); motor?.count(false) }
     if (--waiting === 0) { $('big').textContent = '출발!'; motor?.count(true); setTimeout(() => { if (!over) $('big').textContent = '' }, 650) }
     return
   }
   const k = race.k, was = mine.was
-  input = over || auto ? pilot(course, feel, k, { line: 0, skill: 1 }) : __LAB__ && replay ? replay[replayAt++] ?? IDLE : controls.read(at)
+  input = over || auto ? pilot(ways, feel, k) : __LAB__ && replay ? replay[replayAt++] ?? IDLE : controls.read(at)
   race.input = input
   if (!over) tape.push(input)
   if (ghost) follow(ghost)
@@ -148,15 +149,16 @@ const tick = (at: number) => {
   if (k.drift && !was.drift) motor?.hop()
   if (k.drift && level(k.charge) > lv) motor?.charge(lv + 1)
   if (k.spark === 1) { motor?.puff(); kick = Math.max(kick, 0.6); buzz(15) }
-  if (k.spark === 2) { motor?.ready(); buzz(18); if (!quality.phone && !told) { told = true; say('부스터 하나! 곧은 길에서 ↑ 나 W', 2600) } }
+  if (k.spark === 2) { motor?.ready(); buzz(18); if (!quality.phone && !told) { told = true; say('부스터 하나! Shift나 E', 2600) } }
   if (k.spark === 3) { motor?.launch(3); kick = 1; buzz(25) }
   if (k.hit > 3) { motor?.bump(k.hit); shake = Math.max(shake, Math.min(1, k.hit / 14)); buzz(30); burst(k.x, k.y + 0.3, k.z, 9, [1, 0.75, 0.3], 0.12) }
   if (k.land > 4) { motor?.land(k.land); shake = Math.max(shake, k.land / 26); burst(k.x, k.y + 0.2, k.z, 8, [0.62, 0.57, 0.48], 0.6) }
   if (k.land > 4) mine.squash = Math.min(1, k.land / 12)
-  if (k.lap > lap && !race.done) { motor?.lap(); buzz(20); say(`${course.legs[lap].to} 통과!${k.lap === course.laps - 1 ? ' 이제 골인까지!' : ''}`, 1500) }
-  const s = course.line[k.at]
-  lost = k.vx * s.dx + k.vz * s.dz < -2 ? lost + 1 : 0
-  if (lost > 40 && lost % 60 === 41) say('거꾸로 가고 있어요!', 1000)
+  if (k.lap > lap && !race.done) { motor?.lap(); buzz(20); say(`${STOPS[lap].name} 통과!${k.lap === HOME ? ' 이제 정문으로!' : ''}`, 1500) }
+  if (k.edge && race.tick % 90 === 0) say('캠퍼스 밖이에요. 안으로 돌아가요', 1200)
+  // gas on and going nowhere: say how to get out
+  lost = input.gas && speedOf(k) < 1.5 && k.still <= 0 && !over ? lost + 1 : 0
+  $('back').classList.toggle('call', lost > 60)
   if (home) finish()
   teach()
   if (party > 0 && --party % 2 === 0) { const s = mine; for (let i = 0; i < 5; i++) sparkle.add(s.x + (Math.random() - 0.5) * 9, s.y + 5 + Math.random() * 2, s.z + (Math.random() - 0.5) * 9, k.vx * 0.6 + (Math.random() - 0.5) * 3, -0.5, k.vz * 0.6 + (Math.random() - 0.5) * 3, PAPER[i], 1, 0.26, 1.7, 1, 2.2) }
@@ -170,19 +172,20 @@ const follow = (g: NonNullable<typeof ghost>) => {
   const n = ++g.race.tick, i = Math.min(g.path.length - 1, Math.floor(n / PACE)), p = g.path[i], q = g.path[Math.min(g.path.length - 1, i + 1)], f = i === g.path.length - 1 ? 0 : (n % PACE) / PACE, k = r.k, mix = (a: number, b: number) => a + (b - a) * f, s = 1 / (PACE * TICK)
   k.x = mix(p.x, q.x); k.y = mix(p.y, q.y); k.z = mix(p.z, q.z); k.a = wrap(p.a + wrap(q.a - p.a) * f)
   k.vx = (q.x - p.x) * s; k.vy = (q.y - p.y) * s; k.vz = (q.z - p.z) * s; k.drift = p.drift; k.boost = p.boost ? 1 : 0
-  place(course, k)
+  const stop = STOPS[k.lap]
+  if (stop && Math.hypot(k.x - stop.at[0], k.z - stop.at[1]) < stop.r) k.lap++
   if (i === g.path.length - 1) r.done ||= n
 }
 const PAPER = [[1, 0.8, 0.1], [0.95, 0.25, 0.2], [0.2, 0.55, 1], [0.3, 0.8, 0.4], [1, 1, 1]] as const
 let party = 0, told = false
 let stocked = -1, heading = ''
-/** Points along the road to the next stop, with its name and how far it still is. */
+/** Points the quickest way to the next stop, with its name and how far it still is. */
 const guide = (x: number, z: number) => {
-  const k = race.k, leg = Math.min(k.lap, course.laps - 1), way = course.ways[course.owner[k.at]], to = course.line[on(course, k.at, 14)], left = way.leg === leg ? (way.to - k.at) * way.step : 0
-  roads.show(leg)
-  const turn = Math.atan2(to.x - x, -(to.z - z)) - Math.atan2(Math.cos(camA), Math.sin(camA))
+  const next = race.k.lap, s = STOPS[Math.min(next, HOME)], to = along(ways.path(x, z, next, 34), 26), left = ways.next(x, z, next)
+  rings.show(next)
+  const turn = Math.atan2(to[0] - x, -(to[1] - z)) - Math.atan2(Math.cos(camA), Math.sin(camA))
   $('needle').style.transform = `rotate(${turn}rad)`
-  const text = leg === course.laps - 1 ? `골인: ${course.legs[leg].to}` : `다음: ${course.legs[leg].to}`
+  const text = next >= HOME ? `골인: ${s.name}` : `다음: ${s.name}`
   if (text !== heading) { heading = text; $('goal').textContent = text }
   $('far').textContent = `${Math.max(0, Math.round(left / 10) * 10)}m`
 }
@@ -203,6 +206,8 @@ const draw = (part: number, dt: number) => {
   camY += (y - camY) * ease(air ? 5 : 14); if (Math.abs(y - camY) > 6) camY = y
   const jolt = look.shake * (shake * 0.32 + (boosting ? 0.02 : 0) + (k.off ? 0.03 : 0) + (running && !air ? Math.max(0, pace - 0.7) * 0.012 : 0)), r = () => (Math.random() - 0.5) * 2 * jolt
   cam.position.set(x - ca * back + r(), camY + look.high + tall * 0.55 + r(), z - sa * back + r())
+  // never inside a building: closer when there is one behind
+  for (let part = 0.85; part > 0.2 && campus.buildings.some(b => inPoly(cam.position.x, cam.position.z, b.poly)); part -= 0.15) { cam.position.x = x - ca * back * part; cam.position.z = z - sa * back * part }
   cam.position.y = Math.max(cam.position.y, heightAt(cam.position.x, cam.position.z) + 0.7)
   cam.lookAt(x + ca * look.ahead, camY + 0.75 - tall * 0.35 - (running ? 0 : 0.9), z + sa * look.ahead)
   cam.rotateZ(mine.leaning * -look.lean * 4)
@@ -223,13 +228,13 @@ const draw = (part: number, dt: number) => {
     const c = $('charge'), full = k.charge >= 1
     c.className = full ? 'full' : k.drift && k.slid > 0 ? 'fed' : ''; (c.firstElementChild as HTMLElement).style.width = `${k.charge * 100}%`
     if (k.stock !== stocked) { stocked = k.stock; $('fire').classList.toggle('on', stocked > 0); for (const row of [$('stock'), $('fire').querySelector('em')!]) [...row.children].forEach((b, i) => b.classList.toggle('on', i < stocked)) }
-    $('clock').textContent = clock(race.done || race.tick); $('lap').textContent = `${Math.min(course.laps, k.lap)} / ${course.laps} 곳`
+    $('clock').textContent = clock(race.done || race.tick); $('lap').textContent = `${Math.min(STOPS.length, k.lap)} / ${STOPS.length} 곳`
     guide(x, z)
     $('speed').firstElementChild!.textContent = String(Math.round(v * 3.6))
-    if (ghost && !race.done) { const d = Math.round(k.gone - ghost.race.k.gone); $('gap').textContent = `${ghost.race.nick}보다 ${Math.abs(d)}m ${d < 0 ? '뒤' : '앞'}`; $('gap').classList.toggle('ahead', d >= 0) }
+    if (ghost && !race.done) { const d = Math.round(ways.left(ghost.race.k.x, ghost.race.k.z, ghost.race.k.lap) - ways.left(k.x, k.z, k.lap)); $('gap').textContent = `${ghost.race.nick}보다 ${Math.abs(d)}m ${d < 0 ? '뒤' : '앞'}`; $('gap').classList.toggle('ahead', d >= 0) }
     chart.draw(race, ghost && ghost.race)
     motor?.run(Math.min(1.5, pace), k.drift !== 0, boosting || bursting, air)
-    if (waiting === 0 && !over && !document.hidden) motor?.play(k.lap === course.laps - 1)
+    if (waiting === 0 && !over && !document.hidden) motor?.play(k.lap === HOME)
   }
   attend(x, z, camA - Math.PI / 2)
 }
@@ -267,17 +272,18 @@ const about = () => {
 pick('machines', () => String(kind), v => { kind = Number(v); save('ride', v); about(); if (go.disabled) return; running = false; setup() })
 about()
 pick('ghosts', () => chosen, v => { chosen = v; save('ghost', v) })
-$('how').innerHTML = quality.phone ? '<b>목적점 여섯 곳</b>을 차례로 찍고 정문에 골인! <b>왼쪽 엄지</b>로 방향, 굽은 길에서 <b>오른쪽을 누르면</b> 미끄러지고, 떼면 짧은 부스터! 게이지로 모은 <b>큰 부스터</b>는 곧은 길에서!' : '<b>목적점 여섯 곳</b>을 차례로 찍고 정문에 골인! 방향키나 A, D로 방향, <b>스페이스를 누른 채</b> 돌면 미끄러지고, 떼면 짧은 부스터! 게이지로 모은 <b>큰 부스터</b>는 <b>↑ 나 W</b>'
+$('how').innerHTML = quality.phone ? '<b>목적점 여섯 곳</b>을 차례로 찍고 정문에 골인! 어디로 가든 자유예요. <b>왼쪽 엄지</b>로 앞, 뒤, 좌우. <b>오른쪽을 누른 채</b> 돌면 드리프트, 떼면 짧은 부스터!' : '<b>목적점 여섯 곳</b>을 차례로 찍고 정문에 골인! 어디로 가든 자유예요. <b>WASD나 방향키</b>로 앞, 뒤, 좌우. <b>스페이스</b> 드리프트, <b>Shift나 E</b> 부스터, <b>R</b> 도로 위로'
 $('join').onclick = async () => { const b = $<HTMLButtonElement>('join'); b.disabled = true; const why = await records.link($<HTMLInputElement>('code').value); b.disabled = false; $('moved').textContent = why; if (!why) { const n = records.name; $<HTMLInputElement>('nick').value = n; save('nick', n); $('moved').textContent = `이제 ${n} 이름으로 달려요.` } }
 const label = () => { $('mute').textContent = soundOn() ? '소리 끄기' : '소리 켜기' }
 $('mute').onclick = () => { toggleSound(); label() }; label()
 // while the other thumb steers, a second finger makes no click
+$('back').addEventListener('touchstart', e => { e.preventDefault(); controls.back() }, { passive: false }); $('back').onclick = () => controls.back()
 $('quit').addEventListener('touchstart', e => { e.preventDefault(); quit() }, { passive: false }); $('quit').onclick = quit
 setup(); draw(1, 0.016)
 await ready()
 frame(performance.now())
 renderer.setAnimationLoop(frame)
-go.disabled = false; go.textContent = '달리기'; go.onclick = begin
+$('ride').hidden = true; go.hidden = go.disabled = false; go.textContent = '달리기'; go.onclick = begin
 document.documentElement.dataset.ready = '1'
 void records.poll(); if (nick()) void records.join(nick())
 setInterval(() => { if (!document.hidden && !$('menu').hidden) void records.poll() }, 15_000 + Math.random() * 5000)
@@ -286,4 +292,4 @@ if (__LAB__ && query.has('qa')) Object.assign(window, { kart: { get race() { ret
   /** When tick 0 of this race was due, on the page's clock. */
   get zero() { return last - (owed + race.tick * TICK) * 1000 }, records, get me() { return race.k }, get ticks() { return race.tick }, get over() { return over }, get waiting() { return waiting }, get input() { return input }, get tape() { return tape }, play: (t: Input[]) => { replay = t; ticket = null }, sound: () => (motor ??= new Motor()).tap(), begin,
   /** Draws exactly one frame ms later, for films made picture by picture. */
-  film: (ms: number) => { filming = true; renderer.setAnimationLoop(null); frame(last + ms) }, hint: () => pilot(course, feel, race.k, { line: 0, skill: 1 }), course, feel, look, cam, renderer, scene, state: () => ({ fps, level: governor.level, info: renderer.info.render }) } })
+  film: (ms: number) => { filming = true; renderer.setAnimationLoop(null); frame(last + ms) }, hint: () => pilot(ways, feel, race.k), ways, STOPS, feel, look, cam, renderer, scene, state: () => ({ fps, level: governor.level, info: renderer.info.render }) } })

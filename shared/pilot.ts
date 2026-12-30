@@ -1,35 +1,21 @@
-import { cos, sin, type Feel, type Input, type Kart, speedOf } from './kart'
-import { on, STEP, type Track } from './tracks'
+import { cos, sin, speedOf, type Feel, type Input, type Kart } from './kart'
+import { room } from './land'
+import { along, type Ways } from './way'
 
-/** How a computer drives. line: metres off the centre it likes; skill: 0 to 1. */
-export type Nature = { line: number; skill: number
-  /** Which way it takes to a stop, by leg; the first one unless said. */
-  way?: (leg: number) => number }
-
-/** Drives by itself: after the finish, behind the menu, and wherever a run has to be compared with one. Looks ahead along the road and drifts where it bends for long enough to pay. */
-export const pilot = (t: Track, f: Feel, k: Kart, who: Nature): Input => {
-  const here = t.ways[t.owner[k.at]], legs = t.legs[here.leg].ways, mine = legs[who.way?.(here.leg) ?? 0], from = mine === here || !mine ? k.at : (t.twins[k.at].find(i => t.ways[t.owner[i]] === mine) ?? k.at)
-  const v = speedOf(k), ahead = Math.round((5 + v * 0.42) / STEP), road = (j: number) => t.line[on(t, from, j, who.way)], s = road(ahead)
-  let bend = 0
-  for (let j = 2; j < 2 + Math.round(26 / STEP); j++) bend += road(j).bend
-  bend *= STEP
-  // cut towards the inside of the coming corner, else keep to the own line
-  const want = Math.max(-s.w * 0.62, Math.min(s.w * 0.62, Math.abs(bend) > 0.35 ? (bend > 0 ? -1 : 1) * s.w * 0.55 : who.line))
-  const tx = s.x - s.dz * want - k.x, tz = s.z + s.dx * want - k.z, l = Math.sqrt(tx * tx + tz * tz) + 1e-6
-  // sine of the angle to the target; positive means it lies to the right of the nose
-  const cross = (cos(k.a) * tz + sin(k.a) * tx) / l, front = (cos(k.a) * tx - sin(k.a) * tz) / l
-  const off = front < 0 ? (cross > 0 ? 1 : -1) : cross
+/** Drives by itself: after the finish, behind the menu, and wherever a run has to be compared with one. Follows the quickest way, brakes for what it cannot take, and drifts where the way turns for long enough to pay. */
+export const pilot = (ways: Ways, f: Feel, k: Kart): Input => {
+  const v = speedOf(k), near = 5 + v * 0.36, path = ways.path(k.x, k.z, k.lap, near + 14 + v * 1.5), cx = cos(k.a), cz = -sin(k.a)
+  /** Sine-like measure of how far right of a direction a spot lies: -1 to 1, beyond a right angle full. */
+  const right = (from: readonly [number, number], to: readonly [number, number], dx: number, dz: number) => { const x = to[0] - from[0], z = to[1] - from[1], l = Math.sqrt(x * x + z * z) + 1e-6, c = (dx * z - dz * x) / l; return (dx * x + dz * z) / l < 0 ? (c > 0 ? 1 : -1) : c }
+  const here = [k.x, k.z] as const, aim = along(path, near), off = right(here, aim, cx, cz), l = Math.hypot(aim[0] - k.x, aim[1] - k.z) + 1e-6, ax = (aim[0] - k.x) / l, az = (aim[1] - k.z) / l
+  const mid = along(path, near + 8 + v * 0.35), far = along(path, near + 14 + v * 1.4), bend = right(aim, mid, ax, az), later = right(aim, far, ax, az)
   let steer = Math.max(-1, Math.min(1, off * 3.1)), drift = false
-  if (k.drift) {
-    // hold it while the road still bends that way and the nose has not swung past the target
-    const into = off * k.drift
-    drift = into > -0.3 && -bend * k.drift > 0.16
-    steer = Math.max(-1, Math.min(1, off * 3.4))
-  } else if (k.air > 0.2) drift = who.skill > 0.6 && !k.trick
-  else drift = who.skill > 0.3 && Math.abs(bend) > 0.42 && v > f.top * 0.6 && -bend * off > 0 && Math.abs(off) > 0.1
-  // a booster goes where the road stays straight for as long as it burns, sooner when no more can be saved
-  let sharp = 0
-  if (k.stock) for (let j = 1; j <= Math.round((f.boost * f.top * 1.25) / STEP); j++) sharp += Math.abs(road(j).bend) * STEP
-  const fire = k.stock > 0 && !k.lit && !k.drift && k.boost <= 0 && k.air <= 0 && Math.abs(off) < 0.2 && sharp < (k.stock === f.hold && k.charge > 0.7 ? 0.7 : 0.4)
-  return { steer: Math.round(steer * 15) || 0, drift, brake: false, fire }
+  if (k.drift) { drift = off * k.drift > -0.12 && (off * k.drift > 0.1 || bend * k.drift > 0.15); steer = Math.max(-1, Math.min(1, off * 3.2)) }
+  else drift = v > f.top * 0.6 && k.air <= 0 && Math.abs(off) > 0.2 && off * bend > 0 && Math.abs(bend) > 0.45
+  // nose against a wall, or already backing out: turn round on the way back
+  const fwd = k.vx * cx + k.vz * cz
+  if ((v < 3 && fwd > -0.5 && room(k.x + cx * 1.6, k.z + cz * 1.6, 1) < 1) || (fwd < -0.5 && Math.abs(off) > 0.35)) return { steer: off > 0 ? -15 : 15, gas: -1, drift: false, fire: false, back: false }
+  const sharp = Math.abs(off) + Math.abs(bend) * 0.7, gas = sharp > 1.25 && v > 15 ? -1 : sharp > 0.95 && v > 19 ? 0 : 1
+  const fire = k.stock > 0 && !k.lit && !k.drift && k.boost <= 0 && k.air <= 0 && Math.abs(off) < 0.15 && Math.abs(bend) < 0.25 && Math.abs(later) < (k.stock === f.hold && k.charge > 0.6 ? 0.7 : 0.35)
+  return { steer: Math.round(steer * 15) || 0, gas, drift, fire, back: false }
 }

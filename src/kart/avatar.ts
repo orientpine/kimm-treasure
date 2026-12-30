@@ -61,7 +61,7 @@ export class Avatar {
     const v = speedOf(k), pace = v / feel.top, boost = k.boost > 0, burst = k.kick > 0 && !boost, air = k.air > 0.1, steer = racer.input.steer / 15, m = this.machine
     this.lean += ((k.drift ? -k.drift * 0.13 : steer * -0.06 * pace) - this.lean) * ease(9)
     this.dive += ((air ? Math.max(-0.3, Math.min(0.35, k.vy * 0.03)) : boost ? 0.09 : Math.max(-0.2, Math.min(0.2, k.vy * 0.035))) - this.dive) * ease(air ? 4 : 10)
-    const rough = k.off || this.squash > 0.12 || racer.track.line[k.at].soil
+    const rough = k.off || this.squash > 0.12
     this.squash *= 1 - ease(9); this.wobble += dt * (18 + v)
     m.root.position.set(x, y, z); m.root.rotation.set(0, a, 0); m.root.rotateZ(this.dive)
     m.body.rotation.x = -this.lean; m.body.position.y = Math.sin(this.wobble) * 0.006 * Math.min(1, pace) - this.squash * 0.14
