@@ -13,7 +13,7 @@ export const quality = {
 /** still: shadows are taken once for the whole campus, because a phone spends a third of every frame drawing them again. */
 export const settings = {
   low: { ratio: 1, shadow: 2048, reach: 45, nearTrees: 20, grass: 0, still: true },
-  mid: { ratio: 1.5, shadow: 3072, reach: 60, nearTrees: 28, grass: 2400, still: true },
+  mid: { ratio: 1.5, shadow: 3072, reach: 60, nearTrees: 28, grass: 5000, still: true },
   high: { ratio: 2, shadow: 3072, reach: 95, nearTrees: 80, grass: 9000, still: false },
 }[quality.tier]
 
