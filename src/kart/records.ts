@@ -16,7 +16,8 @@ export type Outcome = { ms: number; rank: number; best: boolean; held: boolean; 
 
 /** Everything about time trials that needs the server: tickets, records waiting on the phone, boards and ghosts. */
 export class Records {
-  private tickets = new Map<string, Ticket>()
+  /** Each with the token it was given to: another tab may have gone on as someone else since, and the server takes a run only from the one its ticket belongs to. */
+  private tickets = new Map<string, Ticket & { who: string }>()
   private boards: Standing['boards'] = {}; private skew = 0; private phase: Standing['phase'] = 'open'; private waiting = 0
   /** Who the run on the road belongs to, whatever code is typed before it ends. */
   private driver = ''
@@ -71,7 +72,7 @@ export class Records {
     $('mycode').hidden = false; $('mycode').querySelector('b')!.textContent = spaced(code.get())
     const was = before().filter(b => b.code !== code.get())
     $('before').hidden = !was.length; $('before').textContent = `전에 쓰던 코드: ${was.map(b => `${b.nick} ${spaced(b.code)}`).join(', ')}`
-    for (const t of a.next) this.tickets.set(t.mode, t)
+    for (const t of a.next) this.tickets.set(t.mode, { ...t, who: token.get() })
     this.show(); void this.flush()
   }
   async poll() { const a = await ask({ t: 'boards' }, 5000).catch(() => null); if (a?.t === 'boards') this.take(a); else { this.missed = true; this.show() } if (unsent()) void this.flush() }
@@ -81,17 +82,17 @@ export class Records {
     if (!this.joined || name !== this.asked && name !== this.joined || this.closed || this.stale) return null
     const t = this.tickets.get(mode)
     if (!t) { void this.refill(mode); return null }
-    this.tickets.delete(mode); void this.refill(mode); this.driver = token.get()
+    this.tickets.delete(mode); void this.refill(mode); this.driver = t.who
     setTimeout(() => { if (performance.now() - startsAt < MAX_AGO_MS) void signalStart(t.run, startsAt) }, Math.max(0, startsAt - performance.now()))
     return t.run
   }
-  private async refill(mode: string) { const who = token.get(), a = await ask({ t: 'start', token: who, mode }, 60_000).catch(() => null); if (a?.t === 'ticket' && who === token.get() && !this.tickets.has(mode)) this.tickets.set(mode, a) }
+  private async refill(mode: string) { const who = token.get(), a = await ask({ t: 'start', token: who, mode }, 60_000).catch(() => null); if (a?.t === 'ticket' && who === token.get() && !this.tickets.has(mode)) this.tickets.set(mode, { ...a, who }) }
 
   finish(run: string, mode: string, trace: string, ms: number, told: (o: Outcome | string) => void) {
     this.hear.set(run, told); keep({ run, trace, mode, worth: -ms, token: this.driver }); void this.flush()
   }
   private async flush() {
-    const failed = await sendKept((r, mine) => { this.take(r); this.tell(r.run, { ms: r.ms, rank: r.rank, best: r.saved && r.best === r.ms, held: r.held, saved: r.saved }); if (!this.stale && mine) for (const t of r.next) if (!this.tickets.has(t.mode)) this.tickets.set(t.mode, t) }, (run, why) => this.tell(run, why))
+    const failed = await sendKept((r, mine) => { this.take(r); this.tell(r.run, { ms: r.ms, rank: r.rank, best: r.saved && r.best === r.ms, held: r.held, saved: r.saved }); if (!this.stale && mine) for (const t of r.next) if (!this.tickets.has(t.mode)) this.tickets.set(t.mode, { ...t, who: token.get() }) }, (run, why) => this.tell(run, why))
     // whatever is still here has not been answered; saying so once is enough
     if (failed) for (const run of [...this.hear.keys()]) this.tell(run, '')
   }
@@ -101,7 +102,7 @@ export class Records {
   private show() {
     const rows: Row[] = this.boards[this.mode] ?? []
     $('board').replaceChildren(...(rows.length ? rows.map((r, i) => { const li = document.createElement('li'); if (r.nick === this.joined) li.className = 'me'; li.append(`${i + 1}위 `, Object.assign(document.createElement('b'), { textContent: r.nick }), Object.assign(document.createElement('small'), { textContent: MACHINES[r.kind ?? -1]?.name ?? '' }), Object.assign(document.createElement('span'), { textContent: secs(r.ms ?? 0) })); return li }) : [Object.assign(document.createElement('li'), { textContent: this.heard ? '아직 기록이 없어요. 첫 1등을 노려 봐요!' : this.missed ? '순위를 아직 못 받았어요. 저절로 다시 받아 봐요.' : '순위를 받는 중이에요…' })]))
-    const left = DEADLINE - Date.now() - this.skew, d = Math.floor(left / 864e5), h = Math.floor(left / 36e5) % 24
-    $('due').textContent = this.phase === 'final' ? (this.waiting ? '대회가 끝났어요. 확인 중인 기록이 있어요.' : '대회가 끝났어요.') : this.closed ? '마감됐어요. 늦게 오는 기록을 0시 9분까지 모아요.' : `마감까지 ${d ? `${d}일 ` : ''}${h}시간 남았어요. 가장 빠른 기록 하나로 겨뤄요.`
+    const left = DEADLINE - Date.now() - this.skew, d = Math.floor(left / 864e5), h = Math.floor(left / 36e5) % 24, rest = left < 36e5 ? `${Math.max(1, Math.ceil(left / 6e4))}분` : `${d ? `${d}일 ` : ''}${h}시간`
+    $('due').textContent = this.phase === 'final' ? (this.waiting ? '대회가 끝났어요. 확인 중인 기록이 있어요.' : '대회가 끝났어요.') : this.closed ? '마감됐어요. 늦게 오는 기록을 0시 9분까지 모아요.' : `마감까지 ${rest} 남았어요. 가장 빠른 기록 하나로 겨뤄요.`
   }
 }
