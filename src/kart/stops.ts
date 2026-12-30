@@ -39,12 +39,15 @@ export const stops = (time: { value: number }) => {
     const m = new THREE.Mesh(g, light); m.visible = false; group.add(m)
     return m
   })
+  const raise = ([x, z]: readonly [number, number]) => { beam.visible = true; foot.value.set(x, heightAt(x, z), z) }
   return {
     group,
+    /** The beam alone, anywhere, for trying it out. */
+    put: raise,
     show: (next: number) => {
       all.forEach((m, i) => { m.visible = i === next })
       const s = STOPS[next]; beam.visible = !!s
-      if (s) foot.value.set(s.at[0], heightAt(...s.at), s.at[1])
+      if (s) raise(s.at)
     },
   }
 }

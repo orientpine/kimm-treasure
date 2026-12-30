@@ -88,3 +88,22 @@ test('tapping drift down a straight, however quickly, fills nothing', () => {
     expect([beat, k.stock, k.charge < 0.05]).toEqual([beat, 0, true])
   }
 })
+
+test('going into a drift, out of it and steering against it, the nose never jumps', () => {
+  const k = hold(onRoad(), GO, 100)
+  let last = 0
+  const ride = (i: Input, ticks: number) => { for (let n = 0; n < ticks; n++) { Object.assign(k, { x: 60, z: -4 }); step(FEEL, k, i); expect(Math.abs(k.yaw - last)).toBeLessThan(1.5); last = k.yaw } }
+  ride({ ...GO, steer: 10, drift: true }, 40)
+  const inwards = k.yaw
+  ride({ ...GO, steer: -15, drift: true }, 20)
+  // full lock against it stops the turn, so a slide can be caught
+  expect(Math.abs(k.yaw)).toBeLessThan(Math.abs(inwards) * 0.2)
+  ride(GO, 30)
+  expect(Math.abs(k.yaw)).toBeLessThan(0.05)
+})
+
+test('the nose is eased past a wall it would brush, and not when driving straight at it', () => {
+  const eased = { ...FEEL }, bare = { ...FEEL, guide: 0 }
+  const brush = (f: typeof FEEL) => { let hits = 0; for (let n = 0; n < 60; n++) { const k = onRoad(); k.a += (n - 30) / 60; for (let t = 0; t < 180; t++) { step(f, k, GO); if (k.hit > 2) { hits++; break } } } return hits }
+  expect(brush(eased)).toBeLessThan(brush(bare))
+})

@@ -1,10 +1,8 @@
 import { IDLE, type Input } from '../../shared/kart'
+import { press, stick } from './stick'
 
 /** Finger travel, in px, from the middle of the stick to its edge. */
 const REACH = 50
-/** Sideways part of a push that still counts as straight ahead: nobody pushes a thumb exactly upwards. */
-const SLACK = 0.2
-const q = (v: number) => Math.max(-15, Math.min(15, Math.round(v * 15)))
 
 /** When it happened, on the clock the frames use; an odd clock falls back to now. */
 const moment = (e: Event) => { const now = performance.now(); return e.timeStamp > now - 500 && e.timeStamp <= now ? e.timeStamp : now }
@@ -18,7 +16,9 @@ export class Controls {
   private busy = new Set<number>()
   private turn = 0; private lift = 0; private away = false
   /** Every change with the moment it happened, so a phone that draws 30 frames a second loses nothing against one that draws 120. */
-  private log: (Input & { at: number })[] = [{ ...IDLE, at: 0 }]
+  private log: (Input & { at: number; side: number; since: number })[] = [{ ...IDLE, at: 0, side: 0, since: 0 }]
+  /** Which arrow is held, and since when. */
+  private side = 0; private since = 0
   /** When a booster was asked for. */
   private taps: number[] = []
 
@@ -48,8 +48,8 @@ export class Controls {
       for (const t of e.changedTouches) if (t.identifier === this.steer?.id) {
         const dx = t.clientX - this.steer.x, dy = t.clientY - this.steer.y, l = Math.hypot(dx, dy) / REACH
         // the middle follows a thumb that went too far, so turning back answers at once
-        if (l > 1.3) { this.steer.x = t.clientX - (dx / l) * 1.3; this.steer.y = t.clientY - (dy / l) * 1.3; this.wheel.style.left = `${this.steer.x}px`; this.wheel.style.top = `${this.steer.y}px` }
-        this.turn = l < 0.14 ? 0 : dx / REACH / Math.max(1, l); this.lift = l < 0.14 ? 0 : -dy / REACH / Math.max(1, l)
+        if (l > 1.15) { this.steer.x = t.clientX - (dx / l) * 1.15; this.steer.y = t.clientY - (dy / l) * 1.15; this.wheel.style.left = `${this.steer.x}px`; this.wheel.style.top = `${this.steer.y}px` }
+        this.turn = dx / REACH / Math.max(1, l); this.lift = -dy / REACH / Math.max(1, l)
       }
       this.note(e)
     }, { passive: false })
@@ -60,9 +60,9 @@ export class Controls {
     (this.wheel.firstElementChild as HTMLElement).style.transform = `translate(${this.turn * 40}px, ${-this.lift * 40}px)`
     this.pad.classList.toggle('on', this.drift.size > 0)
     const k = (...c: string[]) => Number(c.some(x => this.keys.has(x))), side = k('ArrowRight', 'KeyD') - k('ArrowLeft', 'KeyA'), up = k('ArrowUp', 'KeyW') - k('ArrowDown', 'KeyS')
-    // past the slack it starts from nothing, and a gentle curve makes small corrections easy on glass
-    const s = Math.max(0, (Math.abs(this.turn) - SLACK) / (1 - SLACK)), soft = Math.sign(this.turn) * (s * 0.6 + s * s * 0.4), push = this.lift > 0.16 ? 1 : this.lift < -0.42 ? -1 : 0
-    this.log.push({ steer: q(side || soft), gas: up || push, drift: k('Space') > 0 || this.drift.size > 0, fire: false, back: false, at: moment(e) })
+    const thumb = stick(this.turn, this.lift), at = moment(e)
+    if (side !== this.side) { this.side = side; this.since = at }
+    this.log.push({ steer: thumb.steer, gas: up || thumb.gas, drift: k('Space') > 0 || this.drift.size > 0, fire: false, back: false, at, side, since: this.since })
   }
   /** Asks to be put back on the road. */
   back() { this.away = true }
@@ -71,8 +71,8 @@ export class Controls {
     while (this.log.length > 1 && this.log[1].at <= at) this.log.shift()
     const fire = this.taps.length > 0 && this.taps[0] <= at
     if (fire) this.taps.length = 0
-    const { steer, gas, drift } = this.log[0], back = this.away
+    const { steer, gas, drift, side, since } = this.log[0], back = this.away
     this.away = false
-    return { steer, gas, drift, fire, back }
+    return { steer: side ? press(side, (at - since) / 1000) : steer, gas, drift, fire, back }
   }
 }

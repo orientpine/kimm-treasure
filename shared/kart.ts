@@ -29,6 +29,12 @@ export type Feel = {
   grass: number
   /** Turning at full lock: standing-start and full-speed values. */
   turnSlow: number; turnFast: number
+  /** Forward speed at which it turns fully; how fast, per s, the nose takes up a new turn; seconds until the wheels hold again after a drift. */
+  pivot: number; settle: number; regrip: number
+  /** Turn, in rad/s, that eases the nose past a wall or a trunk it will brush within ahead seconds; nothing helps against driving straight into one. */
+  guide: number; ahead: number
+  /** Speed a hard turn costs above bend speed, as a part per s at full lock: whoever turns in too fast gets round instead of into the wall. Drifting is free of it. */
+  bite: number; bend: number
   /** How fast sideways slip dies, on grip and while drifting. Lower slides longer. */
   grip: number; slide: number
   /** Drift turning: the pull of the drift itself and how much the stick can add or take away. */
@@ -50,7 +56,7 @@ export type Feel = {
   boostTop: number; boostAccel: number; hop: number
 }
 export const FEEL: Feel = {
-  top: 26, accel: 17, brake: 32, coast: 7, reverse: 9, grass: 0.5, turnSlow: 2.6, turnFast: 1.6, grip: 12, slide: 2.1, driftTurn: 1.35, driftSteer: 1.15,
+  top: 26, accel: 17, brake: 32, coast: 7, reverse: 9, grass: 0.5, turnSlow: 2.4, turnFast: 1.1, pivot: 2.2, settle: 34, regrip: 0.35, guide: 3, ahead: 0.3, bite: 0.6, bend: 13, grip: 12, slide: 2.1, driftTurn: 1.2, driftSteer: 1.3,
   fill: 0.75, hold: 2, recall: 0.9, swing: [0.05, 0.2], scrub: 0.2, boost: 2, burst: [0.5, 0.7], burstFrom: [0.09, 0.3], burstTop: 1.2, climb: 1.2, snuff: 3, boostTop: 1.42, boostAccel: 45, hop: 3.4,
 }
 
@@ -70,6 +76,8 @@ export type Kart = {
   a: number
   /** -1 or 1 while drifting; the gauge, 0 to 1, how much of it this drift has filled, and boosters saved up. */
   drift: number; charge: number; slid: number; stock: number
+  /** How fast the nose is coming round, and how much of the last drift is still in the wheels, 1 to 0: neither ever jumps. */
+  yaw: number; loose: number
   /** This press of the button has not started a drift yet, so steering a moment later still does. */
   armed: boolean
   /** Seconds left of a booster and of the small push. lit: the button is still down from the last time. */
@@ -84,7 +92,7 @@ export type Kart = {
 
 export const spawn = (): Kart => {
   const [x, z] = START.at, [cx, cz] = START.face
-  return { x, y: heightAt(x, z), z, vx: 0, vy: 0, vz: 0, a: heading(cx, cz), drift: 0, charge: 0, slid: 0, wasX: cx, wasZ: cz, stock: 0, armed: true, boost: 0, kick: 0, lit: false, air: 0, lap: 0, safeX: x, safeZ: z, safeA: heading(cx, cz), still: 0, hit: 0, edge: false, off: false, land: 0, spark: 0 }
+  return { x, y: heightAt(x, z), z, vx: 0, vy: 0, vz: 0, a: heading(cx, cz), drift: 0, charge: 0, slid: 0, wasX: cx, wasZ: cz, stock: 0, yaw: 0, loose: 0, armed: true, boost: 0, kick: 0, lit: false, air: 0, lap: 0, safeX: x, safeZ: z, safeA: heading(cx, cz), still: 0, hit: 0, edge: false, off: false, land: 0, spark: 0 }
 }
 /** Angle whose cos and sin point along a unit vector, found by halving so that it needs no atan2. */
 const heading = (dx: number, dz: number) => {
@@ -112,7 +120,7 @@ export const step = (f: Feel, k: Kart, input: Input) => {
   k.hit = 0; k.land = 0; k.spark = 0; k.edge = false
   if (k.boost > 0) k.boost -= dt
   if (k.kick > 0) k.kick -= dt
-  if (input.back && k.still <= 0) { k.x = k.safeX; k.z = k.safeZ; k.y = heightAt(k.x, k.z); k.a = k.safeA; k.vx = k.vy = k.vz = 0; k.air = k.boost = k.kick = 0; k.drift = 0; k.slid = 0; k.still = PUT_BACK }
+  if (input.back && k.still <= 0) { k.x = k.safeX; k.z = k.safeZ; k.y = heightAt(k.x, k.z); k.a = k.safeA; k.vx = k.vy = k.vz = 0; k.air = k.boost = k.kick = 0; k.drift = 0; k.slid = 0; k.yaw = k.loose = 0; k.still = PUT_BACK }
   if (k.still > 0) { k.still -= dt; return }
   const cx = cos(k.a), cz = -sin(k.a)
   let fwd = k.vx * cx + k.vz * cz, side = k.vx * -cz + k.vz * cx
@@ -138,10 +146,16 @@ export const step = (f: Feel, k: Kart, input: Input) => {
     turn = -k.drift * (f.driftTurn + f.driftSteer * steer * k.drift)
     // the longer, the further sideways and the faster, the more
     if (ground) { const by = dt * f.fill * bend * (0.4 + 0.6 * clamp(Math.abs(side) / (Math.abs(fwd) * 0.3 + 1), 0, 1)) * clamp(fwd / f.top, 0, 1); k.slid += by; fill(f, k, by) }
-  } else turn = -steer * (f.turnSlow + (f.turnFast - f.turnSlow) * clamp(Math.abs(fwd) / f.top, 0, 1)) * clamp(fwd / 4, -1, 1)
+  } else turn = -steer * (f.turnSlow + (f.turnFast - f.turnSlow) * clamp(Math.abs(fwd) / f.top, 0, 1)) * clamp(fwd / f.pivot, -1, 1)
   // faster than the engine alone can go, a machine runs wide: a booster is for straights
   if (fwd > f.top) { const over = f.top / fwd; turn *= over * over * over }
-  k.a = wrap(k.a + turn * dt * (ground ? 1 : 0.55))
+  if (f.guide > 0 && ground && fwd > 7) touch(k.x + k.vx * f.ahead, k.z + k.vz * f.ahead, BODY + 0.6, (nx, nz, deep, open) => {
+    const into = -(k.vx * nx + k.vz * nz) / v0
+    if (!open && into > 0 && into < 0.65) turn -= (cx * nz - cz * nx > 0 ? 1 : -1) * f.guide * Math.min(1, deep)
+  })
+  k.yaw += (turn - k.yaw) * Math.min(1, dt * f.settle)
+  k.a = wrap(k.a + k.yaw * dt * (ground ? 1 : 0.55))
+  k.loose = k.drift ? 1 : Math.max(0, k.loose - dt / f.regrip)
 
   const boosting = k.boost > 0 && input.gas >= 0, pushed = k.kick > 0 && input.gas >= 0 && !boosting, rise = (heightAt(k.x + cx * 3, k.z + cz * 3) - heightAt(k.x, k.z)) / 3
   const top = (boosting ? f.top * f.boostTop : pushed ? f.top * f.burstTop : f.top * (1 - f.climb * clamp(rise, 0, 0.15))) * (k.off ? f.grass : 1) * (1 - f.scrub * (1 - bend))
@@ -149,9 +163,10 @@ export const step = (f: Feel, k: Kart, input: Input) => {
     if (input.gas < 0) fwd = fwd > 0.5 ? fwd - f.brake * dt : Math.max(-f.reverse * (k.off ? f.grass : 1), fwd - f.accel * 0.7 * dt)
     else if (input.gas > 0 || boosting) { if (fwd < top) fwd = Math.min(top, fwd + (boosting ? f.boostAccel : pushed ? f.boostAccel * 0.8 : f.accel * (1 - clamp(fwd / f.top, 0, 1) * 0.55)) * dt) }
     else fwd -= clamp(fwd, -f.coast * dt, f.coast * dt)
+    if (!k.drift && !boosting && fwd > f.bend) fwd -= (fwd - f.bend) * steer * steer * f.bite * dt
     if (fwd > top) fwd += (top - fwd) * Math.min(1, dt * (k.off ? 5 : 1.6))
   }
-  if (ground) side -= side * Math.min(1, dt * (k.drift ? f.slide : f.grip))
+  if (ground) side -= side * Math.min(1, dt * (f.grip + (f.slide - f.grip) * k.loose))
 
   // the nose has turned, the momentum has not: that difference is the slide
   k.vx = fwd * cx + side * -cz; k.vz = fwd * cz + side * cx
