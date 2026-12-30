@@ -35,6 +35,8 @@ export class Avatar {
   was: Kart
   x = 0; y = 0; z = 0; a = 0
   squash = 0
+  /** The digger's arm swinging at what it has hit: -1 to the left, 1 to the right, fading. */
+  swing = 0
   private lean = 0; private dive = 0; private wobble = Math.random() * 9
   private under: THREE.Mesh | null = null
   private tag: THREE.Sprite | null
@@ -68,10 +70,10 @@ export class Avatar {
     this.lean += ((k.drift ? -k.drift * 0.13 : steer * -0.06 * pace) - this.lean) * ease(9)
     this.dive += ((air ? Math.max(-0.3, Math.min(0.35, k.vy * 0.03)) : boost ? 0.09 : Math.max(-0.2, Math.min(0.2, k.vy * 0.035))) - this.dive) * ease(air ? 4 : 10)
     const rough = k.off || this.squash > 0.12
-    this.squash *= 1 - ease(9); this.wobble += dt * (18 + v)
+    this.squash *= 1 - ease(9); this.swing *= 1 - ease(5); this.wobble += dt * (18 + v)
     m.root.position.set(x, y, z); m.root.rotation.set(0, a, 0); m.root.rotateZ(this.dive)
     m.body.rotation.x = -this.lean; m.body.position.y = Math.sin(this.wobble) * 0.006 * Math.min(1, pace) - this.squash * 0.14
-    m.pose({ go: moving ? v * dt : 0, pace, steer, drift: k.drift, air, boost: boost || burst, squash: this.squash, time, dt, rough, leap: burst })
+    m.pose({ go: moving ? v * dt : 0, pace, steer, drift: k.drift, air, boost: boost || burst, squash: this.squash, time, dt, rough, leap: burst, swing: this.swing })
     if (this.under) this.under.visible = !air
     const far = Math.hypot(x - eye.x, z - eye.z)
     // one that sits right behind the camera would only fill the screen

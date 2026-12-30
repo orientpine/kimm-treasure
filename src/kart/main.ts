@@ -17,7 +17,7 @@ import { Beat } from './beat'
 import { Controls } from './controls'
 import { LOOK } from './look'
 import { Chart } from './chart'
-import { shine, sign, working } from './gifts'
+import { shine, show, sign, working } from './gifts'
 import { Motor } from './noise'
 import { Perf } from './perf'
 import { Shove } from './shove'
@@ -235,7 +235,7 @@ const tick = (at: number) => {
   if (k.spark === 3) { motor?.launch(3); kick = 1; buzz(25) }
   if (k.hit > 3) { motor?.bump(k.hit); shake = Math.max(shake, Math.min(1, k.hit / 14)); buzz(30); burst(k.x, k.y + 0.3, k.z, 9, [1, 0.75, 0.3], 0.12) }
   if (shoved > 0) shoved--
-  if (feel.ram && shove.touch(k.x, k.z, k.vx, k.vz)) { shoved = 40; motor?.bump(6); shake = Math.max(shake, 0.4); buzz(30); burst(k.x, k.y + 0.5, k.z, 12, [1, 0.75, 0.3], 0.14) }
+  if (feel.ram && shove.touch(k.x, k.z, k.vx, k.vz)) { shoved = 40; motor?.bump(6); shake = Math.max(shake, 0.4); buzz(30) }
   if (k.land > 4) { motor?.land(k.land); shake = Math.max(shake, k.land / 26); burst(k.x, k.y + 0.2, k.z, 8, [0.62, 0.57, 0.48], 0.6) }
   if (k.land > 4) mine.squash = Math.min(1, k.land / 12)
   if (k.lap > lap) perf?.mark('stop')
@@ -329,6 +329,7 @@ const draw = (part: number, dt: number) => {
     ink.globalAlpha = 1
   }
   shove.update(dt)
+  show(mine, feel, shove, sparkle, dt)
   if (running) {
     glow = shine(glow, waiting === 0 && working(race.kind, feel, k, input, shoved > 0), dt); $('gift').classList.toggle('on', glow > 0)
     const c = $('charge'), full = k.charge >= 1
@@ -348,14 +349,14 @@ const draw = (part: number, dt: number) => {
 /** On 30 pictures a second a trembling camera looks like a stumbling one. */
 const calm = () => governor.hz === 30 || governor.half
 const smear = new Smear()
-let filming = false, last = performance.now(), owed = 0, frames = 0, fpsAt = last, fps = 60, raced = false
+let filming = false, last = performance.now(), owed = 0, frames = 0, fpsAt = last, fps = 60, raced = false, picturedFrom = 0
 const beat = new Beat()
 const frame = (told: number) => {
   if (governor.watching(told, running)) return
   const now = filming ? told : beat.at(told, governor.idle)
   // every second picture, or every fourth on a fast screen
   if (governor.half && !filming && now - last < 29) return
-  const gap = now - last, from = performance.now(), dt = Math.min(0.1, gap / 1000), racing = running && waiting === 0 && !over
+  const gap = now - last, from = performance.now(), dt = Math.min(0.1, gap / 1000), racing = running && waiting === 0 && !over && told > picturedFrom
   // the second in which a race begins or ends belongs to neither side
   if (racing !== raced) { raced = racing; fpsAt = now; frames = 0 }
   last = now; time.value = now / 1000; frames++
@@ -426,6 +427,9 @@ renderer.setAnimationLoop(frame)
 $('ride').hidden = true; go.hidden = go.disabled = false; go.textContent = '달리기'; go.onclick = begin; $('again').hidden = !saved('knows3', '')
 document.documentElement.dataset.ready = '1'
 /** Whoever comes back from another app, a call or a locked screen goes on where they were. */
+// while the graphics card starts over, and shortly after, the pace says nothing about this phone either
+renderer.domElement.addEventListener('webglcontextlost', () => { picturedFrom = Infinity })
+renderer.domElement.addEventListener('webglcontextrestored', () => { picturedFrom = performance.now() + 3000 })
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { motor?.sleep(); return }
   if (running) motor?.wake()
