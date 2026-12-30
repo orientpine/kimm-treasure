@@ -16,7 +16,7 @@ type Mine = { map: string; rank: number; ms: number }
 /** The board as last seen and my last known place, for whoever opens the page without a signal. */
 const lastBoard = slot('board'), lastPlaces = slot('places'), read = <T>(s: { get: () => string }): T | null => { try { return JSON.parse(s.get() || 'null') as T | null } catch { return null } }
 export const secs = (ms: number) => { const m = Math.floor(ms / 60_000); return `${m}:${((ms % 60_000) / 1000).toFixed(2).padStart(5, '0')}` }
-export type Outcome = { ms: number; rank: number; best: boolean; held: boolean; saved: boolean }
+export type Outcome = { ms: number; rank: number; best: boolean; held: boolean; saved: boolean; alike?: boolean }
 
 export const OFFLINE = '연결이 안 돼요. 신호를 확인하고 조금 뒤 다시 눌러 주세요.'
 
@@ -127,7 +127,7 @@ export class Records {
     this.hear.set(run, told); keep({ run, trace, mode, worth: -ms, token: this.driver }); void this.flush()
   }
   private async flush() {
-    const failed = await sendKept((r, mine) => { if (mine && r.best > 0) { lastPlaces.set(JSON.stringify({ ...read<Record<string, Mine>>(lastPlaces), [code.get()]: { map: RULES, rank: r.rank, ms: r.best } })); this.was = 0 } this.take(r); this.tell(r.run, { ms: r.ms, rank: r.rank, best: r.saved && r.best === r.ms, held: r.held, saved: r.saved }); if (!this.stale && mine && this.me === token.get()) for (const t of r.next) if (!this.tickets.has(t.mode)) this.tickets.set(t.mode, { ...t, who: this.me }) }, (run, why) => this.tell(run, why), 9000)
+    const failed = await sendKept((r, mine) => { if (mine && r.best > 0) { lastPlaces.set(JSON.stringify({ ...read<Record<string, Mine>>(lastPlaces), [code.get()]: { map: RULES, rank: r.rank, ms: r.best } })); this.was = 0 } this.take(r); this.tell(r.run, { ms: r.ms, rank: r.rank, best: r.saved && r.best === r.ms, held: r.held, alike: r.alike, saved: r.saved }); if (!this.stale && mine && this.me === token.get()) for (const t of r.next) if (!this.tickets.has(t.mode)) this.tickets.set(t.mode, { ...t, who: this.me }) }, (run, why) => this.tell(run, why), 9000)
     // whatever is still here has not been answered yet
     if (failed) for (const run of [...this.hear.keys()]) this.tell(run, '')
   }
