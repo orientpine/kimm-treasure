@@ -107,7 +107,7 @@ test('every choice of roads leads home through all stops in order, and none is m
   }
   for (const [leg, { ways }] of t.legs.entries()) {
     const mean = ways.map((_, w) => { const some = runs.filter(r => (r.picks[leg] ?? 0) === w); return (some.reduce((a, r) => a + r.ticks, 0) / some.length) * TICK })
-    expect(Math.max(...mean) - Math.min(...mean)).toBeLessThan(4)
+    expect(Math.max(...mean) - Math.min(...mean)).toBeLessThan(2.5)
   }
 })
 

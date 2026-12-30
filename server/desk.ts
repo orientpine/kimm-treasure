@@ -14,12 +14,13 @@ export const desk = (store: Store, me: string, look: (run: string) => void, made
     else {
       console.log(`${now < end || waiting ? '지금' : '최종'} 1등: ${top.nick}, ${'seconds' in top && top.seconds ? `${top.seconds.toFixed(2)}초` : `${top.score}점`}`)
       for (const r of store.ranked().filter(r => r.nick === top.nick)) { console.log(`\n[${r.mode}] 판 ${r.run}`); if (r.run) look(r.run); else console.log('이 판은 발자취가 없어 다시 돌려 볼 수 없어요.') }
-      console.log(`\n달린 자취가 이상하면: ${me} 빼기 <판>\n본인 확인: ${me} <그 사람이 말한 확인 코드>`)
+      console.log(`\n달린 자취가 이상하면: ${me} 빼기 <판> (잘못 뺐으면 넣기 <판>), 그 사람 것을 모두: ${me} 모두빼기 <닉네임>\n본인 확인: ${me} <그 사람이 말한 확인 코드>`)
     }
     return
   }
-  if ((word === '넣기' || word === '빼기') && run) console.log(store.decide(run, word === '넣기') ? `${word} 끝났어요.` : '그 번호로 할 수 있는 판이 없어요.')
-  else if (word) console.log(store.owner(word) ? `확인 코드 주인: ${store.owner(word)}` : '없는 확인 코드예요.')
+  if (word === '모두빼기' && run) { const all = store.runsOf(run); for (const r of all) store.decide(r, false); console.log(all.length ? `${run}의 판 ${all.length}개를 뺐어요. 되돌리려면 하나씩 넣기: ${all.join(' ')}` : '그 닉네임으로 순위에 있는 판이 없어요.') }
+  else if ((word === '넣기' || word === '빼기') && run) console.log(store.decide(run, word === '넣기') ? `${word} 끝났어요.` : '그 번호로 할 수 있는 판이 없어요.')
+  else if (word) console.log(store.owner([word, run].filter(Boolean).join('')) ? `확인 코드 주인: ${store.owner([word, run].filter(Boolean).join(''))}` : '없는 확인 코드예요.')
   console.table(store.winners())
   console.log(`상위 5명의 판 (달린 자취: ${me} 보기 <판>, 의심스러우면: 빼기 <판>)`)
   console.table(store.ranked().map(r => ({ 닉네임: r.nick, 종목: r.mode, 기록: made(r), '출발 신호': r.ago === null ? '없음' : `출발 ${Math.round(r.ago / 1000)}초 뒤`, 판: r.run })))

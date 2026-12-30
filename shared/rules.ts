@@ -76,11 +76,13 @@ export type Standing = { map: string; waiting: number; boards: Boards; phase: Ph
  */
 export type Ask =
   | { t: 'join'; nick: string; token?: string }
+  | { t: 'link'; code: string; token: string }
   | { t: 'boards' }
   | { t: 'start'; token: string; mode: Mode }
   | { t: 'go'; run: string; ago: number }
   | { t: 'finish'; token: string; run: string; trace: string }
   | { t: 'ghost'; token?: string; mode: Mode; who: 'top' | 'above' }
+/** code is empty on a device that was linked by code: it has just typed it. */
 export type Welcome = Standing & { t: 'welcome'; nick: string; token: string; code: string; best: Record<string, number>; next: Ticket[] }
 export type Ticket = { t: 'ticket'; run: string; mode: Mode; hidden: Sealed }
 export type Result = Standing & { t: 'result'; run: string; mode: Mode; ms: number; score: number; found: number; best: number; rank: number; saved: boolean; held: boolean; next: Ticket[] }

@@ -3,7 +3,7 @@ import { digest } from './rules'
 import { tracks, type Track } from './tracks'
 
 /** Raise when kart.ts moves differently for the same input: older pages must not mix with a newer server. */
-const PHYSICS = 6
+const PHYSICS = 7
 /** Names the exact rules of driving. A tape only means something together with them. */
 export const RULES = digest(PHYSICS + JSON.stringify(FEEL) + JSON.stringify(tracks.map(t => [t.legs, t.ramps, t.line])))
 

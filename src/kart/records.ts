@@ -1,6 +1,9 @@
-import { DEADLINE, MAX_AGO_MS, type Row, type Standing, type Ticket } from '../../shared/rules'
+import { DEADLINE, MAX_AGO_MS, type Row, type Standing, type Ticket, type Welcome } from '../../shared/rules'
 import { RULES } from '../../shared/tape'
-import { ask, keep, newToken, nick, sendKept, signalStart, token, unsent } from '../net'
+import { ask, keep, newToken, nick, sendKept, signalStart, slot, token, unsent } from '../net'
+
+/** The prize code is kept here too, because a browser linked by code cannot work it out from its own token. */
+const code = slot('code')
 
 const $ = (id: string) => document.getElementById(id)!
 export const secs = (ms: number) => { const m = Math.floor(ms / 60_000); return `${m}:${((ms % 60_000) / 1000).toFixed(2).padStart(5, '0')}` }
@@ -22,7 +25,7 @@ export class Records {
     return true
   }
   get closed() { return this.phase !== 'open' || Date.now() + this.skew >= DEADLINE }
-  get known() { return this.joined !== '' }
+  get name() { return this.joined }
 
   /** Gets a nickname on the boards. Returns why not, or ''. */
   async join(name: string) {
@@ -32,11 +35,25 @@ export class Records {
     if (!a) return '서버와 연결이 안 돼요. 기록은 이 기기에만 남아요.'
     if (a.t === 'nope') return a.why
     if (a.t !== 'welcome' || !this.take(a)) return ''
+    this.enter(a, name)
+    return ''
+  }
+  /** Goes on as the player who has this code. Returns why not, or ''. */
+  async link(typed: string) {
+    const fresh = newToken(), a = await ask({ t: 'link', code: typed, token: fresh }, 12_000).catch(() => null)
+    if (!a) return '서버와 연결이 안 돼요. 잠시 뒤 다시 해 주세요.'
+    if (a.t === 'nope') return a.why
+    if (a.t !== 'welcome' || !this.take(a)) return ''
+    token.set(fresh); code.set(typed.replace(/\s/g, '').toUpperCase()); this.tickets.clear()
+    this.enter(a, a.nick)
+    return ''
+  }
+  private enter(a: Welcome, name: string) {
     this.joined = a.nick; this.asked = name; nick.set(a.nick)
-    $('mycode').hidden = false; $('mycode').replaceChildren('상품 확인 코드 ', Object.assign(document.createElement('b'), { textContent: a.code }), ' 1등이면 이 코드로 본인을 확인해요. 적어 두고 남에게 보여 주지 마세요.')
+    if (a.code) code.set(a.code)
+    $('mycode').hidden = false; $('mycode').querySelector('b')!.textContent = code.get().replace(/^(.{4})/, '$1 ')
     for (const t of a.next) this.tickets.set(t.mode, t)
     this.show(); void this.flush()
-    return ''
   }
   async poll() { const a = await ask({ t: 'boards' }, 5000).catch(() => null); if (a?.t === 'boards') this.take(a); if (unsent()) void this.flush() }
 

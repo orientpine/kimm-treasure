@@ -125,3 +125,28 @@ test('a player may drive the same way twice', () => {
   drive(a, 'campus', slow.campus)
   expect(drive(a, 'campus', slow.campus)).toMatchObject({ saved: true })
 })
+
+test('another browser with the prize code goes on as the same player, and only the code opens that', () => {
+  const { game, join, drive } = setup(), phone = join('두집살림'), fresh = 'A'.repeat(24)
+  drive(phone, 'campus', slow.campus)
+  expect(game.answer({ t: 'join', nick: '두집살림', token: fresh })).toMatchObject({ t: 'nope', why: expect.stringContaining('이어 쓰기') })
+  for (const code of ['', 'XXXXXXXX', 'x'.repeat(30)]) expect(game.answer({ t: 'link', code, token: fresh })).toMatchObject({ t: 'nope' })
+  // typed with a gap and in small letters it is the same code
+  const there = game.answer({ t: 'link', code: `${phone.code.slice(0, 4)} ${phone.code.slice(4).toLowerCase()}`, token: fresh }) as Welcome
+  expect(there).toMatchObject({ t: 'welcome', nick: '두집살림', code: '' })
+  expect(drive({ ...there, token: fresh }, 'campus', quick.campus)).toMatchObject({ saved: true, rank: 1 })
+  // one row, not two, and the first phone still belongs to it
+  expect(game.standing().boards.campus).toEqual([expect.objectContaining({ nick: '두집살림', ms: msOf(quick.campus.ticks) })])
+  expect(game.answer({ t: 'join', nick: '두집살림', token: phone.token })).toMatchObject({ code: phone.code })
+})
+
+test('a run thrown out by mistake comes back with its tape', () => {
+  const { store, join, drive } = setup(), a = join('억울이')
+  const { run } = drive(a, 'campus', slow.campus) as Result
+  expect(store.decide(run, false)).toBe(true)
+  for (let i = 0; i < 2; i++) expect(store.boards().campus).toEqual([])
+  expect(store.trace(run)).toBe(slow.campus.text)
+  expect(store.decide(run, true)).toBe(true)
+  expect(store.boards().campus.map(r => r.nick)).toEqual(['억울이'])
+  expect(store.runsOf('억울이')).toEqual([run])
+})

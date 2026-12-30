@@ -41,11 +41,11 @@ const nearest = (l: Spot[], q: Pt) => { let b = 0, d = Infinity; l.forEach((p, i
 const real = (i: number, keep: (p: Pt) => boolean) => campus.roads[i].pts.filter(keep)
 /** Where the map data runs a road through the corner of a building or the fence, it is moved over by the few metres that takes. */
 const MOVED: Record<number, Pt[]> = {
-  0: [...real(0, p => p[0] < 150), [165, -51.5], [203, -56.5], [224, -65], [234, -80]],
+  0: [...real(0, p => p[0] < 150), [165, -51.5], [203, -56.5], [237, -61], [234, -80]],
   1: [[-110, 107], [-127, 84], [-140, 64], [-148, 53.5], [-156, 42], ...real(1, p => p[0] < -160)],
   9: [[-12, -57.6], [4, -61.5], [18, -65], [40, -72.5], [66, -84], [85, -91], [102, -97], [116.5, -101.8], [130, -106]],
   10: [[154, -48], [144, -76], [130, -106], [122, -128], [115, -145], [103, -178], [97, -196], [90, -214], [84, -240]],
-  13: [[234, -80], [236, -95], ...real(13, p => p[1] < -110 && p[1] > -232), [186, -240], [173, -282], [162, -300]],
+  13: [[237, -61], [234, -80], [236, -95], ...real(13, p => p[1] < -110 && p[1] > -232), [186, -240], [173, -282], [162, -300]],
 }
 /** Real roads are as wide as they are, within what eight karts can live with. */
 const roads = campus.roads.map((r, i) => dense(MOVED[i] ?? r.pts, Math.max(4.6, Math.min(6, r.w / 2))))

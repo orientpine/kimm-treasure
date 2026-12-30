@@ -1,7 +1,7 @@
 import { gzipSync } from 'node:zlib'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { DEADLINE } from '../shared/rules'
+import { DEADLINE, GRACE_MS } from '../shared/rules'
 import { Door, MAX_BYTES, type Asker } from './door'
 import { Game } from './game'
 import { Laps } from './laps'
@@ -21,7 +21,7 @@ const CONTEST = existsSync(join(DATA, 'contest'))
 const laps = new Laps(), store = new Store(join(DATA, 'kart.sqlite'), laps.modes, laps.key)
 // stored runs are read here, before anyone is waiting
 for (const mode of laps.modes) laps.copied('', store.others(mode, ''))
-const door = new Door(new Game(store, laps, Number(process.env.DEADLINE_MS ?? DEADLINE)))
+const deadline = Number(process.env.DEADLINE_MS ?? DEADLINE), door = new Door(new Game(store, laps, deadline))
 
 type Page = { body: Uint8Array<ArrayBuffer>; packed: Uint8Array<ArrayBuffer> | null; type: string; keep: boolean }
 /** Every file is read once at the start; an address that is not in this table does not exist. */
@@ -33,6 +33,9 @@ pages.set('/', pages.get('/kart.html')!)
 const ORIGINS = /^https:\/\/ori0a83\.taila51692\.ts\.net$|^https:\/\/orientpine\.github\.io$|^http:\/\/(localhost|127\.0\.0\.1):\d+$/
 /** One line per event in the journal, so that trouble can be explained afterwards. */
 const log = (what: string, more: object) => console.log(JSON.stringify({ at: new Date().toISOString(), what, ...more }))
+/** The records as they stood at the deadline, and once more when no late run can arrive any longer. Made once each, also by a server that was off at that moment. */
+const seal = () => { for (const [name, at] of [['deadline', deadline], ['final', deadline + GRACE_MS + 1000]] as const) { const file = join(DATA, `${name}-${deadline}.sqlite`); if (Date.now() >= at && !existsSync(file)) { store.copy(file); log('마감 백업', { file }) } } }
+seal(); setInterval(seal, 5000)
 const mb = () => Math.round(process.memoryUsage().rss / 1048576)
 let beat = performance.now(), stall = 0
 setInterval(() => { const now = performance.now(); stall = Math.max(stall, now - beat - 50); beat = now }, 50)

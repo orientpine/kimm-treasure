@@ -78,7 +78,7 @@ const begin = async () => {
   motor ??= new Motor(); motor.wake()
   // nothing of the last run may be mistaken for the next one
   running = over = false; goAt = 0
-  $('why').textContent = ''
+  $('why').textContent = ''; $('prize').after($('mycode'))
   go.disabled = true; go.textContent = '준비 중'
   const why = nick() ? await Promise.race([records.join(nick()), new Promise<string>(r => setTimeout(() => r(''), 3000))]) : ''
   const kept = saved(own('tape'), ''), best = kept ? { nick: '내 최고', tape: kept, path: '' } : null, theirs = chosen === 'none' || chosen === 'mine' ? null : await Promise.race([records.ghost(course.id, chosen as 'top' | 'above'), new Promise<null>(r => setTimeout(() => r(null), 2500))])
@@ -124,7 +124,7 @@ const finish = () => {
     if (!over) return
     $('big').textContent = ''; $('menu').hidden = false; $('fire').hidden = $('touch').hidden = $('hud').hidden = true; go.textContent = '다시 달리기'
     $('how').innerHTML = `기록 <b>${clock(t)}</b>${record ? ' · <b>내 최고 기록!</b>' : ` · 내 최고 ${clock(old)}`}`
-    if (sending) $('how').append(document.createElement('br'), news)
+    if (sending) { $('how').append(document.createElement('br'), news); $('how').after($('mycode')) }
     $('menu').scrollTop = 0
   }, 2600)
 }
@@ -268,6 +268,7 @@ pick('machines', () => String(kind), v => { kind = Number(v); save('ride', v); a
 about()
 pick('ghosts', () => chosen, v => { chosen = v; save('ghost', v) })
 $('how').innerHTML = quality.phone ? '<b>목적점 여섯 곳</b>을 차례로 찍고 정문에 골인! <b>왼쪽 엄지</b>로 방향, 굽은 길에서 <b>오른쪽을 누르면</b> 미끄러지고, 떼면 짧은 부스터! 게이지로 모은 <b>큰 부스터</b>는 곧은 길에서!' : '<b>목적점 여섯 곳</b>을 차례로 찍고 정문에 골인! 방향키나 A, D로 방향, <b>스페이스를 누른 채</b> 돌면 미끄러지고, 떼면 짧은 부스터! 게이지로 모은 <b>큰 부스터</b>는 <b>↑ 나 W</b>'
+$('join').onclick = async () => { const b = $<HTMLButtonElement>('join'); b.disabled = true; const why = await records.link($<HTMLInputElement>('code').value); b.disabled = false; $('moved').textContent = why; if (!why) { const n = records.name; $<HTMLInputElement>('nick').value = n; save('nick', n); $('moved').textContent = `이제 ${n} 이름으로 달려요.` } }
 const label = () => { $('mute').textContent = soundOn() ? '소리 끄기' : '소리 켜기' }
 $('mute').onclick = () => { toggleSound(); label() }; label()
 // while the other thumb steers, a second finger makes no click

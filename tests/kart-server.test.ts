@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -56,4 +57,12 @@ test('once the contest is open, trial links lead to the real page and a trial pa
   }
   for (const path of ['/kimm-kart-test/health', '/kimm-kart/health']) expect((await fetch(there + path)).status).toBe(200)
   p.kill()
+})
+
+test('the records are copied by themselves when the deadline passes, and once more when it is all over', async () => {
+  const data = join(box, 'late'), ended = Date.now() - 3_600_000
+  const p = Bun.spawn(['bun', join(import.meta.dir, '../server/kart.ts')], { env: { ...process.env, PORT: '0', SOCKET: '', DATA_DIR: data, DIST_DIR: join(box, 'dist'), DEADLINE_MS: String(ended) }, stdout: 'pipe', stderr: 'inherit' })
+  for await (const text of p.stdout.pipeThrough(new TextDecoderStream())) if (text.includes('kart on')) break
+  p.kill()
+  for (const name of ['deadline', 'final']) expect(new Database(join(data, `${name}-${ended}.sqlite`), { readonly: true }).query('SELECT count(*) n FROM players').get()).toEqual({ n: 0 })
 })

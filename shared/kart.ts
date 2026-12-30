@@ -186,9 +186,9 @@ export const step = (t: Track, f: Feel, k: Kart, input: Input) => {
     k.x -= nx * (far - s.edge); k.z -= nz * (far - s.edge)
     if (into > 0) {
       const v = len(k.vx, k.vz)
-      k.vx -= nx * into * 1.35; k.vz -= nz * into * 1.35
+      k.vx -= nx * into * 1.15; k.vz -= nz * into * 1.15
       // a glancing touch costs little, a head-on one a lot; either way the nose is helped back along the road
-      const keep = 1 - clamp((into / (v + 0.01)) * 0.5, 0, 0.5)
+      const keep = 1 - clamp((into / (v + 0.01)) * 0.3, 0, 0.3)
       k.vx *= keep; k.vz *= keep
       k.hit = into
       const cross = cos(k.a) * s.dz + sin(k.a) * s.dx
