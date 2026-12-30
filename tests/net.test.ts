@@ -157,7 +157,7 @@ test('a ranking nobody has sent yet is not called empty, and the way to the next
 test('a run is taken whichever tab it was driven in, also when another tab has gone on as someone else before the start', async () => {
   const el = (): object => ({ append() {}, replaceChildren() {}, querySelector: el, hidden: false, textContent: '' })
   Object.assign(globalThis, { document: { getElementById: el, createElement: el } })
-  net.slot('unsent').set('[]'); net.token.set('A'.repeat(24))
+  release(); net.slot('unsent').set('[]'); net.token.set('A'.repeat(24))
   const { Records } = await import('../src/kart/records')
   issue = ['of-the-first', 'of-the-second']
   const here = new Records('campus', () => {}), there = new Records('campus', () => {}), told: unknown[] = []
