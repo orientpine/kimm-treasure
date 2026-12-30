@@ -16,6 +16,8 @@ const WEIGHT: Record<string, number> = { 'tex/sky.light': 40, 'tex/ground.webp':
 export type Hooks<T> = {
   /** 0 to 1 while the first pictures arrive. */
   progress: (part: number) => void
+  /** How many files are still on their way. */
+  waiting?: (files: number) => void
   /** Shows the player why the game cannot start. drawable: another try may help; otherwise only another browser can. */
   failed: (why: string, drawable: boolean) => void
   /** For a page where everything that moves brings its own dark patch and which can leave out every second picture: shadows are then taken once on a phone, and the pace aims for an even 60 or 30. */
@@ -66,7 +68,10 @@ export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) =
 
   let asked = 0, here = 0, shown = 0, built = false
   const { itemStart } = manager, weight = (url: string) => WEIGHT[url] ?? 1
-  manager.itemStart = url => { asked += weight(url); itemStart(url) }
+  let files = 0
+  const { itemEnd } = manager
+  manager.itemStart = url => { asked += weight(url); hooks.waiting?.(++files); itemStart(url) }
+  manager.itemEnd = url => { hooks.waiting?.(--files); itemEnd(url) }
   manager.onProgress = url => { here += weight(url); hooks.progress((shown = Math.max(shown, (here / asked) * (built ? 1 : 0.9)))) }
   const failed = (e: unknown): never => { hooks.failed('게임을 다 받지 못했어요. 신호를 확인하고 다시 받아 주세요.', true); throw e }
   const foliage = pictures.get('foliage'), sky = pictures.get('sky')

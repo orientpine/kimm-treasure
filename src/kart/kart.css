@@ -1,7 +1,7 @@
 :root { --ink: #14213a; --soft: #5b6780; --paper: #fff; --hazard: #ffb400; --go: #0b7a44; --glass: rgb(10 20 40 / .72); font-family: "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", sans-serif; }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
-html, body { height: 100%; overflow: hidden; background: #a9c3dd; color: var(--ink); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; touch-action: none; }
+html, body { height: 100%; overflow: hidden; background: #a9c3dd; color: var(--ink); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; touch-action: pinch-zoom; } .racing, .racing body { touch-action: none; }
 #view, #streaks { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 #streaks { pointer-events: none; }
 button { font: inherit; border: 0; cursor: pointer; } button:active { filter: brightness(.86); }
