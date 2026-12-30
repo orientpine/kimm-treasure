@@ -68,7 +68,7 @@ document.body.classList.toggle('thumbs', quality.phone)
 const controls = new Controls($('wheel'), $('drift'), $('fire'), $('touch'))
 const LIGHTS = 180
 let goAt = 0
-let motor: Motor | null = null, kind = Number(saved('ride', '0')) % MACHINES.length
+let motor: Motor | null = null, kind = (Number(saved('ride', '0')) || 0) % MACHINES.length
 let race: Race, mine: Avatar
 /** Ticks since a car was pushed aside, counted down, and how long the sign of the gift still shines. */
 let shoved = 0, glow = 0
@@ -98,7 +98,9 @@ const nick = () => $<HTMLInputElement>('nick').value.trim()
 const own = (what: string) => `${what}-${COURSE.id}-${RULES}`
 /** The nickname and the ghost are fetched first, but nothing waits longer than a moment. */
 const begin = async () => {
-  motor ??= new Motor(); motor.wake()
+  // a browser without sound still gets its race
+  try { motor ??= new Motor() } catch (e) { console.warn('no sound', e) }
+  motor?.wake()
   // nothing of the last run may be mistaken for the next one
   running = over = false; goAt = 0
   $('why').textContent = ''; $('prize').after($('mycode'))
@@ -381,6 +383,17 @@ frame(performance.now())
 renderer.setAnimationLoop(frame)
 $('ride').hidden = true; go.hidden = go.disabled = false; go.textContent = '달리기'; go.onclick = begin; $('again').hidden = !saved('knows3', '')
 document.documentElement.dataset.ready = '1'
+/** Whoever comes back from another app, a call or a locked screen goes on where they were. */
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { motor?.sleep(); return }
+  if (running) motor?.wake()
+  // the time away says nothing about how fast this phone is
+  fpsAt = performance.now(); frames = 0
+  if (!$('menu').hidden) void records.poll()
+})
+// after a call a phone only gives the sound back at the next touch
+addEventListener('touchend', () => { if (running) motor?.wake() }, { passive: true })
+addEventListener('online', () => { if (!$('menu').hidden) void records.poll() })
 void records.poll(); const sent = nick(); if (sent) void records.join(sent, true).then(() => { if (records.name && nick() === sent && document.activeElement !== $('nick')) { $<HTMLInputElement>('nick').value = records.name; save('nick', records.name) } })
 setInterval(() => { if (!document.hidden && !$('menu').hidden) void records.poll() }, 15_000 + Math.random() * 5000)
 void sharpen(() => !running || over)

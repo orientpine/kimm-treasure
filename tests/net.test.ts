@@ -57,6 +57,14 @@ test('a long stretch without signal never costs the best run of any mode', () =>
   expect(left).toEqual(expect.arrayContaining(['best-hunt', 'best-c1']))
 })
 
+test('a damaged list of waiting runs does not stop the run that was just driven', () => {
+  net.slot('unsent').set('[{"run":"half')
+  expect(net.unsent()).toBe(0)
+  net.keep({ run: 'fresh', trace: '', mode: 'c1', worth: 0 })
+  expect(net.unsent()).toBe(1)
+  net.slot('unsent').set('[]')
+})
+
 test('a device token is one the server accepts as its own', () => {
   expect(net.newToken()).toMatch(/^[\w-]{24}$/)
 })
