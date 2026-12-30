@@ -8,6 +8,8 @@ export class Motor {
   private skid = this.ctx.createGain(); private wind = this.ctx.createGain(); private roar = this.ctx.createGain()
   private hiss: AudioBuffer
   constructor() {
+    // the race plays along with whatever somebody listens to
+    const session = (navigator as { audioSession?: { type: string } }).audioSession; if (session) session.type = 'ambient'
     const c = this.ctx
     this.out.connect(c.destination)
     this.hiss = c.createBuffer(1, c.sampleRate * 2, c.sampleRate)

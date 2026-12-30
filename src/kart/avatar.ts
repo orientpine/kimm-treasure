@@ -77,8 +77,10 @@ export class Avatar {
     if (this.under) this.under.visible = !air
     const far = Math.hypot(x - eye.x, z - eye.z)
     // one that sits right behind the camera would only fill the screen
-    m.root.visible = !this.tag || far > 2
-    if (this.tag) { this.tag.position.set(x, y + 2.75, z); this.tag.visible = far < 55 && far > 4 }
+    m.root.visible = !this.tag || far > 3.5
+    if (this.tag) { this.tag.position.set(x, y + 2.75, z); this.tag.visible = far < 25 && far > 4
+      // as large on the screen at twenty metres as at nine, or it is a smudge
+      const s = this.tag.userData.s ??= this.tag.scale.clone(); this.tag.scale.copy(s).multiplyScalar(Math.max(1, far / 9)) }
     if (!moving || far > 90 || this.pale) return
 
     const fx = Math.cos(a), fz = -Math.sin(a), bx = x - fx * 0.75, bz = z - fz * 0.75, ax = -fz, az = fx, trail = m.trail
