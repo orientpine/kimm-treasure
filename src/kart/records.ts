@@ -47,7 +47,11 @@ export class Records {
   get owner() { return code.get() ? this.joined || nick.get() : '' }
   get code() { return code.get() }
   toggle() { this.whole = !this.whole; this.show() }
-  private card() { const c = code.get(), b = $('mycode').querySelector('b')!; $('mycode').hidden = !c; b.textContent = spaced(c); b.ariaLabel = [...c].join(' ') }
+  private card() { const c = code.get(), b = $('mycode').querySelector('b')!; $('mycode').hidden = !c; b.textContent = spaced(c); b.ariaLabel = [...c].join(' ')
+    const was = before().filter(b => b.code !== c)
+    $('before').hidden = !was.length; $('before').textContent = `전에 쓰던 코드: ${was.map(b => `${b.nick} ${spaced(b.code)}`).join(', ')}` }
+  /** The code this phone still has for someone who raced here before. */
+  codeOf(name: string) { return before().find(b => b.nick === name && b.code !== code.get())?.code ?? '' }
   private putAside() { const c = code.get(); if (c) earlier.set(JSON.stringify([{ nick: this.joined || nick.get(), code: c }, ...before().filter(b => b.code !== c)])) }
   /** The next name typed here is someone else's: whoever raced before keeps name, records and code. */
   fresh() { this.putAside(); token.set(newToken()); code.set(''); nick.set(''); this.tickets.clear(); this.joined = this.asked = this.me = ''; this.was = 0; this.card(); this.show() }
@@ -95,8 +99,6 @@ export class Records {
     this.joined = a.nick; this.asked = name; this.me = token.get(); nick.set(a.nick)
     if (a.code) code.set(a.code)
     this.card()
-    const was = before().filter(b => b.code !== code.get())
-    $('before').hidden = !was.length; $('before').textContent = `전에 쓰던 코드: ${was.map(b => `${b.nick} ${spaced(b.code)}`).join(', ')}`
     for (const t of a.next) this.tickets.set(t.mode, { ...t, who: this.me })
     this.show(); void this.flush()
   }

@@ -8,6 +8,6 @@ export const aboveKeyboard = () => {
     $('menu').classList.toggle('typing', up)
     $('menu').style.setProperty('--kb', `${up ? covered : 0}px`)
     $('menu').style.setProperty('--room', `${vv.height}px`)
-    if (up) $('nick').scrollIntoView({ block: 'center' })
+    if (up) (document.activeElement instanceof HTMLInputElement ? document.activeElement : $('nick')).scrollIntoView({ block: 'center' })
   })
 }

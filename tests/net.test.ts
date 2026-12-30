@@ -184,6 +184,8 @@ test('someone else on the same phone gets a name and a code of their own, and th
   r.fresh()
   expect([r.owner, r.code, net.token.get() === 'M'.repeat(24)]).toEqual(['', '', false])
   expect(JSON.parse(net.slot('codes-before').get())).toEqual([{ nick: '주인', code: 'MINEMINE' }])
+  // the owner takes the phone back: the code is still at hand
+  expect([r.codeOf('주인'), r.codeOf('남')]).toEqual(['MINEMINE', ''])
   Reflect.deleteProperty(globalThis, 'document')
 })
 
