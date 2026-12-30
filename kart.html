@@ -67,7 +67,7 @@ setTimeout(function () {
   var go = document.getElementById('go')
   document.getElementById('slow').textContent = '받는 것이 멈춘 것 같아요. 신호를 확인하고 다시 받아 주세요.'
   go.hidden = go.disabled = false; go.textContent = '다시 받기'
-  go.onclick = function () { try { localStorage.setItem('kart-nick', document.getElementById('nick').value.trim()) } catch (e) { console.warn('no storage', e) } location.reload() }
+  go.onclick = function () { var typed = document.getElementById('nick').value.trim(); try { if (typed) localStorage.setItem('kart-nick', typed) } catch (e) { console.warn('no storage', e) } location.reload() }
 }, 45000)
 </script>
 <script type="module" src="./src/kart/main.ts"></script>
