@@ -92,5 +92,5 @@ details { font-size: 13.5px; line-height: 1.5; color: var(--soft); word-break: k
 #teach em { display: flex; align-items: center; gap: 8px; margin-top: 4px; padding-top: 6px; border-top: 1px solid rgb(255 255 255 / .25); font-style: normal; text-align: left; } #teach em svg { width: 26px; height: 26px; color: #ffd23f; } #teach em span { font-size: 15px; line-height: 1.35; }
 #board small { font-size: 13px; font-weight: 600; color: var(--soft); }
 /* On a short screen the button to start comes before the story of the machine. */
-@media (max-height: 600px) { #menu:not(.done) #about { min-height: 42px; } #menu:not(.done) #about small { display: none; } }
+@media (max-height: 600px) { #menu:not(.done) #about { min-height: 42px; } #menu:not(.done) #about small { display: none; } #machines:empty { height: 100px; } }
 @media (max-height: 460px) { #menu:not(.done) #about { min-height: 21px; } #machines:empty { height: 99px; } }
