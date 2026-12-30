@@ -142,6 +142,9 @@ test('a ranking nobody has sent yet is not called empty, and the way to the next
   await r.link('ABCDEFGH')
   await r.poll()
   expect([r.name, r.ahead]).toEqual(['이어온이', '1.25'])
+  ranking = [ranking[0], { ...ranking[1], ms: 80_000 }]
+  await r.poll()
+  expect(r.ahead).toBe('')
   ranking = [ranking[1], ranking[0]]
   await r.poll()
   expect(r.ahead).toBe('')

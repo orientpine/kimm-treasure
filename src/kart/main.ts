@@ -41,7 +41,7 @@ const carry = async () => {
   const a = $<HTMLInputElement>('address'); a.value = location.href
   let copied = await navigator.clipboard?.writeText(a.value).then(() => true, () => false)
   if (!copied) { a.hidden = false; a.focus(); a.select(); copied = document.execCommand('copy') }
-  if (copied) go.textContent = '복사했어요'; else $('why').textContent = '아래 주소를 길게 눌러 복사한 뒤 크롬이나 사파리에 붙여 넣어 주세요.'
+  if (copied) { go.textContent = '복사했어요'; $('why').textContent = '크롬이나 사파리를 열고 주소 칸에 붙여 넣어 주세요.' } else $('why').textContent = '아래 주소를 길게 눌러 복사한 뒤 크롬이나 사파리에 붙여 넣어 주세요.'
 }
 const { renderer, scene, cam, governor, attend, ready, sharpen } = await openWorld($<HTMLCanvasElement>('view'), {
   progress: p => { $('ride').style.setProperty('--part', String(p)); $('part').textContent = `${Math.round(p * 100)}%` },
@@ -127,7 +127,7 @@ const begin = async () => {
   go.disabled = false
   if (records.stale) return renew()
   go.textContent = '달리기'
-  if (why && /닉네임|한글|이미/.test(why)) { $('why').textContent = why; $('nick').focus(); return }
+  if (why && /닉네임|한글|이미/.test(why)) { lay(false); $('why').textContent = why; $('nick').focus(); return }
   if (quality.phone && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {})
   const start = () => {
   // the page may have been left while the server was asked
@@ -192,9 +192,9 @@ const finish = () => {
   $('big').textContent = ahead ? '이겼다!' : '완주!'
   if (record) { save(own('best'), String(t)); save(own('tape'), writeRun({ kind: race.kind, tape })) }
   // kept and sent at once: whoever closes the page on the finish line still has the record
-  const news = $('news'), late = t * TICK * 1000 > MAX_RUN_MS - 2000
+  const news = $('news'), of = race, late = t * TICK * 1000 > MAX_RUN_MS - 2000
   news.textContent = sending ? '기록을 보내는 중이에요…' : late ? '10분이 넘어서 순위에는 안 올라가요.' : records.closed ? '마감 뒤라 순위에는 안 올라가요.' : nick() ? '연결이 약했던 판이라 순위에는 안 올라가요.' : '닉네임을 쓰면 다음 판부터 순위에 올라가요.'
-  if (ticket) records.finish(ticket, COURSE.id, writeRun({ kind: race.kind, tape }), msOf(t), o => { news.textContent = typeof o === 'string' ? o || '신호가 약해 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.' : o.held ? '늦게 도착해 운영자가 확인한 뒤 넣어요.' : o.saved ? `${o.best ? '' : '내 최고 기록으로 '}지금 ${o.rank}위예요.${records.ahead ? ` 바로\u00a0위까지\u00a0${records.ahead}초!` : ''}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.' })
+  if (ticket) records.finish(ticket, COURSE.id, writeRun({ kind: race.kind, tape }), msOf(t), o => { if (race !== of) return; news.textContent = typeof o === 'string' ? o || '신호가 약해 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.' : o.held ? '늦게 도착해 운영자가 확인한 뒤 넣어요.' : o.saved ? `${o.best ? '' : '내 최고 기록으로 '}지금 ${o.rank}위예요.${records.ahead ? ` 바로\u00a0위까지\u00a0${records.ahead}초!` : ''}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.' })
   setTimeout(() => {
     if (!over) return
     void records.poll()
@@ -373,7 +373,10 @@ const pick = (box: string, now: () => string, act: (v: string) => void) => {
   for (const b of $(box).querySelectorAll('button')) b.onclick = () => { act(b.value); show() }
   show()
 }
-$<HTMLInputElement>('nick').value = saved('nick', ''); $('nick').addEventListener('change', () => save('nick', nick())); $('nick').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && !go.disabled) { $('nick').blur(); go.click() } })
+// a name typed while the game was still coming stays
+const came = nick() ? '' : saved('nick', '')
+if (came) $<HTMLInputElement>('nick').value = came; else if (nick()) save('nick', nick())
+ $('nick').addEventListener('change', () => save('nick', nick())); $('nick').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && !go.disabled) { $('nick').blur(); go.click() } })
 $('machines').replaceChildren(...MACHINES.map((m, i) => { const b = Object.assign(document.createElement('button'), { type: 'button', value: String(i) }), face = document.createElement('i'); face.style.backgroundPositionX = `${(i / (MACHINES.length - 1)) * 100}%`; b.append(face, m.name); return b }))
 const about = () => {
   const m = MACHINES[kind], b = $('machines').children[kind] as HTMLElement
@@ -404,6 +407,8 @@ setup(); draw(1, 0.016)
 const early = new Avatar(new Race('', 1), scene, true)
 await ready()
 early.rest()
+// another machine may have been picked meanwhile
+if (race!.kind !== kind) setup()
 await governor.look(); resize()
 frame(performance.now())
 renderer.setAnimationLoop(frame)
@@ -420,7 +425,7 @@ document.addEventListener('visibilitychange', () => {
 // after a call a phone only gives the sound back at the next touch
 addEventListener('touchend', () => { if (running) motor?.wake() }, { passive: true })
 addEventListener('online', () => { if (!$('menu').hidden) void records.poll() })
-void records.poll(); const sent = nick(); if (sent) void records.join(sent, true).then(() => { if (records.name && nick() === sent && document.activeElement !== $('nick')) { $<HTMLInputElement>('nick').value = records.name; save('nick', records.name) } })
+void records.poll(); if (came && nick() === came) void records.join(came, true).then(() => { if (records.name && nick() === came && document.activeElement !== $('nick')) { $<HTMLInputElement>('nick').value = records.name; save('nick', records.name) } })
 setInterval(() => { if (!document.hidden && !$('menu').hidden) void records.poll() }, 15_000 + Math.random() * 5000)
 void sharpen(() => !running || over)
 plan()
