@@ -203,6 +203,10 @@ test('of a long board the first three and those around me are shown, and my last
   const { Records } = await import('../src/kart/records'), r = new Records('campus', () => {})
   await r.poll()
   expect(shown()).toEqual(['1', '2', '3', '⋯', '9', '10', '11'])
+  // three dots in place of a single one would hide a name and save no room
+  net.slot('nick').set('사람5'); await r.poll()
+  expect(shown()).toEqual(['1', '2', '3', '4', '5', '6', '7'])
+  net.slot('nick').set('나는열째'); await r.poll()
   r.toggle()
   expect(shown()).toHaveLength(20)
   r.toggle(); net.slot('nick').set('스무째밖'); net.slot('places').set(JSON.stringify({ MINEMINE: { map: RULES, rank: 87, ms: 140_000 } }))
