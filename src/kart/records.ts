@@ -132,7 +132,7 @@ export class Records {
     this.hear.set(run, told); keep({ run, trace, mode, worth: -ms, token: this.driver }); void this.flush()
   }
   private async flush() {
-    const failed = await sendKept((r, mine) => { if (mine && r.best > 0) { this.served = r.best; lastPlaces.set(JSON.stringify({ ...read<Record<string, Mine>>(lastPlaces), [code.get()]: { map: RULES, rank: r.rank, ms: r.best } })); this.was = 0 } this.take(r); this.tell(r.run, { ms: r.ms, rank: r.rank, best: r.saved && r.best === r.ms, held: r.held, alike: r.alike, saved: r.saved }); if (!this.stale && mine && this.me === token.get()) for (const t of r.next) if (!this.tickets.has(t.mode)) this.tickets.set(t.mode, { ...t, who: this.me }) }, (run, why) => this.tell(run, why), 9000)
+    const failed = await sendKept((r, mine) => { if (mine && r.best > 0) { if (this.me === token.get()) this.served = r.best; lastPlaces.set(JSON.stringify({ ...read<Record<string, Mine>>(lastPlaces), [code.get()]: { map: RULES, rank: r.rank, ms: r.best } })); this.was = 0 } this.take(r); this.tell(r.run, { ms: r.ms, rank: r.rank, best: r.saved && r.best === r.ms, held: r.held, alike: r.alike, saved: r.saved }); if (!this.stale && mine && this.me === token.get()) for (const t of r.next) if (!this.tickets.has(t.mode)) this.tickets.set(t.mode, { ...t, who: this.me }) }, (run, why) => this.tell(run, why), 9000)
     // whatever is still here has not been answered yet
     if (failed) for (const run of [...this.hear.keys()]) this.tell(run, '')
   }

@@ -22,7 +22,7 @@ import { Motor } from './noise'
 import { Perf } from './perf'
 import { Shove } from './shove'
 import { Smear } from './smear'
-import { device, Bests, meet } from './person'
+import { Bests, device, measure, meet } from './person'
 import { OFFLINE, Records } from './records'
 import { MARK, stops } from './stops'
 import { Marks, Sparkle } from './sparkle'
@@ -291,7 +291,7 @@ const quit = () => { relearn = false; stay(); fit(false); if (history.state?.rac
 
 const finish = () => {
   stay(); perf?.send(); over = true; motor?.win(); buzz(60); $('quit').hidden = $('back').hidden = $('fire').hidden = $('touch').hidden = true
-  const t = race.done, here0 = Number(saved(own('best'), '0')), known0 = apart || !nick() ? 0 : Math.round(records.best / 1000 / TICK), old = here0 && known0 ? Math.min(here0, known0) : here0 || known0, record = old ? t < old : apart || records.sure, sending = ticket !== null, ahead = ghost && !ghost.race.done
+  const t = race.done, here0 = Number(saved(own('best'), '0')), { old, first, record } = measure(t, here0, apart || !nick() ? 0 : Math.round(records.best / 1000 / TICK), !apart && records.sure), sending = ticket !== null, ahead = ghost && !ghost.race.done
   $('big').textContent = ahead ? '이겼다!' : '완주!'
   // paper flies for a new best only, and not for whoever asked for less motion
   party = record && look.fovBoost ? 150 : 0
@@ -309,7 +309,7 @@ const finish = () => {
     void records.poll()
     $('big').textContent = ''; $('menu').hidden = false; $('fire').hidden = $('touch').hidden = $('hud').hidden = true; go.textContent = '다시 달리기'
     lay(true); $('title').textContent = ahead ? '이겼다!' : '완주!'; $('score').textContent = clock(t); { const [m, s, part] = clock(t).split(/[:.]/); $('score').ariaLabel = `${m}분 ${Number(s)}초 ${part}` } $('tell').hidden = false
-    $('verdict').textContent = !old ? `${record ? '첫 기록이에요! ' : ''}다음엔 굽은 길에서 드리프트로 부스터를 모아 봐요.` : t === old ? '내 최고와 똑같아요!' : record ? `내 최고 기록! ${((old - t) * TICK).toFixed(2)}초 빨라졌어요.` : `내 최고 ${clock(old)}보다 ${((t - old) * TICK).toFixed(2)}초 늦어요.`; $('verdict').classList.toggle('slower', !record && t !== old)
+    $('verdict').textContent = !old ? `${first ? '첫 기록이에요! ' : ''}다음엔 굽은 길에서 드리프트로 부스터를 모아 봐요.` : t === old ? '내 최고와 똑같아요!' : record ? `내 최고 기록! ${((old - t) * TICK).toFixed(2)}초 빨라졌어요.` : `내 최고 ${clock(old)}보다 ${((t - old) * TICK).toFixed(2)}초 늦어요.`; $('verdict').classList.toggle('slower', !record && t !== old)
     $('again').hidden = false; $('menu').scrollTop = 0; if (!nick()) return
     go.focus({ preventScroll: true })
   }

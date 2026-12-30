@@ -12,6 +12,12 @@ export const meet = (typed: string, last: string, agreed: string, codeOf: (name:
   return last && flat(typed) !== flat(agreed) ? { ask: true } : { same: true }
 }
 
+/** What a finish is measured against. here and known: the best on this phone and the best the server told of, 0 for none; sure: whether there can be no other. first is said only of what is certain. */
+export const measure = (t: number, here: number, known: number, sure: boolean) => {
+  const old = here && known ? Math.min(here, known) : here || known
+  return { old, first: !old && sure, record: old ? t < old : sure }
+}
+
 /** Where things are kept on this phone; null for what was never written. */
 export type Drawer = { get: (key: string) => string | null; set: (key: string, value: string) => void }
 /** Everyone who races on this phone has a best time and its tape of their own, put away under their code while someone else races. Whoever has no code yet goes by ''. */

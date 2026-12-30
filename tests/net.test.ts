@@ -137,6 +137,9 @@ test('a ranking nobody has sent yet is not called empty, and the way to the next
   const box = { replaceChildren: () => {}, querySelector: text, hidden: false, after() {}, classList: { add() {}, toggle() {}, contains: () => false }, textContent: '' }
   Object.assign(globalThis, { document: { getElementById: () => box, createElement: text } })
   const { Records } = await import('../src/kart/records'), last = () => lines.at(-1)
+  net.slot('code').set('KNOWNYET')
+  expect(new Records('campus', () => {}).sure).toBe(false)
+  net.slot('code').set('')
   const r = new Records('campus', () => {})
   expect(last()).toContain('받는 중')
   await r.poll()
@@ -154,6 +157,8 @@ test('a ranking nobody has sent yet is not called empty, and the way to the next
   const board = ranking; ranking = [board[0]]; best = { campus: 140_000 }
   await r.link('ABCDEFGH'); await r.poll()
   expect([r.place, r.best, r.sure]).toEqual([0, 140_000, true])
+  r.fresh()
+  expect([r.best, r.sure]).toEqual([0, true])
   ranking = board; best = {}
   await r.link('ABCDEFGH'); await r.poll()
   ranking = [ranking[0], { ...ranking[1], ms: 80_000 }]
