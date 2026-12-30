@@ -50,7 +50,7 @@ export type Feel = {
   boostTop: number; boostAccel: number; hop: number
 }
 export const FEEL: Feel = {
-  top: 26, accel: 17, brake: 32, coast: 7, reverse: 9, grass: 0.5, turnSlow: 2.6, turnFast: 1.6, grip: 12, slide: 2.1, driftTurn: 1.35, driftSteer: 1.15,
+  top: 26, accel: 17, brake: 32, coast: 7, reverse: 9, grass: 0.42, turnSlow: 2.6, turnFast: 1.6, grip: 12, slide: 2.1, driftTurn: 1.35, driftSteer: 1.15,
   fill: 0.75, hold: 2, recall: 0.9, swing: [0.05, 0.2], scrub: 0.2, boost: 2, burst: [0.5, 0.7], burstFrom: [0.09, 0.3], burstTop: 1.2, climb: 1.2, snuff: 3, boostTop: 1.42, boostAccel: 45, hop: 3.4,
 }
 
