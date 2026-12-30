@@ -1,16 +1,24 @@
 import { afterAll, expect, test } from 'bun:test'
 import { MAX_TRACE, type Ask } from '../shared/rules'
+import { RULES } from '../shared/tape'
 
 const heard: Ask[] = []
-let deaf = 0, slow = 0
+let deaf = 0, slow = 0, release = () => {}
+const held = new Promise<void>(done => { release = done })
 const server = Bun.serve({
   port: 0,
   async fetch(req, srv) { await Bun.sleep(slow); return srv.upgrade(req) ? undefined : new Response('', { status: 400 }) },
   websocket: {
-    message(ws, raw) {
+    async message(ws, raw) {
       const m = JSON.parse(String(raw)) as Ask
       if ((m.t === 'finish' && m.run === 'stuck') || (m.t === 'go' && deaf-- > 0)) return ws.close()
       heard.push(m)
+      if (m.t === 'join' || m.t === 'link') {
+        const linked = m.t === 'link'
+        if (!linked) await held
+        ws.send(JSON.stringify({ t: 'welcome', nick: linked ? '이어온이' : '먼저온이', token: '', code: linked ? '' : 'OLDOLDOL', best: {}, next: [], map: RULES, waiting: 0, boards: {}, phase: 'open', now: Date.now() }))
+        return ws.close()
+      }
       ws.send(JSON.stringify(m.t === 'finish' ? { t: 'result', run: m.run } : { t: 'ok' }))
       ws.close()
     },
@@ -80,4 +88,16 @@ test('a run still waiting when the browser goes on as someone else goes out unde
   await net.sendKept((r, mine) => from.push([r.run, mine]), () => {}, 0)
   expect(from).toEqual([['mine-then', false], ['mine-now', true]])
   expect(heard.flatMap(m => (m.t === 'finish' && m.run.startsWith('mine-') ? [m.token] : []))).toEqual(['before', 'after'])
+})
+
+test('an answer about the player before does not undo going on as someone else', async () => {
+  const b = { textContent: '' }, el = { hidden: true, textContent: '', querySelector: () => b, replaceChildren() {}, append() {} }
+  Object.assign(globalThis, { document: { getElementById: () => el, createElement: () => ({ append() {} }) } })
+  net.slot('unsent').set('[]')
+  const { Records } = await import('../src/kart/records'), r = new Records('campus', () => {}), early = r.join('먼저온이', true)
+  expect(await r.link('newc 0de2')).toBe('')
+  release()
+  await early
+  expect([r.name, b.textContent, net.slot('code').get()]).toEqual(['이어온이', 'NEWC 0DE2', 'NEWC0DE2'])
+  Reflect.deleteProperty(globalThis, 'document')
 })

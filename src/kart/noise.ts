@@ -63,9 +63,6 @@ export class Motor {
   hop() { this.blip(210, 330, 0.09, 0.08, 'triangle') }
   bump(v: number) { this.blip(130, 45, 0.18, Math.min(0.4, 0.08 + v * 0.02), 'triangle') }
   land(v: number) { this.blip(95, 40, 0.16, Math.min(0.35, v * 0.03), 'sine') }
-  pick() { this.blip(700, 1400, 0.1, 0.08, 'triangle') }
-  got() { this.blip(880, 1320, 0.12, 0.1, 'square'); this.blip(1320, 1760, 0.14, 0.08, 'square', 0.09) }
-  throw(item: string) { this.blip(item === 'magnet' ? 120 : 420, item === 'magnet' ? 480 : 160, 0.28, 0.13, item === 'magnet' ? 'sawtooth' : 'triangle') }
   lap() { [660, 880, 1175].forEach((f, i) => this.blip(f, f, 0.16, 0.1, 'triangle', i * 0.08)) }
   win() { [523, 659, 784, 1046, 784, 1046].forEach((f, i) => this.blip(f, f, 0.24, 0.12, 'triangle', i * 0.12)) }
 }

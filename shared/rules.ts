@@ -12,7 +12,7 @@ export const GRACE_MS = 10 * 60_000
 export const COUNTDOWN_MS = 3_000
 /** A course run ends here, so its trace always fits in one upload. */
 export const MAX_RUN_MS = 10 * 60_000
-export const MAX_TRACE = 100_000
+export const MAX_TRACE = 185_000
 /** A start signal may be this late and still count as proof; it must also arrive before the deadline. */
 export const MAX_AGO_MS = 60_000
 export const DEADLINE_RULE = '1월 3일 23:59까지 골인한 기록만 순위에 들어가요. 신호가 약해 늦게 온 기록은 0시 9분까지 받고, 출발이 확인되지 않으면 운영자가 확인한 뒤 넣어요.'

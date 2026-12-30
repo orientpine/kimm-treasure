@@ -31,7 +31,9 @@ export class Records {
   async join(name: string, again = false) {
     if (name === this.asked) return ''
     if (!token.get()) token.set(newToken())
-    const a = await ask({ t: 'join', nick: name, token: token.get(), ...(again ? { again } : {}) }, 12_000).catch(() => null)
+    const who = token.get(), a = await ask({ t: 'join', nick: name, token: who, ...(again ? { again } : {}) }, 12_000).catch(() => null)
+    // someone else since, by a code typed meanwhile: this answer is about the one before
+    if (who !== token.get()) return ''
     if (!a) return '서버와 연결이 안 돼요. 기록은 이 기기에만 남아요.'
     if (a.t === 'nope') return a.why
     if (a.t !== 'welcome' || !this.take(a)) return ''
