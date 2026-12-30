@@ -187,6 +187,8 @@ test('someone else on the same phone gets a name and a code of their own, and th
   r.fresh()
   expect([r.owner, r.code, net.token.get() === 'M'.repeat(24)]).toEqual(['', '', false])
   expect(JSON.parse(net.slot('codes-before').get())).toEqual([{ nick: '주인', code: 'MINEMINE' }])
+  // the owner takes the phone back: the code is still at hand
+  expect([r.codeOf('주인'), r.codeOf('남')]).toEqual(['MINEMINE', ''])
   Reflect.deleteProperty(globalThis, 'document')
 })
 
@@ -214,11 +216,18 @@ test('after the contest the page says it is over, and tells the first three what
   Object.assign(globalThis, { document: { getElementById: get, createElement: el } })
   net.slot('unsent').set('[]'); net.slot('code').set('MINEMINE'); net.slot('place').set(''); net.slot('board').set('')
   ranking = Array.from({ length: 12 }, (_, i) => ({ nick: `사람${i + 1}`, ms: 80_000 + i * 1000 }))
-  const { Records } = await import('../src/kart/records'), said = async (nick: string, state: string, open = 0) => { phase = state; pending = open; net.slot('nick').set(nick); const r = new Records('campus', () => {}); await r.poll(); return get('aim').textContent }
+  const { Records } = await import('../src/kart/records'), said = async (nick: string, state: string, open = 0) => { phase = state; pending = open; net.slot('nick').set(nick); const r = new Records('campus', () => {}); await r.poll(); won = r.won; return get('aim').textContent }
+  let won = false
   expect(await said('사람2', 'final')).toMatch(/최종 2위.*1월 7일까지 확인 코드/)
+  expect(won).toBe(true)
   expect(await said('사람12', 'final')).toMatch(/최종 12위예요.*안 올라가요/)
+  // a friend who used this phone before came third
+  net.slot('codes-before').set(JSON.stringify([{ nick: '사람3', code: 'FRNDCODE' }]))
+  expect(await said('사람12', 'final')).toMatch(/사람3도 최종 3위예요.*FRND CODE/)
+  net.slot('codes-before').set('')
   // while late runs are still looked at, nobody is told a final place
   expect(await said('사람2', 'final', 1)).not.toContain('최종')
+  expect(won).toBe(false)
   expect(await said('사람2', 'settling')).toContain('마감됐어요')
   // third once, overtaken or thrown out since: the place this phone remembers is no final place
   net.slot('place').set(JSON.stringify({ map: RULES, nick: '옛셋째', rank: 3, ms: 82_000 }))
@@ -230,7 +239,7 @@ test('after the contest the page says it is over, and tells the first three what
   // a phone whose clock runs ahead does not end the contest by itself
   phase = 'open'; pending = 0; net.slot('place').set(''); setSystemTime(new Date(DEADLINE + 60_000)); made.clear()
   const fast = new Records('campus', () => {})
-  expect(get('aim').textContent).not.toContain('마감')
+  expect(get('aim').textContent + get('due').textContent).not.toMatch(/마감됐|늦게 오는|남았어요/)
   await fast.poll()
   expect(get('aim').textContent).not.toContain('마감')
   setSystemTime(new Date(DEADLINE - 864e5))
