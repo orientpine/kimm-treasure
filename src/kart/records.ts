@@ -23,16 +23,20 @@ export class Records {
   private joined = ''; private asked = ''
   private hear = new Map<string, (o: Outcome | string) => void>()
   stale = false
+  /** Whether a board has ever arrived, and whether the last try for one failed: an unknown board is not an empty one. */
+  private heard = false; private missed = false
 
   constructor(private mode: string, private outdated: () => void) { this.show() }
 
   private take(s: Standing) {
     if (s.map !== RULES) { this.stale = true; this.outdated(); return false }
-    this.boards = s.boards; this.skew = s.now - Date.now(); this.phase = s.phase; this.waiting = s.waiting; this.show()
+    this.heard = true; this.boards = s.boards; this.skew = s.now - Date.now(); this.phase = s.phase; this.waiting = s.waiting; this.show()
     return true
   }
   get closed() { return this.phase !== 'open' || Date.now() + this.skew >= DEADLINE }
   get name() { return this.joined }
+  /** Seconds between my best and the next one above it, or '' at the top, off the board or level with it. */
+  get ahead() { const rows = this.boards[this.mode] ?? [], i = rows.findIndex(r => r.nick === this.joined), s = i > 0 ? ((rows[i].ms ?? 0) - (rows[i - 1].ms ?? 0)) / 1000 : 0; return s > 0 ? s.toFixed(2) : '' }
 
   /** Gets a nickname on the boards. again: only picks up where this browser was, under whatever name that player has now. Returns why not, or ''. */
   async join(name: string, again = false) {
@@ -70,7 +74,7 @@ export class Records {
     for (const t of a.next) this.tickets.set(t.mode, t)
     this.show(); void this.flush()
   }
-  async poll() { const a = await ask({ t: 'boards' }, 5000).catch(() => null); if (a?.t === 'boards') this.take(a); if (unsent()) void this.flush() }
+  async poll() { const a = await ask({ t: 'boards' }, 5000).catch(() => null); if (a?.t === 'boards') this.take(a); else { this.missed = true; this.show() } if (unsent()) void this.flush() }
 
   /** A ticket for this start, or null for a run that stays off the boards. */
   start(name: string, mode: string, startsAt: number) {
@@ -96,8 +100,8 @@ export class Records {
 
   private show() {
     const rows: Row[] = this.boards[this.mode] ?? []
-    $('board').replaceChildren(...(rows.length ? rows.map((r, i) => { const li = document.createElement('li'); if (r.nick === this.joined) li.className = 'me'; li.append(`${i + 1}위 `, Object.assign(document.createElement('b'), { textContent: r.nick }), Object.assign(document.createElement('small'), { textContent: MACHINES[r.kind ?? -1]?.name ?? '' }), Object.assign(document.createElement('span'), { textContent: secs(r.ms ?? 0) })); return li }) : [Object.assign(document.createElement('li'), { textContent: '아직 기록이 없어요. 첫 1등을 노려 봐요!' })]))
+    $('board').replaceChildren(...(rows.length ? rows.map((r, i) => { const li = document.createElement('li'); if (r.nick === this.joined) li.className = 'me'; li.append(`${i + 1}위 `, Object.assign(document.createElement('b'), { textContent: r.nick }), Object.assign(document.createElement('small'), { textContent: MACHINES[r.kind ?? -1]?.name ?? '' }), Object.assign(document.createElement('span'), { textContent: secs(r.ms ?? 0) })); return li }) : [Object.assign(document.createElement('li'), { textContent: this.heard ? '아직 기록이 없어요. 첫 1등을 노려 봐요!' : this.missed ? '순위를 아직 못 받았어요. 저절로 다시 받아 봐요.' : '순위를 받는 중이에요…' })]))
     const left = DEADLINE - Date.now() - this.skew, d = Math.floor(left / 864e5), h = Math.floor(left / 36e5) % 24
-    $('due').textContent = this.phase === 'final' ? (this.waiting ? '대회가 끝났어요. 확인 중인 기록이 있어요.' : '대회가 끝났어요.') : this.closed ? '마감됐어요. 늦게 오는 기록을 0시 9분까지 모아요.' : `1월 3일 23:59 마감(${d ? `${d}일 ` : ''}${h}시간 남음). 가장 빠른 기록 하나로 겨뤄요.`
+    $('due').textContent = this.phase === 'final' ? (this.waiting ? '대회가 끝났어요. 확인 중인 기록이 있어요.' : '대회가 끝났어요.') : this.closed ? '마감됐어요. 늦게 오는 기록을 0시 9분까지 모아요.' : `마감까지 ${d ? `${d}일 ` : ''}${h}시간 남았어요. 가장 빠른 기록 하나로 겨뤄요.`
   }
 }

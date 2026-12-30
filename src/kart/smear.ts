@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { LOOK } from './look'
 
 /** Smears the edges of a finished picture away from where the road leads. At 30 pictures a second whatever passes close by jumps a long way between two of them; smeared along its way it reads as motion. The machine and the road ahead stay sharp. */
 export class Smear {
@@ -23,10 +24,11 @@ export class Smear {
   }
   /** far: how much of the way to the edge things travel while a picture stands still. */
   draw(renderer: THREE.WebGLRenderer, far: number) {
+    if (!LOOK.smear) return
     renderer.getDrawingBufferSize(this.size)
     if (!this.shot || this.shot.image.width !== this.size.x || this.shot.image.height !== this.size.y) { this.shot?.dispose(); this.shot = new THREE.FramebufferTexture(this.size.x, this.size.y); this.shot.minFilter = this.shot.magFilter = THREE.LinearFilter; this.material.uniforms.shot.value = this.shot }
     renderer.copyFramebufferToTexture(this.shot)
-    this.material.uniforms.far.value = far
+    this.material.uniforms.far.value = far * LOOK.smear
     const { autoClear } = renderer
     renderer.autoClear = renderer.info.autoReset = false
     renderer.render(this.stage, this.eye)

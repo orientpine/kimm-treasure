@@ -56,7 +56,7 @@ export const unpackInputs = (b: Uint8Array): { from: number; list: Input[] } | n
 }
 
 /** Everything about a machine that its next step depends on, in the order it is sent. */
-const NUMBERS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'a', 'charge', 'slid', 'yaw', 'loose', 'boost', 'kick', 'air', 'wasX', 'wasZ', 'safeX', 'safeZ', 'safeA', 'still'] as const satisfies readonly (keyof Kart)[]
+const NUMBERS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'a', 'charge', 'slid', 'yaw', 'loose', 'boost', 'kick', 'held', 'worth', 'flow', 'air', 'wasX', 'wasZ', 'safeX', 'safeZ', 'safeA', 'still'] as const satisfies readonly (keyof Kart)[]
 const EACH = 8 + NUMBERS.length * 4
 export type Told = { id: number; home: number; k: Kart; input: Input }
 /** How all machines stand after a tick, on one page. */

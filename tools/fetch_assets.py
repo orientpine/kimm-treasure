@@ -25,6 +25,7 @@ def leaf(item):
     c.save(f'{raw}/leaf_{name}.webp', quality=82, method=6); return name, keys, c.size
 def sky(_):
     k = 'kloofendal_48d_partly_cloudy_puresky'; f = files(k)
+    # the game reads sky.light: afterwards run tools/halve_hdr.ts and then tools/pack_sky.ts
     open(f'{out}/tex/sky.hdr', 'wb').write(get(f['hdri']['1k']['hdr']['url']))
     Image.MAX_IMAGE_PIXELS = None
     img(f['tonemapped']['url']).convert('RGB').resize((4096, 2048), Image.LANCZOS).save(f'{out}/tex/sky.webp', quality=82, method=6); return 'sky', list(f)
