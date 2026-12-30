@@ -99,8 +99,11 @@ const setup = () => {
   camA = race.k.a; camY = race.k.y; rear = 0; round = false
 }
 
-let noteTimer = 0
-const say = (text: string, ms = 1100) => { const n = $('note'); n.textContent = text; n.className = 'on'; clearTimeout(noteTimer); noteTimer = window.setTimeout(() => { n.className = '' }, ms) }
+/** Ticks a note still stays: it goes by the clock of the race, not by the clock on the wall. */
+let noteLeft = 0
+/** Which race was last told that it touches the edge of the campus, and at which tick. */
+let edged: { race?: Race; tick: number } = { tick: 0 }
+const say = (text: string, ms = 1100) => { const n = $('note'); n.textContent = text; n.className = 'on'; noteLeft = Math.round(ms / 1000 / TICK) }
 const clock = (t: number) => { const s = t * TICK, m = Math.floor(s / 60); return `${m}:${(s - m * 60).toFixed(2).padStart(5, '0')}` }
 const buzz = (ms: number) => { navigator.vibrate?.(ms) }
 
@@ -189,7 +192,7 @@ const practise = (then: () => void) => {
 const quit = () => { perf?.send(); if (practice) stopTeaching(); goAt = 0; running = false; over = false; ticket = null; motor?.quiet(); $('big').textContent = ''; $('teach').hidden = $('hud').hidden = $('touch').hidden = $('quit').hidden = $('back').hidden = $('fire').hidden = true; $('menu').hidden = false; $('again').hidden = !saved('knows3', ''); $('note').className = ''; setup(); governor.probe(); void records.poll() }
 
 const finish = () => {
-  perf?.send(); over = true; motor?.win(); $('quit').hidden = $('back').hidden = true; party = 150
+  perf?.send(); over = true; motor?.win(); $('quit').hidden = $('back').hidden = $('fire').hidden = $('touch').hidden = true; party = 150
   const t = race.done, old = Number(saved(own('best'), '0')), record = !old || t < old, sending = ticket !== null, ahead = ghost && !ghost.race.done
   $('big').textContent = ahead ? '이겼다!' : '완주!'
   if (record) { save(own('best'), String(t)); save(own('tape'), writeRun({ kind: race.kind, tape })) }
@@ -209,6 +212,7 @@ const finish = () => {
 
 /** One sixtieth of a second of the race; drawing may happen more or less often than this. */
 const tick = (at: number) => {
+  if (noteLeft > 0 && --noteLeft === 0) $('note').className = ''
   mine.keep()
   ghost?.avatar.keep()
   if (waiting > 0) {
@@ -237,7 +241,8 @@ const tick = (at: number) => {
   if (k.lap > lap) perf?.mark('stop')
   if (k.spark) perf?.mark('boost')
   if (k.lap > lap && !race.done && !practice) { motor?.lap(); buzz(20); say(`${STOPS[lap].name} 통과!${k.lap === HOME ? ' 이제 정문으로!' : ''}`, 1500) }
-  if (k.edge && race.tick % 90 === 0) say('캠퍼스 밖이에요. 안으로 돌아가요', 1200)
+  // said at the first touch, and not again for a second and a half
+  if (k.edge && (edged.race !== race || race.tick - edged.tick >= 90)) { edged = { race, tick: race.tick }; say('캠퍼스 밖이에요. 안으로 돌아가요', 1200) }
   // gas on and going nowhere: say how to get out
   lost = input.gas && speedOf(k) < 1.5 && k.still <= 0 && !over ? lost + 1 : 0
   $('back').classList.toggle('call', lost > 60)
@@ -262,15 +267,17 @@ const follow = (g: NonNullable<typeof ghost>) => {
 }
 const PAPER = [[1, 0.8, 0.1], [0.95, 0.25, 0.2], [0.2, 0.55, 1], [0.3, 0.8, 0.4], [1, 1, 1]] as const
 let party = 0
-let stocked = -1, heading = '', drawn = 0, sped = -1, lapped = -1
+let stocked = -1, heading = '', drawn = 0, sped = -1, lapped = -1, gapped = '', fared = ''
 /** Turns the arrow towards a spot on the ground, as seen by the camera. */
 const point = (dx: number, dz: number) => { $('needle').style.transform = `rotate(${Math.atan2(dx, -dz) - Math.atan2(Math.cos(camA), Math.sin(camA))}rad)` }
 let round = false
+/** The distance is written only when it reads differently: every write makes a phone lay the row out again. */
+const reach = (m: number) => { const text = `${m}m`; if (text !== fared) { fared = text; $('far').textContent = text } }
 /** The arrow, the name and how far it still is. The arrow points where the beam of light stands; only where houses force a long way round does it show that way instead. */
 const guide = (x: number, z: number) => {
   $('next').hidden = !!practice && !practice.beacon
   if (practice) {
-    if (practice.beacon) { const [bx, bz] = practice.beacon; point(bx - x, bz - z); $('goal').textContent = heading = '빛 기둥'; $('far').textContent = `${Math.round(Math.hypot(bx - x, bz - z))}m` }
+    if (practice.beacon) { const [bx, bz] = practice.beacon; point(bx - x, bz - z); if (heading !== '빛 기둥') $('goal').textContent = heading = '빛 기둥'; reach(Math.round(Math.hypot(bx - x, bz - z))) }
     return
   }
   const next = race.k.lap, s = STOPS[Math.min(next, HOME)], to = ways.aim(x, z, next, 26), sx = s.at[0] - x, sz = s.at[1] - z, road = ways.next(x, z, next), left = Number.isFinite(road) ? road : Math.hypot(sx, sz)
@@ -278,9 +285,9 @@ const guide = (x: number, z: number) => {
   const apart = Math.abs(wrap(Math.atan2(to[0] - x, to[1] - z) - Math.atan2(sx, sz)))
   round = apart > (round ? 0.8 : 1.05)
   point(round ? to[0] - x : sx, round ? to[1] - z : sz)
-  const text = next >= HOME ? `골인: ${s.name}` : `다음: ${s.name}`
+  const text = next >= HOME ? `골인: ${s.name}` : s.name
   if (text !== heading) { heading = text; $('goal').textContent = text }
-  $('far').textContent = `${Math.max(0, Math.round(left / 10) * 10)}m`
+  reach(Math.max(0, Math.round(left / 10) * 10))
 }
 let rear = 0, camA = 0, kick = 0, shake = 0, camY = 0
 
@@ -327,10 +334,10 @@ const draw = (part: number, dt: number) => {
     const c = $('charge'), full = k.charge >= 1
     c.className = full ? 'full' : k.drift && k.slid > 0 ? 'fed' : ''; (c.firstElementChild as HTMLElement).style.width = `${k.charge * 100}%`
     if (k.stock !== stocked) { stocked = k.stock; $('fire').classList.toggle('on', stocked > 0); for (const row of [$('stock'), $('fire').querySelector('em')!]) [...row.children].forEach((b, i) => b.classList.toggle('on', i < stocked)) }
-    $('clock').textContent = clock(race.done || race.tick); if (k.lap !== lapped) { lapped = k.lap; $('lap').textContent = `${Math.min(STOPS.length, k.lap)} / ${STOPS.length} 곳` }
+    $('clock').textContent = clock(race.done || race.tick); if (k.lap !== lapped) { lapped = k.lap; $('lap').lastElementChild!.textContent = `${Math.min(HOME, k.lap)} / ${HOME}` }
     guide(x, z)
     if (Math.round(v * 3.6) !== sped) { sped = Math.round(v * 3.6); $('speed').firstElementChild!.textContent = String(sped) }
-    if (ghost && !race.done) { const d = Math.round(ways.left(ghost.race.k.x, ghost.race.k.z, ghost.race.k.lap) - ways.left(k.x, k.z, k.lap)); if (Number.isFinite(d)) $('gap').textContent = `${ghost.race.nick}보다\n${Math.abs(d)}m ${d < 0 ? '뒤' : '앞'}`; $('gap').classList.toggle('ahead', d >= 0) }
+    if (ghost && !race.done) { const d = Math.round(ways.left(ghost.race.k.x, ghost.race.k.z, ghost.race.k.lap) - ways.left(k.x, k.z, k.lap)), who = `${ghost.race.nick}보다`, far = `${Math.abs(d)}m ${d < 0 ? '뒤' : '앞'}`; if (Number.isFinite(d) && who + far !== gapped) { gapped = who + far; const [name, by] = $('gap').children; name.textContent = who; by.textContent = far; $('gap').classList.toggle('ahead', d >= 0) } }
     if (++drawn % 3 === 0) chart.draw(race, ghost && ghost.race)
     motor?.run(Math.min(1.5, pace), k.drift !== 0, boosting || bursting, air)
     if (waiting === 0 && !over && !document.hidden) motor?.play(k.lap === HOME)
@@ -396,10 +403,12 @@ $('code').addEventListener('input', () => { unsure(); $('moved').textContent = '
 $('join').onclick = async () => { const b = $<HTMLButtonElement>('join'), typed = $<HTMLInputElement>('code').value, left = records.leaving(typed)
   if (left && sure !== typed) { sure = typed; b.textContent = '바꾸기'; $('moved').textContent = `지금은 ${left.nick}(코드 ${left.code})예요. 바꿔도 이 코드는 확인 코드 칸에 남아요. 맞으면 한 번 더 눌러 주세요.`; return }
   unsure(); b.disabled = go.disabled = true; const why = await records.link(typed); b.disabled = go.disabled = false; $('moved').textContent = why; if (!why) { const n = records.name; $<HTMLInputElement>('nick').value = n; save('nick', n); $('moved').textContent = `이제 ${n} 이름으로 달려요.` } }
-const label = () => { $('mute').textContent = soundOn() ? '소리 끄기' : '소리 켜기' }
-$('mute').onclick = () => { toggleSound(); label() }; label()
+const label = () => { $('mute').textContent = soundOn() ? '소리 끄기' : '소리 켜기'; $('hush').setAttribute('aria-pressed', String(soundOn())) }
+const hush = () => { toggleSound(); label() }
+$('mute').onclick = hush; label()
 // while the other thumb steers, a second finger makes no click
 $('back').addEventListener('touchstart', e => { e.preventDefault(); controls.back() }, { passive: false }); $('back').onclick = () => controls.back(); $('back').addEventListener('mousedown', e => e.preventDefault())
+$('hush').addEventListener('touchstart', e => { e.preventDefault(); hush() }, { passive: false }); $('hush').onclick = hush; $('hush').addEventListener('mousedown', e => e.preventDefault())
 const skip = () => { if (practice) teach(practice, STEPS.length) }
 $('skip').addEventListener('touchstart', e => { e.preventDefault(); skip() }, { passive: false }); $('skip').onclick = skip; $('skip').addEventListener('mousedown', e => e.preventDefault())
 $('again').onclick = () => { if (go.disabled) return; save('knows3', ''); void begin() }
