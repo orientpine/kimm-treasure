@@ -30,7 +30,7 @@ export const trackOf = (p: Plan) => ({ start: p.start, stops: p.stops, laid: lay
 export type Say =
   | { t: 'open'; nick: string; kind: number }
   | { t: 'enter'; room: string; nick: string; kind: number }
-  | { t: 'back'; key: string }
+  | { t: 'back'; key: string; set?: Extract<Say, { t: 'set' }> }
   | { t: 'set'; nick: string; kind: number; ready: boolean }
   | { t: 'ping'; at: number }
   | { t: 'bye' }

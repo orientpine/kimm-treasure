@@ -216,3 +216,31 @@ test('rooms that were opened and left do not keep anybody from opening one; room
   const all = Array.from({ length: 60 }, open)
   expect(all.at(-1)!.no()).toContain('다 찼어요')
 })
+
+test('whoever was ready and looks into another app is still counted when back, and nobody has to press again', () => {
+  const { friends, duels, phone } = setup(), [a, b] = friends(2), key = a.room().key
+  a.say({ t: 'set', nick: '가온', kind: 0, ready: true }); duels.leave(a.line)
+  b.say({ t: 'set', nick: '나래', kind: 1, ready: true })
+  expect(b.room().go).toBe(0)
+  const again = phone(); again.say({ t: 'back', key })
+  expect(again.room().go).toBeGreaterThan(0)
+  expect(again.last('plan')).toBeDefined()
+})
+
+test('a machine picked while the line was down is the one raced with, and taking back being ready holds', () => {
+  const { friends, duels, phone } = setup(), [a, b] = friends(2), key = a.room().key
+  a.say({ t: 'set', nick: '가온', kind: 0, ready: true }); duels.leave(a.line)
+  b.say({ t: 'set', nick: '나래', kind: 1, ready: true })
+  const again = phone(); again.say({ t: 'back', key, set: { t: 'set', nick: '가온', kind: 5, ready: false } })
+  expect([again.room().go, again.mine().kind, again.mine().ready]).toEqual([0, 5, false])
+  again.say({ t: 'set', nick: '가온', kind: 5, ready: true })
+  expect(again.last('plan')!.riders.find(r => r.id === again.room().you)!.kind).toBe(5)
+})
+
+test('a race whose friends are all cut off for a moment is not cleared away for a new room', () => {
+  const { friends, ready, duels, phone, pass } = setup(), pair = friends(2), code = pair[0].room().code
+  ready(pair); pass(LEAD_MS + 1000)
+  for (const p of pair) duels.leave(p.line)
+  for (let i = 0; i < 60; i++) { const p = phone(); p.say({ t: 'open', nick: '가온', kind: 0 }); duels.leave(p.line) }
+  expect(duels.rooms.has(code)).toBe(true)
+})
