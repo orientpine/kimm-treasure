@@ -6,14 +6,25 @@ const mix = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k]
 const paint = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.12, clearcoat: 0.7, clearcoatRoughness: 0.25 })
 const rubber = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })
 
-export const NAMES = ['굴착기', '트랙터', '지게차', '네 발 로봇'] as const
 export const COLOURS: RGB[] = [[1, 0.6, 0.02], [0.86, 0.09, 0.06], [0.06, 0.32, 0.86], [0.07, 0.6, 0.27], [0.95, 0.95, 0.93], [0.62, 0.16, 0.78], [0.02, 0.66, 0.72], [1, 0.36, 0.56]]
 
 /** What a machine is doing this frame. go: metres covered since the last one; lift: up in the air; jab: 0 to 1 right after a launch. */
-export type Pose = { go: number; pace: number; steer: number; drift: number; air: boolean; boost: boolean; squash: number; time: number; dt: number }
+export type Pose = { go: number; pace: number; steer: number; drift: number; air: boolean; boost: boolean; squash: number; time: number; dt: number
+  /** On the dirt road, the grass, or just down from a jump. */
+  rough: boolean
+  /** Pushed on by the burst after a drift. */
+  leap: boolean
+  /** An arm swinging at what was hit: -1 to the left, 1 to the right, fading to 0. */
+  swing?: number }
 /** A machine to drive: nose along +x, about 2 m long, standing on y = 0. body tilts, the rest stays level. */
-export type Machine = { root: THREE.Group; body: THREE.Group; pose: (p: Pose) => void }
+export type Machine = { root: THREE.Group; body: THREE.Group; pose: (p: Pose) => void
+  /** What it leaves behind: tyre marks and dust unless said; a blue magnetic field; clean air in place of dust. */
+  trail?: 'field' | 'clean'
+  /** Size of its booster flame, where the usual one would hide what is worth seeing. */
+  flame?: number }
 
+/** Marks a shape as used by more than one machine, so that taking one away leaves it be. */
+export const keep = <T extends THREE.BufferGeometry>(g: T) => { g.userData.shared = true; return g }
 const mesh = (m: Mesher, mat: THREE.Material = paint, shadow = true) => { const o = new THREE.Mesh(m.geometry(), mat); o.castShadow = shadow; o.receiveShadow = true; return o }
 const rod = (m: Mesher, a: V3, b: V3, w: number, c: RGB) => {
   const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = d.clone().normalize(), u = new THREE.Vector3(0, 0, 1).cross(n); if (u.lengthSq() < 1e-4) u.set(0, 1, 0); u.normalize()
@@ -74,7 +85,7 @@ const wheel = (r: number, w: number, hub: RGB, lugs = 0.05) => {
       }
     }
     for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const a = (i / 6) * Math.PI * 2; m.box(Math.cos(a) * r * 0.32, Math.sin(a) * r * 0.32 - r * 0.035, s * w * 0.36, r * 0.07, r * 0.07, w * 0.1, 0, mix(hub, 0.3)) }
-    wheels.set(key, g = m.geometry())
+    wheels.set(key, g = keep(m.geometry()))
   }
   const o = new THREE.Mesh(g, rubber), pivot = new THREE.Group()
   o.castShadow = true; pivot.add(o)
@@ -99,15 +110,16 @@ const crawler = () => {
       const band = (p: number[], q: number[], h: number, col: RGB, wide: number) => { const n: V3 = [(p[2] + q[2]) / 2, (p[3] + q[3]) / 2, 0]; m.quad([[p[0] + p[2] * h, p[1] + p[3] * h, -wide], [q[0] + q[2] * h, q[1] + q[3] * h, -wide], [q[0] + q[2] * h, q[1] + q[3] * h, wide], [p[0] + p[2] * h, p[1] + p[3] * h, wide]], n, UV, col); for (const s of [-1, 1]) m.quad([[p[0] + p[2] * h, p[1] + p[3] * h, s * wide], [q[0] + q[2] * h, q[1] + q[3] * h, s * wide], [q[0] - q[2] * 0.05, q[1] - q[3] * 0.05, s * wide], [p[0] - p[2] * 0.05, p[1] - p[3] * 0.05, s * wide]], [0, 0, s], UV, col) }
       band(a, b, 0.045, [0.16, 0.16, 0.175], w / 2); band(b, c, 0.005, [0.03, 0.03, 0.035], w / 2 - 0.02)
     }
-    return m.geometry()
+    return keep(m.geometry())
   })
   const o = new THREE.Mesh(belts[0], rubber); o.castShadow = true
   let gone = Math.random()
   return { o, run: (go: number) => { gone += go; o.geometry = belts![Math.floor((((gone / (long / plates)) % 1) + 1) * BELTS) % BELTS] } }
 }
-const axles = (root: THREE.Group, at: [number, number, number, number, number][], hub: RGB) => {
+/** rear: it steers with the wheels at the back, which turn the other way and much further. */
+const axles = (root: THREE.Group, at: [number, number, number, number, number][], hub: RGB, rear = false) => {
   const ws = at.map(([x, z, r, w, lugs]) => { const q = wheel(r, w, hub, lugs); q.pivot.position.set(x, r, z); root.add(q.pivot); return q })
-  return (p: Pose) => { for (const [i, q] of ws.entries()) { q.o.rotation.z -= p.go / q.r; if (i < 2) q.pivot.rotation.y += ((-p.steer * 0.5 + p.drift * 0.35) - q.pivot.rotation.y) * Math.min(1, p.dt * 14) } }
+  return (p: Pose) => { for (const [i, q] of ws.entries()) { q.o.rotation.z -= p.go / q.r; if (i < 2 !== rear) q.pivot.rotation.y += ((-p.steer * 0.5 + p.drift * 0.35) * (rear ? -2.2 : 1) - q.pivot.rotation.y) * Math.min(1, p.dt * 14) } }
 }
 const VEST: RGB = [1, 0.34, 0.03], SKIN: RGB = [0.86, 0.62, 0.45], CLOTH: RGB = [0.07, 0.11, 0.24]
 /** Whoever drives: vest with a bright stripe, hard hat, both hands on something, legs forward. */
@@ -146,7 +158,7 @@ const excavator = (c: RGB): Machine => {
   for (const z of [-0.24, -0.08, 0.08, 0.24]) hull(a, [[1.28, 0.98], [1.42, 1.0], [1.34, 0.84]], z, 0.08, [0.88, 0.88, 0.84], 0.015)
   arm.add(mesh(a)); arm.position.set(0.42, 0.84, 0.32); body.add(mesh(m), arm); root.add(mesh(under), body)
   const run = [-1, 1].map(s => { const t = crawler(); t.o.position.z = s * 0.5; root.add(t.o); return t })
-  return { root, body, pose: p => { run[0].run(p.go * (1 + p.steer * 0.25)); run[1].run(p.go * (1 - p.steer * 0.25)); const e = Math.min(1, p.dt * 10); arm.rotation.z += ((p.air ? 0.18 : p.boost ? -0.3 : p.squash * -0.3 + Math.sin(p.time * 11) * 0.012) - arm.rotation.z) * e; arm.rotation.y += (-p.steer * 0.25 - arm.rotation.y) * e * 0.5 } }
+  return { root, body, pose: p => { run[0].run(p.go * (1 + p.steer * 0.25)); run[1].run(p.go * (1 - p.steer * 0.25)); const e = Math.min(1, p.dt * 10), s = p.swing ?? 0, hit = Math.abs(s); arm.rotation.z += ((p.air ? 0.18 : p.boost ? -0.3 : p.squash * -0.3 + Math.sin(p.time * 11) * 0.012) - hit * 0.5 - arm.rotation.z) * Math.min(1, e * (1 + hit * 3)); arm.rotation.y += (-p.steer * 0.25 - s * 1.1 - arm.rotation.y) * Math.min(1, e * (0.5 + hit * 3)) } }
 }
 
 const tractor = (c: RGB): Machine => {
@@ -179,7 +191,7 @@ const forklift = (c: RGB): Machine => {
   for (const y of [0, 0.5]) slab(f, 0.02, y, 0, 0.08, 0.12, 0.88, STEEL, 0.02); for (const z of [-0.36, -0.12, 0.12, 0.36]) slab(f, 0.03, 0.08, z, 0.05, 0.92, 0.05, STEEL, 0.012); slab(f, 0.03, 0.96, 0, 0.06, 0.06, 0.8, STEEL, 0.015)
   for (const s of [-1, 1]) hull(f, [[0.04, 0], [0.92, 0.0], [0.94, 0.02], [0.14, 0.07], [0.13, 0.52], [0.05, 0.52]], s * 0.26, 0.14, mix(STEEL, 0.8), 0.012)
   forks.add(mesh(f)); forks.position.set(0.77, 0.26, 0); body.add(mesh(m), forks); root.add(body)
-  const roll = axles(root, [[0.5, -0.54, 0.32, 0.26, 0.03], [0.5, 0.54, 0.32, 0.26, 0.03], [-0.64, -0.54, 0.29, 0.24, 0.03], [-0.64, 0.54, 0.29, 0.24, 0.03]], [0.92, 0.92, 0.9])
+  const roll = axles(root, [[0.5, -0.54, 0.32, 0.26, 0.03], [0.5, 0.54, 0.32, 0.26, 0.03], [-0.64, -0.54, 0.29, 0.24, 0.03], [-0.64, 0.54, 0.29, 0.24, 0.03]], [0.92, 0.92, 0.9], true)
   return { root, body, pose: p => { roll(p); forks.position.y += ((p.air ? 1.0 : p.boost ? 0.62 : 0.24 + p.squash * 0.05) - forks.position.y) * Math.min(1, p.dt * 7) } }
 }
 
@@ -200,17 +212,127 @@ const walker = (c: RGB): Machine => {
     knee.position.set(-0.14, -0.38, 0); knee.add(mesh(low)); hip.position.set(x, 0.84, s * 0.4); hip.add(mesh(up), knee); root.add(hip)
     return { hip, knee, phase }
   })
-  let run = 0
+  let run = 0, leap = 0
   return { root, body, pose: p => {
     run += p.go / 1.9
+    // it kicks off with all four and hangs in the air for as long as the burst lasts
+    leap += ((p.leap ? 1 : 0) - leap) * Math.min(1, p.dt * 10); body.position.y += leap * 0.34
     const e = Math.min(1, p.dt * 18), stride = Math.min(1, p.pace * 1.4)
     body.position.y += Math.abs(Math.sin(run * Math.PI)) * 0.05 * stride
     for (const l of legs) {
-      const a = (run + l.phase) * Math.PI * 2, swing = p.air ? 0.7 : Math.sin(a) * 0.62 * stride, bend = p.air ? -0.8 : Math.max(0, Math.cos(a)) * -0.85 * stride
+      const a = (run + l.phase) * Math.PI * 2, up = p.air || p.leap, swing = up ? (l.hip.position.x > 0 ? 1.15 : -0.95) : Math.sin(a) * 0.62 * stride, bend = up ? -0.35 : Math.max(0, Math.cos(a)) * -0.85 * stride
       l.hip.rotation.z += (swing - l.hip.rotation.z) * e; l.knee.rotation.z += (bend - l.knee.rotation.z) * e
       l.hip.rotation.y += (-p.steer * 0.25 + p.drift * 0.2 - l.hip.rotation.y) * e
     }
   } }
 }
 
-export const build = (kind: number, colour: number): Machine => [excavator, tractor, forklift, walker][kind % 4](COLOURS[colour % COLOURS.length])
+const WHITE: RGB = [0.9, 0.92, 0.95], FIELD: RGB = [0.2, 0.95, 2.1], GLASS: RGB = [0.03, 0.05, 0.08]
+
+const maglev = (c: RGB): Machine => {
+  const root = new THREE.Group(), body = new THREE.Group(), m = new Mesher()
+  hull(m, [[-1.1, 0.34], [1.0, 0.34], [1.14, 0.48], [1.13, 0.74], [0.9, 1.36], [0.72, 1.52], [-0.94, 1.52], [-1.1, 1.4]], 0, 1.12, WHITE, 0.1)
+  hull(m, [[1.12, 0.8], [1.155, 0.8], [0.945, 1.36], [0.9, 1.36]], 0, 0.88, GLASS, 0.02)
+  for (const s of [-1, 1]) {
+    hull(m, [[-1.0, 0.92], [0.92, 0.92], [0.74, 1.3], [-1.0, 1.3]], s * 0.555, 0.03, GLASS, 0.01); for (const x of [-0.62, -0.08, 0.44]) slab(m, x, 0.62, s * 0.565, 0.05, 0.72, 0.03, WHITE, 0.012)
+    hull(m, [[-1.09, 0.5], [1.1, 0.5], [1.13, 0.6], [1.1, 0.68], [-1.09, 0.68]], s * 0.556, 0.03, c, 0.01)
+    // the skirt that reaches round the rail, with its magnets lit
+    hull(m, [[-1.0, 0.12], [0.98, 0.12], [1.06, 0.24], [1.0, 0.36], [-1.0, 0.36]], s * 0.44, 0.24, mix(STEEL, 0.5), 0.04); slab(m, 0, 0.085, s * 0.44, 1.9, 0.045, 0.2, FIELD, 0.015); for (let i = 0; i < 5; i++) slab(m, -0.76 + i * 0.38, 0.18, s * 0.57, 0.26, 0.09, 0.03, FIELD, 0.01)
+    dial(m, 1.135, 0.56, s * 0.38, 0.075, 1, LAMP); slab(m, -1.11, 0.74, s * 0.4, 0.04, 0.09, 0.22, REAR, 0.015)
+  }
+  hull(m, [[-1.13, 0.94], [-1.1, 0.94], [-1.1, 1.32], [-1.13, 1.32]], 0, 0.78, GLASS, 0.012); slab(m, -1.115, 0.5, 0, 0.03, 0.12, 0.96, c, 0.01); slab(m, 0.98, 1.38, 0, 0.12, 0.09, 0.5, c, 0.03)
+  for (const x of [-0.55, 0.22]) { slab(m, x, 1.51, 0, 0.5, 0.1, 0.66, mix(STEEL, 1.2), 0.03); for (let i = 0; i < 4; i++) slab(m, x - 0.15 + i * 0.1, 1.6, 0, 0.04, 0.02, 0.5, DARK, 0.006) }
+  body.add(mesh(m)); root.add(body)
+  let lift = 0.1
+  return { root, body, trail: 'field', pose: p => { lift += ((p.boost ? 0.2 : 0.1) - lift) * Math.min(1, p.dt * 6); body.position.y += lift + Math.sin(p.time * 3.1) * 0.02 } }
+}
+
+const humanoid = (c: RGB): Machine => {
+  const root = new THREE.Group(), body = new THREE.Group(), frame = new THREE.Group(), t = new Mesher(), LIMB: RGB = [0.13, 0.14, 0.17], EYES: RGB = [0.3, 1.5, 2]
+  slab(t, 0, -0.1, 0, 0.25, 0.17, 0.34, LIMB, 0.05); hull(t, [[-0.12, 0.05], [0.1, 0.05], [0.13, 0.14], [0.1, 0.2], [-0.12, 0.2]], 0, 0.26, LIMB, 0.04)
+  hull(t, [[-0.14, 0.17], [0.13, 0.17], [0.2, 0.36], [0.16, 0.56], [-0.12, 0.6], [-0.18, 0.4]], 0, 0.44, WHITE, 0.07); hull(t, [[0.13, 0.24], [0.2, 0.36], [0.18, 0.46], [0.14, 0.46]], 0, 0.3, c, 0.02); dial(t, 0.205, 0.38, 0, 0.055, 1, EYES)
+  slab(t, -0.21, 0.22, 0, 0.12, 0.3, 0.3, c, 0.04); for (const y of [0.29, 0.42]) slab(t, -0.275, y, 0, 0.02, 0.04, 0.2, EYES, 0.006)
+  t.drum(0, 0, 0.58, 0.68, 0.06, 0.06, 10, LIMB); hull(t, [[-0.13, 0.68], [0.09, 0.66], [0.15, 0.74], [0.13, 0.92], [0.02, 0.98], [-0.12, 0.94], [-0.16, 0.8]], 0, 0.27, WHITE, 0.07)
+  hull(t, [[0.1, 0.72], [0.165, 0.75], [0.145, 0.9], [0.08, 0.91]], 0, 0.23, GLASS, 0.03); for (const s of [-1, 1]) { dial(t, 0.162, 0.82, s * 0.055, 0.026, 1, EYES); hull(t, ring(-0.01, 0.82, 0.06), s * 0.14, 0.04, c, 0.01) }
+  const limb = (y: number, z: number, long: number, thick: number, foot: boolean) => {
+    const top = new THREE.Group(), joint = new THREE.Group(), a = new Mesher(), b = new Mesher()
+    hull(a, ring(0, 0, thick * 0.85, 12), 0, thick * 1.5, c, 0.02); hull(a, [[-thick * 0.6, 0], [thick * 0.62, 0], [thick * 0.48, -long], [-thick * 0.45, -long]], 0, thick * 1.05, WHITE, 0.03); hull(a, ring(0, -long, thick * 0.55), 0, thick * 1.2, LIMB, 0.015)
+    hull(b, [[-thick * 0.5, 0], [thick * 0.42, 0], [thick * 0.32, -long], [-thick * 0.3, -long]], 0, thick * 0.9, foot ? WHITE : LIMB, 0.025)
+    if (foot) hull(b, [[-0.09, -long - 0.06], [0.2, -long - 0.06], [0.2, -long - 0.02], [0.06, -long + 0.05], [-0.09, -long + 0.04]], 0, 0.14, c, 0.02); else hull(b, ring(0.01, -long - 0.03, 0.058), 0, 0.09, WHITE, 0.02)
+    joint.position.y = -long; joint.add(mesh(b)); top.position.set(0, y, z); top.add(mesh(a), joint); frame.add(top)
+    return { top, joint }
+  }
+  const legs = [-1, 1].map(s => limb(-0.06, s * 0.12, 0.42, 0.13, true)), arms = [-1, 1].map(s => limb(0.5, s * 0.29, 0.28, 0.095, false))
+  frame.add(mesh(t)); frame.position.y = 0.96; body.add(frame); root.add(body)
+  let run = Math.random()
+  return { root, body, pose: p => {
+    run += p.go / 2.7
+    const e = Math.min(1, p.dt * 16), pace = Math.min(1, p.pace * 1.3), slide = p.drift !== 0 && !p.air, stride = slide ? 0.12 : pace, to = (o: THREE.Object3D, x: number, z: number) => { o.rotation.x += (x - o.rotation.x) * e; o.rotation.z += (z - o.rotation.z) * e }
+    frame.position.y += (0.96 - (slide ? 0.13 : pace * 0.05) + Math.abs(Math.sin(run * Math.PI * 2)) * 0.07 * stride - frame.position.y) * e
+    to(frame, slide ? -p.drift * 0.22 : 0, p.air ? 0.05 : p.boost ? -0.55 : -0.08 - pace * 0.24)
+    for (const i of [0, 1]) {
+      const a = (run + i / 2) * Math.PI * 2, s = i ? 1 : -1, front = slide && s === p.drift
+      // sliding, the inner leg goes ahead and the outer one trails, as on skates
+      to(legs[i].top, slide ? -s * 0.4 : 0, p.air ? (i ? 1.2 : -0.5) : slide ? (front ? 0.95 : -0.35) : Math.sin(a) * 0.95 * stride + 0.22 * pace); to(legs[i].joint, 0, p.air ? -1.1 : slide ? (front ? -0.95 : -0.5) : -0.12 - Math.max(0, Math.cos(a)) * 1.5 * stride)
+      to(arms[i].top, s * (slide || p.air ? -0.95 : -0.12), p.air ? 1.6 : p.boost ? -1.25 : -Math.sin(a) * 1.0 * stride); to(arms[i].joint, 0, p.air || p.boost ? 0.15 : 0.35 + 1.1 * pace)
+    }
+  } }
+}
+
+/** Two wheels made of a chain of blocks held by spokes. Hard they are round; let loose they ripple and settle over the ground. */
+const BLOCKS = 24
+const blockShape = (() => { let g: THREE.BufferGeometry | null = null; return () => { if (!g) { const m = new Mesher(); slab(m, 0, -0.02, 0, 0.135, 0.06, 0.17, [0.09, 0.09, 0.1], 0.018); slab(m, 0, -0.055, 0, 0.1, 0.04, 0.12, [1, 0.5, 0.04], 0.012); g = keep(m.geometry()) } return g } })()
+const spokeShape = (() => { let g: THREE.BufferGeometry | null = null; return () => { if (!g) { const m = new Mesher(); m.box(0.5, -0.5, 0, 1, 1, 1, 0, STEEL); g = keep(m.geometry()) } return g } })()
+const morphing = (c: RGB): Machine => {
+  const root = new THREE.Group(), body = new THREE.Group(), m = new Mesher(), hub = new Mesher(), R = 0.52, Z = 0.6
+  slab(m, -0.02, 0.4, 0, 0.62, 0.2, 0.6, [0.12, 0.13, 0.15], 0.05); slab(m, 0, 0.44, 0, 0.5, 0.1, 0.63, c, 0.03); rod(m, [0, 0.52, -Z], [0, 0.52, Z], 0.1, STEEL)
+  slab(m, 0.02, 0.62, 0, 0.56, 0.1, 0.52, DARK, 0.045); hull(m, [[-0.3, 0.66], [-0.2, 0.66], [-0.28, 1.24], [-0.38, 1.24]], 0, 0.5, DARK, 0.045); hull(m, [[-0.36, 0.86], [-0.32, 0.8], [-0.39, 1.18], [-0.42, 1.18]], 0, 0.38, c, 0.015); driver(m, 0.0, 0.74, 0, c)
+  for (const s of [-1, 1]) {
+    rod(m, [-0.24, 0.66, s * 0.31], [-0.26, 0.98, s * 0.31], 0.05, STEEL); rod(m, [-0.26, 0.98, s * 0.31], [0.3, 0.98, s * 0.31], 0.075, DARK); rod(m, [-0.36, 1.2, s * 0.22], [-0.56, 1.24, s * 0.22], 0.055, DARK)
+    rod(m, [0.28, 0.6, s * 0.17], [0.62, 0.26, s * 0.15], 0.055, STEEL); slab(m, 0.72, 0.2, s * 0.13, 0.24, 0.04, 0.2, DARK, 0.012); rod(m, [-0.24, 0.44, s * 0.2], [-0.66, 0.16, s * 0.2], 0.05, STEEL); hull(m, ring(-0.68, 0.1, 0.08), s * 0.2, 0.06, DARK, 0.015); slab(m, -0.43, 0.92, s * 0.16, 0.03, 0.08, 0.12, REAR, 0.01)
+    hull(hub, ring(0, 0, 0.1, 14), s * Z, 0.2, c, 0.02); hull(hub, ring(0, 0, 0.05, 10), s * Z, 0.24, [0.9, 0.9, 0.88], 0.01)
+  }
+  const middle = mesh(hub, rubber), blocks = new THREE.InstancedMesh(blockShape(), rubber, BLOCKS * 2), spokes = new THREE.InstancedMesh(spokeShape(), rubber, BLOCKS)
+  for (const o of [blocks, spokes]) { o.frustumCulled = false; o.castShadow = true; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage) }
+  body.add(mesh(m)); root.add(body, middle, blocks, spokes)
+  const M = new THREE.Matrix4(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(1, 1, 1), axis = new THREE.Vector3(0, 0, 1), px = new Float32Array(BLOCKS), py = new Float32Array(BLOCKS)
+  let roll = 0, soft = 0, grown = 0
+  return { root, body, flame: 0.4, pose: p => {
+    roll -= p.go / R; soft += ((p.air ? 0.35 : p.rough ? 1 : p.squash) - soft) * Math.min(1, p.dt * 9); grown += ((p.boost && !p.leap ? 1 : 0) - grown) * Math.min(1, p.dt * 11)
+    const y = R * (1 + grown * 0.16) + 0.02 - soft * 0.07; middle.position.y = y; body.position.y += grown * 0.08 - soft * 0.05
+    for (let i = 0; i < BLOCKS; i++) {
+      const a = roll + (i / BLOCKS) * Math.PI * 2, r = R * (1 + soft * (0.1 * Math.sin(a * 4 - p.time * 9) + 0.04 * Math.sin(a * 7 + p.time * 13)) + grown * (0.14 + 0.13 * Math.cos((i / BLOCKS) * Math.PI * 12)))
+      px[i] = Math.cos(a) * r * (1 + soft * 0.05); py[i] = Math.max(0.045, y + Math.sin(a) * r)
+    }
+    for (let i = 0; i < BLOCKS; i++) {
+      const n = (i + 1) % BLOCKS, b = (i + BLOCKS - 1) % BLOCKS; turn.setFromAxisAngle(axis, Math.atan2(py[n] - py[b], px[n] - px[b]) + Math.PI); size.set(1 + grown * 0.35, 1 + grown * 0.5, 1 + grown * 0.7)
+      for (const s of [0, 1]) blocks.setMatrixAt(i * 2 + s, M.compose(at.set(px[i], py[i], s ? Z : -Z), turn, size))
+      if (i % 2) continue
+      const dx = px[i], dy = py[i] - y; turn.setFromAxisAngle(axis, Math.atan2(dy, dx)); size.set(Math.hypot(dx, dy) - 0.05, 0.018, 0.018)
+      for (const s of [0, 1]) spokes.setMatrixAt(i + s, M.compose(at.set(0, y, s ? Z : -Z), turn, size))
+    }
+    blocks.instanceMatrix.needsUpdate = spokes.instanceMatrix.needsUpdate = true
+  } }
+}
+
+const cleaner = (c: RGB): Machine => {
+  const root = new THREE.Group(), body = new THREE.Group(), m = new Mesher(), f = new Mesher(), fan = new THREE.Group(), AIR: RGB = [0.35, 1.5, 1.7]
+  hull(m, [[-1.08, 0.3], [1.0, 0.3], [1.12, 0.44], [1.1, 0.74], [0.98, 0.84], [0.42, 0.92], [-0.98, 0.98], [-1.12, 0.86], [-1.14, 0.44]], 0, 1.16, c, 0.1); slab(m, 0, 0.26, 0, 1.9, 0.1, 1.08, DARK, 0.03)
+  // the grille that takes the dust in
+  hull(m, [[1.06, 0.4], [1.14, 0.44], [1.125, 0.72], [1.06, 0.76]], 0, 0.72, GLASS, 0.02); for (let i = 0; i < 7; i++) slab(m, 1.13, 0.43, -0.3 + i * 0.1, 0.04, 0.29, 0.035, AIR, 0.01)
+  slab(m, -0.22, 0.88, 0, 1.14, 0.08, 0.94, DARK, 0.03); slab(m, -0.2, 0.92, 0, 0.42, 0.12, 0.6, [0.16, 0.17, 0.2], 0.04); hull(m, [[-0.5, 0.94], [-0.38, 0.94], [-0.42, 1.4], [-0.52, 1.4]], 0, 0.54, [0.16, 0.17, 0.2], 0.04); driver(m, -0.16, 0.94, 0, WHITE); helm(m, 0.24, 1.22, 0)
+  for (const s of [-1, 1]) {
+    rod(m, [0.46, 0.92, s * 0.5], [0.16, 1.92, s * 0.44], 0.07, mix(c, 0.7)); rod(m, [-0.86, 0.96, s * 0.5], [-0.76, 1.92, s * 0.44], 0.08, mix(c, 0.7)); dial(m, 1.1, 0.66, s * 0.46, 0.08, 1, LAMP); slab(m, -1.13, 0.72, s * 0.45, 0.05, 0.14, 0.16, REAR, 0.02)
+    for (const x of [-0.66, 0.66]) hull(m, Array.from({ length: 9 }, (_, i): [number, number] => [x + Math.cos((i / 8) * Math.PI) * 0.38, 0.32 + Math.sin((i / 8) * Math.PI) * 0.38]), s * 0.56, 0.08, DARK, 0.015); slab(m, 0, 0.36, s * 0.585, 0.56, 0.07, 0.02, AIR, 0.008)
+  }
+  hull(m, [[-0.86, 1.92], [0.22, 1.92], [0.18, 2.0], [-0.8, 2.02]], 0, 1.02, WHITE, 0.035); hull(m, [[-0.02, 2.0], [0.02, 2.12], [-0.5, 2.34], [-0.86, 2.34], [-0.86, 2.0]], 0, 0.56, WHITE, 0.05); slab(m, -1.14, 0.46, 0, 0.04, 0.12, 0.5, AIR, 0.012)
+  // clean air leaves through the fan at the back of the roof
+  hull(m, [[-0.9, 2.02], [-0.84, 2.02], [-0.84, 2.34], [-0.9, 2.34]], 0, 0.5, GLASS, 0.02); for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2, P = (r: number, b: number): V3 => [0, Math.sin(b) * r, Math.cos(b) * r]; f.quad([P(0.03, a - 0.3), P(0.15, a - 0.28), P(0.15, a + 0.22), P(0.03, a + 0.3)], [-1, 0, 0], UV, AIR) }
+  dial(f, -0.005, 0, 0, 0.04, -1, WHITE); fan.add(mesh(f, rubber, false)); fan.position.set(-0.91, 2.18, 0); body.add(mesh(m), fan); root.add(body)
+  const roll = axles(root, [[0.66, -0.54, 0.31, 0.22, 0.02], [0.66, 0.54, 0.31, 0.22, 0.02], [-0.66, -0.54, 0.31, 0.22, 0.02], [-0.66, 0.54, 0.31, 0.22, 0.02]], [0.86, 0.88, 0.9])
+  return { root, body, trail: 'clean', pose: p => { roll(p); fan.rotation.x += p.dt * (4 + p.pace * 26) } }
+}
+
+/** In the order of MACHINES. */
+const MAKERS = [maglev, humanoid, morphing, cleaner, excavator, tractor, forklift, walker]
+export const build = (kind: number, colour: number): Machine => MAKERS[kind % MAKERS.length](COLOURS[colour % COLOURS.length])

@@ -23,7 +23,9 @@ export class Motor {
   /** For recordings: the same sound as a stream. */
   tap() { const d = this.ctx.createMediaStreamDestination(); this.out.connect(d); return d.stream }
   /** Must be called from a tap, or a phone stays silent. */
-  wake() { void this.ctx.resume() }
+  wake() { if (this.ctx.state !== 'running') void this.ctx.resume() }
+  /** While nobody is looking: the engine would hum on, and drink from the battery. */
+  sleep() { void this.ctx.suspend() }
   /** pace: 0 to 1 of normal top speed, more while boosting. */
   run(pace: number, drifting: boolean, boosting: boolean, flying: boolean) {
     const t = this.ctx.currentTime, on = soundOn() ? 1 : 0, set = (p: AudioParam, v: number, k = 0.06) => p.setTargetAtTime(v, t, k)
@@ -31,7 +33,7 @@ export class Motor {
     set(this.lid.frequency, 380 + pace * 900 + (boosting ? 900 : 0)); set(this.humGain.gain, on * (0.055 + pace * 0.03))
     set(this.skid.gain, on * (drifting && !flying ? 0.1 : 0), 0.04); set(this.wind.gain, on * pace * pace * 0.05); set(this.roar.gain, on * (boosting ? 0.3 : 0), 0.05)
   }
-  /** A light beat made of three waves; quicker in the last lap. bar counts eighth notes. */
+  /** A light beat made of three waves; quicker on the way to the finish. bar counts eighth notes. */
   private beat = 0; private next = 0
   play(hurry: boolean) {
     const t = this.ctx.currentTime, eighth = hurry ? 0.19 : 0.22
@@ -55,13 +57,14 @@ export class Motor {
   }
   count(go: boolean) { this.blip(go ? 990 : 495, go ? 990 : 495, go ? 0.55 : 0.18, 0.12, 'square') }
   charge(l: number) { this.blip(520 + l * 180, 780 + l * 260, 0.12, 0.09, 'square') }
+  /** The gauge has turned into a booster. */
+  ready() { [740, 988, 1480].forEach((f, i) => this.blip(f, f * 1.01, 0.13, 0.09, 'triangle', i * 0.06)) }
+  /** The short burst after a drift. */
+  puff() { this.blip(240, 860, 0.2, 0.12, 'sawtooth'); this.blip(1500, 600, 0.1, 0.05, 'square') }
   launch(l: number) { this.blip(180, 900 + l * 300, 0.35, 0.14, 'sawtooth') }
   hop() { this.blip(210, 330, 0.09, 0.08, 'triangle') }
   bump(v: number) { this.blip(130, 45, 0.18, Math.min(0.4, 0.08 + v * 0.02), 'triangle') }
   land(v: number) { this.blip(95, 40, 0.16, Math.min(0.35, v * 0.03), 'sine') }
-  pick() { this.blip(700, 1400, 0.1, 0.08, 'triangle') }
-  got() { this.blip(880, 1320, 0.12, 0.1, 'square'); this.blip(1320, 1760, 0.14, 0.08, 'square', 0.09) }
-  throw(item: string) { this.blip(item === 'magnet' ? 120 : 420, item === 'magnet' ? 480 : 160, 0.28, 0.13, item === 'magnet' ? 'sawtooth' : 'triangle') }
   lap() { [660, 880, 1175].forEach((f, i) => this.blip(f, f, 0.16, 0.1, 'triangle', i * 0.08)) }
   win() { [523, 659, 784, 1046, 784, 1046].forEach((f, i) => this.blip(f, f, 0.24, 0.12, 'triangle', i * 0.12)) }
 }

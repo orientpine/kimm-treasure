@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { campus, edgeDist, heightAt, inPoly, type Pt } from '../shared/campus'
-import { onCourse } from '../shared/course-clear'
 import { solarCells } from './buildings'
 import { gate } from './gate'
 import type { Textures } from './ground'
@@ -46,6 +45,7 @@ const cars = () => {
   const colors = ['#e9eaea', '#d6d8da', '#1b1d20', '#6b7075', '#23344f', '#8f1d1d'].map(c => new THREE.Color(c))
   const out = [instanced(mergeGeometries([body, roof]), paint, ms), instanced(cabin, new THREE.MeshStandardMaterial({ color: 0x39454d, roughness: 0.05, metalness: 0.85, envMapIntensity: 1.4 }), ms), instanced(wheels.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), ms, false)]
   campus.cars.forEach((c, i) => out[0].setColorAt(i, colors[c[3]]))
+  for (const o of out) o.userData.cars = true
   return out
 }
 
@@ -59,7 +59,7 @@ const street = (tex: Textures) => {
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az)
       while (next < run + L) {
         const t = (next - run) / L, nx = -(bz - az) / L, nz = (bx - ax) / L, x = ax + (bx - ax) * t + nx * side * (r.w / 2 + 0.9), z = az + (bz - az) * t + nz * side * (r.w / 2 + 0.9)
-        if (!onCourse.at(x, z) && !campus.buildings.some(b => inPoly(x, z, b.poly))) lamps.push(mat4(x, heightAt(x, z), z, Math.atan2(nx * side, nz * side) + Math.PI / 2))
+        if (!campus.buildings.some(b => inPoly(x, z, b.poly))) lamps.push(mat4(x, heightAt(x, z), z, Math.atan2(nx * side, nz * side) + Math.PI / 2))
         next += 30; side = -side
       }
       run += L
@@ -89,7 +89,7 @@ const street = (tex: Textures) => {
   const g = c.getContext('2d')!
   g.fillStyle = '#2f5d46'; g.fillRect(0, 0, 3, 32); g.fillRect(0, 0, 32, 3)
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace
-  group.add(new THREE.Mesh(fence.geometry(), new THREE.MeshStandardMaterial({ map: t, transparent: true, side: THREE.DoubleSide, roughness: 0.6, depthWrite: false })))
+  group.add(new THREE.Mesh(fence.geometry(), new THREE.MeshStandardMaterial({ map: t, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, roughness: 0.6, depthWrite: false })))
   const post = new Mesher(); post.box(0, -0.2, 0, 0.07, 2.05, 0.07, 0, [0.16, 0.34, 0.25])
   group.add(instanced(post.geometry(), steel, posts, false))
 
@@ -107,13 +107,13 @@ const street = (tex: Textures) => {
     const b = campus.bound[(i + 1) % campus.bound.length], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.05)
     for (let k = 0; k < n; k++) {
       const x = a[0] + ((b[0] - a[0]) * k) / n, z = a[1] + ((b[1] - a[1]) * k) / n
-      if (Math.hypot(x - campus.gate[0], z - campus.gate[1]) < 62 && !campus.roads.some(r => r.pts.some((c, j) => r.pts[j + 1] && edgeDist(x, z, [c, r.pts[j + 1]]) < r.w / 2 + 1))) if (!onCourse.at(x, z)) cl.push(mat4(x, heightAt(x, z) + 0.3, z, k * 1.7, 0.8 + (k % 3) * 0.05))
+      if (Math.hypot(x - campus.gate[0], z - campus.gate[1]) < 62 && !campus.roads.some(r => r.pts.some((c, j) => r.pts[j + 1] && edgeDist(x, z, [c, r.pts[j + 1]]) < r.w / 2 + 1))) cl.push(mat4(x, heightAt(x, z) + 0.3, z, k * 1.7, 0.8 + (k % 3) * 0.05))
     }
   })
   // clipped beds in front of R1
   for (const [a, b] of [[[-21.5, 109.6], [4.5, 96]], [[-22.4, 57.5], [-18, 71.5]]] as [Pt, Pt][]) {
     const n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.05)
-    for (let i = 0; i <= n; i++) { const x = a[0] + ((b[0] - a[0]) * i) / n, z = a[1] + ((b[1] - a[1]) * i) / n; if (!onCourse.at(x, z)) cl.push(mat4(x, heightAt(x, z) + 0.3, z, i * 2.1, 0.8 + (i % 3) * 0.06)) }
+    for (let i = 0; i <= n; i++) { const x = a[0] + ((b[0] - a[0]) * i) / n, z = a[1] + ((b[1] - a[1]) * i) / n; cl.push(mat4(x, heightAt(x, z) + 0.3, z, i * 2.1, 0.8 + (i % 3) * 0.06)) }
   }
   const { o, u } = campus.yard, onDrive = (x: number, z: number) => { const s = (x - o[0]) * u[0] + (z - o[1]) * u[1], t = (x - o[0]) * u[1] - (z - o[1]) * u[0]; return s > -46 && s < 0 && t > -9 && t < -0.5 }
   for (const r of campus.roads) if (r.kind === 'main') for (let i = 1; i < r.pts.length; i++) {
@@ -122,7 +122,7 @@ const street = (tex: Textures) => {
     for (let s = 0; s < L; s += 1.15) {
       const nx = -(bz - az) / L, nz = (bx - ax) / L, x = ax + ((bx - ax) * s) / L + nx * (r.w / 2 + 2.6), z = az + ((bz - az) * s) / L + nz * (r.w / 2 + 2.6)
       const clear = Math.hypot(x - campus.gate[0], z - campus.gate[1]) > 62 && !onDrive(x, z) && !campus.buildings.some(b => inPoly(x, z, b.poly) || (b.door && Math.hypot(b.door[0] - x, b.door[1] - z) < 9)) && !campus.roads.some(o => o !== r && o.pts.some(p => Math.hypot(p[0] - x, p[1] - z) < o.w / 2 + 2.5))
-      if (clear && !onCourse.at(x, z)) cl.push(mat4(x, heightAt(x, z) + 0.35, z, s * 3 + i, 0.85 + ((s * 13) % 5) / 18))
+      if (clear) cl.push(mat4(x, heightAt(x, z) + 0.35, z, s * 3 + i, 0.85 + ((s * 13) % 5) / 18))
     }
   }
   group.add(instanced(shrub, new THREE.MeshStandardMaterial({ map: tex('forest_c', 0.7), color: 0x7fae52, roughness: 1 }), cl))
