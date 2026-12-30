@@ -25,6 +25,6 @@ export const desk = (store: Store, me: string, look: (run: string) => void, made
   console.log(`상위 5명의 판 (달린 자취: ${me} 보기 <판>, 의심스러우면: 빼기 <판>)`)
   console.table(store.ranked().map(r => ({ 닉네임: r.nick, 종목: r.mode, 기록: made(r), '출발 신호': r.ago === null ? '없음' : `출발 ${Math.round(r.ago / 1000)}초 뒤`, 판: r.run })))
   const deadline = Number(process.env.DEADLINE_MS ?? DEADLINE), after = (at: number) => `${Math.round((at - deadline) / 1000)}초`
-  const held = store.held().map(h => ({ 판: h.run, 닉네임: h.nick, 까닭: [h.alike ? `${h.whose ?? '지워진 사람'}의 판과 거의 같음 (${h.alike})` : '', h.cameAt > deadline ? '늦게 도착' : ''].filter(Boolean).join(', '), 종목: h.mode, 기록: made(h), '표 받은 때': clock(h.issuedAt), 도착: clock(h.cameAt), '마감 뒤 도착': after(h.cameAt), '신호로 본 골인': h.goAt === null ? '신호 없음' : `마감 ${after(h.goAt + h.ms)} 뒤` }))
+  const held = store.held().map(h => ({ 판: h.run, 닉네임: h.nick, 까닭: [h.alike ? `${h.whose ?? '지워진 사람'}의 판과 거의 같음 (${h.alike})` : '', h.cameAt > deadline ? '늦게 도착' : ''].filter(Boolean).join(', ') || '늦게 도착', 종목: h.mode, 기록: made(h), '표 받은 때': clock(h.issuedAt), 도착: clock(h.cameAt), '마감 뒤 도착': after(h.cameAt), '신호로 본 골인': h.goAt === null ? '신호 없음' : `마감 ${after(h.goAt + h.ms)} 뒤` }))
   if (held.length) { console.log(`확인 필요 (${me} 넣기|빼기 <판>)`); console.table(held) }
 }

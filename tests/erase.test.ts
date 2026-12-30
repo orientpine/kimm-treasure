@@ -46,6 +46,7 @@ test('an erased player is gone from every file and answer while the server runs,
 
   const shown = await erase('닉네임', '지울 사람')
   expect(shown.text).toContain('아직 아무것도 안 지웠어요')
+  expect(shown.text).toContain('deadline-2.sqlite.part')
   expect(store.winners().map(r => r.nick)).toContain('지울사람')
   expect(existsSync(join(data, 'deadline-2.sqlite.part'))).toBe(true)
   const done = await erase('닉네임', '지울 사람', '--진짜')
@@ -94,6 +95,12 @@ test('an erased player is gone from every file and answer while the server runs,
   expect((await erase('전부')).text).toContain('아직 아무것도 안 지웠어요')
   expect((await erase('전부', '--진짜')).code).toBe(0)
   for (const word of ['맨나중', number('l'.repeat(24))]) expect(raw().includes(word)).toBe(false)
+  // with nobody left to find, a copy cut off half way still goes
+  writeFileSync(join(data, 'final-1.sqlite.part'), 'half')
+  expect((await erase('전부')).text).toContain('final-1.sqlite.part')
+  expect((await erase('전부', '--진짜')).code).toBe(0)
+  expect(existsSync(join(data, 'final-1.sqlite.part'))).toBe(false)
+  expect((await erase('전부')).text).toContain('남은 사람이 없어요')
   now += 60_000
   expect((game.answer({ t: 'boards' }) as Extract<Answer, { t: 'boards' }>).boards[mode] ?? []).toEqual([])
   // whoever wants to can start afresh
