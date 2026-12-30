@@ -18,7 +18,7 @@ import { LOOK } from './look'
 import { Chart } from './chart'
 import { Motor } from './noise'
 import { Records } from './records'
-import { stops } from './stops'
+import { MARK, stops } from './stops'
 import { Marks, Sparkle } from './sparkle'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -34,7 +34,8 @@ const { renderer, scene, cam, governor, attend, ready, sharpen } = await openWor
   extra: async () => null,
 })
 const sparkle = new Sparkle(), marks = new Marks()
-const rings = stops(), ways = new Ways(2, 1 / FEEL.grass)
+document.documentElement.style.setProperty('--mark', MARK)
+const rings = stops(time), ways = new Ways(2, 1 / FEEL.grass)
 scene.add(rings.group, sparkle.points, marks.mesh)
 
 const streaks = $<HTMLCanvasElement>('streaks'), ink = streaks.getContext('2d')!, chart = new Chart($<HTMLCanvasElement>('chart'))
