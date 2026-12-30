@@ -324,14 +324,14 @@ const draw = (part: number, dt: number) => {
 /** On 30 pictures a second a trembling camera looks like a stumbling one. */
 const calm = () => governor.hz === 30 || governor.half
 const smear = new Smear()
-let filming = false, last = performance.now(), owed = 0, frames = 0, fpsAt = last, fps = 60, raced = false
+let filming = false, last = performance.now(), owed = 0, frames = 0, fpsAt = last, fps = 60, raced = false, picturedFrom = 0
 const beat = new Beat()
 const frame = (told: number) => {
   if (governor.watching(told, running)) return
   const now = filming ? told : beat.at(told, governor.idle)
   // every second picture, or every fourth on a fast screen
   if (governor.half && !filming && now - last < 29) return
-  const gap = now - last, from = performance.now(), dt = Math.min(0.1, gap / 1000), racing = running && waiting === 0 && !over
+  const gap = now - last, from = performance.now(), dt = Math.min(0.1, gap / 1000), racing = running && waiting === 0 && !over && told > picturedFrom
   // the second in which a race begins or ends belongs to neither side
   if (racing !== raced) { raced = racing; fpsAt = now; frames = 0 }
   last = now; time.value = now / 1000; frames++
@@ -394,6 +394,9 @@ renderer.setAnimationLoop(frame)
 $('ride').hidden = true; go.hidden = go.disabled = false; go.textContent = '달리기'; go.onclick = begin; $('again').hidden = !saved('knows3', '')
 document.documentElement.dataset.ready = '1'
 /** Whoever comes back from another app, a call or a locked screen goes on where they were. */
+// while the graphics card starts over, and shortly after, the pace says nothing about this phone either
+renderer.domElement.addEventListener('webglcontextlost', () => { picturedFrom = Infinity })
+renderer.domElement.addEventListener('webglcontextrestored', () => { picturedFrom = performance.now() + 3000 })
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { motor?.sleep(); return }
   if (running) motor?.wake()
