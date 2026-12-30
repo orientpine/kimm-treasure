@@ -17,7 +17,8 @@ export type Hooks<T> = {
   /** 0 to 1 while the first pictures arrive. */
   progress: (part: number) => void
   /** Shows the player why the game cannot start and offers another try. */
-  failed: (why: string) => void
+  /** drawable: another try may help; otherwise only another browser can. */
+  failed: (why: string, drawable: boolean) => void
   /** For a page where everything that moves brings its own dark patch and which can leave out every second picture: shadows are then taken once on a phone, and the pace aims for an even 60 or 30. */
   even?: boolean
   /** Whatever else the page needs before it opens, loaded alongside the first pictures. */
@@ -30,7 +31,7 @@ export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) =
   if (!hooks.even) Object.assign(settings, { still: false }, { low: { shadow: 1024, nearTrees: 35 }, mid: { ratio: 1.6, shadow: 1536, nearTrees: 50 }, high: { nearTrees: 90 } }[quality.tier])
   const renderer = (() => {
     try { return new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }) }
-    catch (e) { hooks.failed('이 브라우저에서는 3D 화면을 그릴 수 없어요. 크롬이나 사파리로 열어 주세요.'); throw e }
+    catch (e) { hooks.failed('이 브라우저에서는 3D 화면을 그릴 수 없어요. 크롬이나 사파리로 열어 주세요.', false); throw e }
   })()
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 0.78
@@ -68,7 +69,7 @@ export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) =
   const { itemStart } = manager, weight = (url: string) => WEIGHT[url] ?? 1
   manager.itemStart = url => { asked += weight(url); itemStart(url) }
   manager.onProgress = url => { here += weight(url); hooks.progress((shown = Math.max(shown, (here / asked) * (built ? 1 : 0.9)))) }
-  const failed = (e: unknown): never => { hooks.failed('게임을 다 받지 못했어요. 신호를 확인하고 다시 받아 주세요.'); throw e }
+  const failed = (e: unknown): never => { hooks.failed('게임을 다 받지 못했어요. 신호를 확인하고 다시 받아 주세요.', true); throw e }
   const foliage = pictures.get('foliage'), sky = pictures.get('sky')
   // the campus is built while its pictures are still on their way: on a slow line that is most of the wait
   let mask!: ReturnType<THREE.TextureLoader['load']>, hdr!: THREE.DataTexture
