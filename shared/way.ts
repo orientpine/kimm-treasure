@@ -57,25 +57,39 @@ export class Ways {
 
   /** Whether a slanting move would slip through a thin wall: every cell it passes between must be free. */
   private shut(i: number, j: number, di: number, dj: number) {
-    const no = (a: number, b: number) => this.cost[(i + a) * this.nz + j + b] === Infinity, sx = Math.sign(di), sz = Math.sign(dj)
     if (!di || !dj) return false
-    return Math.abs(di) === Math.abs(dj) ? no(sx, 0) || no(0, sz) : no(sx, sz) || (Math.abs(di) > 1 ? no(sx, 0) : no(0, sz))
+    const { cost, nz } = this, c = i * nz + j, x = c + Math.sign(di) * nz, z = c + Math.sign(dj), both = x + z - c
+    return Math.abs(di) === Math.abs(dj) ? cost[x] === Infinity || cost[z] === Infinity : cost[both] === Infinity || cost[Math.abs(di) > 1 ? x : z] === Infinity
   }
 
   private flood(stop: number) {
-    const far = new Float32Array(this.nx * this.nz).fill(Infinity), { at, r } = STOPS[stop], heap: [number, number][] = []
-    const push = (d: number, c: number) => { let i = heap.push([d, c]) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= d) break; heap[i] = heap[p]; i = p } heap[i] = [d, c] }
-    const pop = () => { const top = heap[0], last = heap.pop()!; if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= last[0]) break; heap[i] = heap[c]; i = c } heap[i] = last } return top }
-    for (let c = 0; c < far.length; c++) { const [x, z] = this.spot(c), d = Math.hypot(x - at[0], z - at[1]); if (d < r - 2 && this.cost[c] < Infinity) { far[c] = d * 0.01; push(far[c], c) } }
-    while (heap.length) {
-      const [d, c] = pop(), i = Math.floor(c / this.nz), j = c % this.nz
+    const { nx, nz, cost } = this, far = new Float32Array(nx * nz).fill(Infinity), { at, r } = STOPS[stop], steps = MOVES.map(([di, dj]) => Math.hypot(di, dj) * this.cell)
+    // a heap in two flat rows, how far and which cell: one small list for each of them kept a phone busy clearing up
+    let away = new Float32Array(nx * nz), cells = new Int32Array(nx * nz), size = 0
+    const push = (d: number, c: number) => {
+      if (size === away.length) { const a = new Float32Array(size * 2), b = new Int32Array(size * 2); a.set(away); b.set(cells); away = a; cells = b }
+      let i = size++
+      while (i) { const p = (i - 1) >> 1; if (away[p] <= d) break; away[i] = away[p]; cells[i] = cells[p]; i = p }
+      away[i] = d; cells[i] = c
+    }
+    /** Fills the place at the top with the last one. */
+    const drop = () => {
+      const d = away[--size], c = cells[size]
+      if (!size) return
+      let i = 0
+      for (;;) { let k = 2 * i + 1; if (k >= size) break; if (k + 1 < size && away[k + 1] < away[k]) k++; if (away[k] >= d) break; away[i] = away[k]; cells[i] = cells[k]; i = k }
+      away[i] = d; cells[i] = c
+    }
+    for (let c = 0; c < far.length; c++) { if (cost[c] === Infinity) continue; const [x, z] = this.spot(c), d = Math.hypot(x - at[0], z - at[1]); if (d < r - 2) { far[c] = d * 0.01; push(far[c], c) } }
+    while (size) {
+      const d = away[0], c = cells[0], i = Math.floor(c / nz), j = c % nz
+      drop()
       if (d > far[c]) continue
-      for (const [di, dj] of MOVES) {
-        const x = i + di, z = j + dj, n = x * this.nz + z
-        if (x < 0 || z < 0 || x >= this.nx || z >= this.nz || this.cost[n] === Infinity) continue
-        if (this.shut(i, j, di, dj)) continue
+      for (let m = 0; m < MOVES.length; m++) {
+        const di = MOVES[m][0], dj = MOVES[m][1], x = i + di, z = j + dj, n = x * nz + z
+        if (x < 0 || z < 0 || x >= nx || z >= nz || cost[n] === Infinity || this.shut(i, j, di, dj)) continue
         // rounded as it is stored, or the same way would seem shorter each time it is found
-        const e = Math.fround(d + Math.hypot(di, dj) * this.cell * (this.cost[c] + this.cost[n]) * 0.5)
+        const e = Math.fround(d + steps[m] * (cost[c] + cost[n]) * 0.5)
         if (e < far[n]) { far[n] = e; push(e, n) }
       }
     }
