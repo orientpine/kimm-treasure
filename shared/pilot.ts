@@ -1,9 +1,10 @@
 import { cos, sin, speedOf, type Feel, type Input, type Kart } from './kart'
+import type { Track } from './course'
 import { room } from './land'
 import { along, type Ways } from './way'
 
 /** The numbers in here were found by letting it race against itself. Drives by itself: after the finish, behind the menu, and wherever a run has to be compared with one. Follows the quickest way, brakes for what it cannot take, and drifts where the way turns for long enough to pay. */
-export const pilot = (ways: Ways, f: Feel, k: Kart): Input => {
+export const pilot = (ways: Ways, f: Feel, k: Kart, track?: Track): Input => {
   const v = speedOf(k), near = 4.3 + v * 0.44, path = ways.path(k.x, k.z, k.lap, near + 14 + v * 1.5), cx = cos(k.a), cz = -sin(k.a)
   /** Sine-like measure of how far right of a direction a spot lies: -1 to 1, beyond a right angle full. */
   const right = (from: readonly [number, number], to: readonly [number, number], dx: number, dz: number) => { const x = to[0] - from[0], z = to[1] - from[1], l = Math.sqrt(x * x + z * z) + 1e-6, c = (dx * z - dz * x) / l; return (dx * x + dz * z) / l < 0 ? (c > 0 ? 1 : -1) : c }
@@ -19,7 +20,7 @@ export const pilot = (ways: Ways, f: Feel, k: Kart): Input => {
   // nose against a wall, or already backing out: turn round on the way back
   const fwd = k.vx * cx + k.vz * cz
   /** Whether something stands within so many metres of the nose. */
-  const shut = (metres: number) => { for (let d = 1.6; d <= metres; d += 0.8) if (room(k.x + cx * d, k.z + cz * d, 1, f.ram) < 1) return true; return false }
+  const shut = (metres: number) => { for (let d = 1.6; d <= metres; d += 0.8) if (room(k.x + cx * d, k.z + cz * d, 1, f.ram, track?.laid) < 1) return true; return false }
   if ((v < 3 && fwd > -0.5 && shut(1.6)) || (fwd < -0.5 && fwd > -7 && (Math.abs(off) > 0.35 || shut(6)))) return { steer: off > 0 ? -15 : 15, gas: -1, drift: false, fire: false, back: false }
   const sharp = Math.abs(off) + Math.abs(bend) * 0.7, gas = sharp > 1.08 && v > 10 ? -1 : sharp > 0.78 && v > 14 ? 0 : 1
   const fire = k.stock > 0 && !k.lit && !k.drift && k.boost <= 0 && k.air <= 0 && Math.abs(off) < 0.15 && Math.abs(bend) < 0.25 && Math.abs(later) < (k.stock === f.hold && k.charge > 0.6 ? 0.7 : 0.35)

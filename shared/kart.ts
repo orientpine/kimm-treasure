@@ -1,5 +1,5 @@
 import { heightAt } from './campus'
-import { START, STOPS } from './course'
+import { SOLO, type Track } from './course'
 import { paved, room, touch } from './land'
 
 /**
@@ -107,8 +107,8 @@ export type Kart = {
   spark: number
 }
 
-export const spawn = (): Kart => {
-  const [x, z] = START.at, [cx, cz] = START.face
+export const spawn = ({ start }: Track = SOLO): Kart => {
+  const [x, z] = start.at, [cx, cz] = start.face
   return { x, y: heightAt(x, z), z, vx: 0, vy: 0, vz: 0, a: heading(cx, cz), drift: 0, charge: 0, slid: 0, held: 0, worth: 0, flow: 0, wasX: cx, wasZ: cz, stock: 0, yaw: 0, loose: 0, armed: true, boost: 0, kick: 0, lit: false, air: 0, lap: 0, safeX: x, safeZ: z, safeA: heading(cx, cz), still: 0, hit: 0, edge: false, off: false, land: 0, spark: 0 }
 }
 /** Angle whose cos and sin point along a unit vector, found by halving so that it needs no atan2. */
@@ -132,7 +132,7 @@ const BODY = 1
 /** Seconds of standing still that being put back on the road costs. */
 const PUT_BACK = 1
 
-export const step = (f: Feel, k: Kart, input: Input) => {
+export const step = (f: Feel, k: Kart, input: Input, { stops, laid }: Track = SOLO) => {
   const dt = TICK, steer = clamp(input.steer, -15, 15) / 15
   k.hit = 0; k.land = 0; k.spark = 0; k.edge = false
   if (k.boost > 0) k.boost -= dt
@@ -181,7 +181,7 @@ export const step = (f: Feel, k: Kart, input: Input) => {
   if (f.guide > 0 && ground && fwd > 7) touch(k.x + k.vx * f.ahead, k.z + k.vz * f.ahead, BODY + 0.6, (nx, nz, deep, open) => {
     const into = -(k.vx * nx + k.vz * nz) / v0
     if (!open && into > 0 && into < 0.65) nudge -= (cx * nz - cz * nx > 0 ? 1 : -1) * f.guide * Math.min(1, deep)
-  }, f.ram)
+  }, f.ram, laid)
   turn += nudge
   k.yaw += (turn - k.yaw) * Math.min(1, dt * (k.drift || k.loose > 0 ? f.settle * (1 - 0.65 * Math.max(k.loose, k.drift ? 1 : 0)) : f.settle))
   k.a = wrap(k.a + k.yaw * dt * (ground ? 1 : 0.55))
@@ -236,10 +236,10 @@ export const step = (f: Feel, k: Kart, input: Input) => {
     }
     if (back < 0 && into < v * 0.8) k.a = wrap(k.a - (cross > 0 ? 1 : -1) * 0.05)
     if (into > f.snuff) k.boost = 0
-  }, f.ram)
-  if (ground && fwd > 6 && paved(k.x, k.z) && room(k.x, k.z, 3.2) >= 3.2) { k.safeX = k.x; k.safeZ = k.z; k.safeA = k.a }
+  }, f.ram, laid)
+  if (ground && fwd > 6 && paved(k.x, k.z) && room(k.x, k.z, 3.2, false, laid) >= 3.2) { k.safeX = k.x; k.safeZ = k.z; k.safeA = k.a }
 
-  const s = STOPS[k.lap]
+  const s = stops[k.lap]
   if (s && (k.x - s.at[0]) * (k.x - s.at[0]) + (k.z - s.at[1]) * (k.z - s.at[1]) < s.r * s.r) k.lap++
 
   const h = heightAt(k.x, k.z)

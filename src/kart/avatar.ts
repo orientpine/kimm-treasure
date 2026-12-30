@@ -30,7 +30,10 @@ const label = (text: string) => {
 }
 
 /** One racer on screen: its machine, how it leans and squats, and the dust it throws. */
+/** Tells the tyre marks of one machine from those of another. */
+let made = 0
 export class Avatar {
+  private readonly id = made++
   readonly machine: Machine
   was: Kart
   x = 0; y = 0; z = 0; a = 0
@@ -41,14 +44,14 @@ export class Avatar {
   private under: THREE.Mesh | null = null
   private tag: THREE.Sprite | null
 
-  constructor(readonly racer: Race, scene: THREE.Scene, private pale = false) {
+  constructor(readonly racer: Race, scene: THREE.Scene, private pale = false, named = pale) {
     this.machine = build(racer.kind, racer.kind % 4)
     if (pale) this.machine.root.traverse(o => { if (o instanceof THREE.Mesh) { o.material = mist; o.castShadow = false } })
     else this.machine.root.add(this.under = new THREE.Mesh(contact, darkness()))
     // the one shadow picture of the campus has nothing that moves in it; the dark patch underneath has to do
     if (settings.still) this.machine.root.traverse(o => { o.castShadow = false })
     this.was = { ...racer.k }
-    this.tag = pale ? label(racer.nick) : null
+    this.tag = named ? label(racer.nick) : null
     if (this.tag) scene.add(this.tag)
     scene.add(this.machine.root)
   }
@@ -94,10 +97,10 @@ export class Avatar {
       for (let i = 0; i < (2 + l * 2); i++) { const q = Math.random() * 2 - 1, r = 0.85 + l * 0.22, h = Math.random() * Math.PI; sparkle.add(x + fx * q * 1.1 + ax * Math.cos(h) * r, y + 0.12 + Math.sin(h) * 0.5, z + fz * q * 1.1 + az * Math.cos(h) * r, k.vx * 0.7, 0.3, k.vz * 0.7, l ? [0.35, 0.8, 1] : [0.2, 0.45, 0.9], 0.85, 0.16 + l * 0.05, 0.24, 0.2) }
     } else if (k.air <= 0 && v > 5 && k.drift) for (const s of [-1, 1]) {
       const px = bx + ax * 0.6 * s, pz = bz + az * 0.6 * s, l = k.slid > 0 ? level(k.charge) : 0
-      marks.draw(String(s), px, y, pz, ax, az)
+      marks.draw(`${this.id} ${s}`, px, y, pz, ax, az)
       if (Math.random() < 0.5) sparkle.add(px, y + 0.15, pz, -k.vx * 0.1 + Math.random() - 0.5, 0.8, -k.vz * 0.1 + Math.random() - 0.5, [0.86, 0.86, 0.88], 0.32, 0.5, 0.55, 3.2)
       if (l) for (let i = 0; i < 2; i++) sparkle.add(px, y + 0.12, pz, k.vx * 0.45 + (Math.random() - 0.5) * 6, 1.5 + Math.random() * 3, k.vz * 0.45 + (Math.random() - 0.5) * 6, SPARK[l], 1, 0.12 + l * 0.035, 0.28, 0.6, 12)
-    } else { marks.lift('-1'); marks.lift('1') }
+    } else { marks.lift(`${this.id} -1`); marks.lift(`${this.id} 1`) }
     if (trail === 'clean' && v > 5 && Math.random() < (rough ? 0.7 : 0.25)) sparkle.add(bx - fx * 0.2, y + 2.15, bz - fz * 0.2, k.vx * 0.25 + (Math.random() - 0.5), 0.8, k.vz * 0.25 + (Math.random() - 0.5), [0.72, 0.95, 1], 0.4, 0.5, 0.35, 2)
     if (k.off && k.air <= 0 && v > 5 && !trail && Math.random() < 0.7) sparkle.add(bx, y + 0.2, bz, (Math.random() - 0.5) * 3, 1.5, (Math.random() - 0.5) * 3, [0.45, 0.4, 0.24], 0.6, 0.55, 0.6, 2.4, 3)
     // a blue flame, shorter and slimmer than the orange one of a booster

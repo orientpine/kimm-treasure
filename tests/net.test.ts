@@ -37,7 +37,7 @@ const server = Bun.serve({
 setSystemTime(new Date(DEADLINE - 864e5))
 afterAll(() => { server.stop(true); setSystemTime() })
 const box = new Map<string, string>()
-Object.assign(globalThis, { location: { hostname: '127.0.0.1', origin: `http://127.0.0.1:${server.port}` }, localStorage: { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => box.set(k, v) } })
+Object.assign(globalThis, { location: { hostname: '127.0.0.1', origin: `http://127.0.0.1:${server.port}`, pathname: '/kimm-kart-test/' }, localStorage: { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => box.set(k, v) } })
 const net = await import('../src/net')
 
 test('a run that gets no answer stays on the phone and the ones behind it still go out', async () => {

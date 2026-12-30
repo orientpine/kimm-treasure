@@ -15,5 +15,6 @@ export const cleanLoad = (raw: unknown): Load => {
     late: list(r.late, 40).map(h => { const o = (h && typeof h === 'object' ? h : {}) as Record<string, unknown>; return { ms: number(o.ms), work: number(o.work), x: number(o.x), z: number(o.z), tick: number(o.tick), what: typeof o.what === 'string' && /^[a-z+]{0,60}$/.test(o.what) ? o.what : '' } }),
   }
 }
-/** One line per report. When the file is full no more are kept. */
-export const keepLoad = (file: string, raw: unknown) => { if (!existsSync(file) || statSync(file).size < MOST) appendFileSync(file, `${JSON.stringify({ at: Date.now(), ...cleanLoad(raw) })}\n`) }
+/** One line each. When the file is full no more are kept. */
+export const keepLine = (file: string, more: object) => { if (!existsSync(file) || statSync(file).size < MOST) appendFileSync(file, `${JSON.stringify({ at: Date.now(), ...more })}\n`) }
+export const keepLoad = (file: string, raw: unknown) => keepLine(file, cleanLoad(raw))

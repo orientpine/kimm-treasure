@@ -22,13 +22,14 @@ export class Shove {
       o.computeBoundingSphere(); o.boundingSphere!.radius += 30
       for (let i = 0; i < o.count; i++) { const id: number = o.userData.ids?.[i] ?? i, home = new THREE.Matrix4(); o.getMatrixAt(i, home); this.parts.set(id, [...(this.parts.get(id) ?? []), { mesh: o, at: i, home }]) } })
   }
-  /** Knocks away what a machine at x, z heading vx, vz touches, wherever it lies by now. True when it got hold of another car. */
-  touch(x: number, z: number, vx: number, vz: number) {
+  /** Knocks away what a machine at x, z heading vx, vz touches, wherever it lies by now; with only, just that one car. True when it got hold of another car. */
+  touch(x: number, z: number, vx: number, vz: number, only?: number) {
     const v = Math.hypot(vx, vz), ux = vx / v, uz = vz / v
     let any = false
     // standing beside a car is not hitting it
     if (v < 1) return any
     for (let id = 0; id < campus.cars.length; id++) {
+      if (only !== undefined && id !== only) continue
       const c = campus.cars[id], was = this.moved.get(id)
       if (was && was.t < 1) continue
       const ox = was?.x ?? 0, oz = was?.z ?? 0, px = c[0] + ox, pz = c[1] + oz
@@ -45,6 +46,8 @@ export class Shove {
     }
     return any
   }
+  /** Cars that are not there in this race. */
+  away(ids: Iterable<number>) { for (const id of ids) if (!this.moved.has(id) && this.parts.has(id)) { this.moved.set(id, { id, x: 0, z: 0, a: 0, dx: 0, dz: 0, spin: 0, rolls: 0, high: 0, t: 1, side: 0, fresh: false, hx: 0, hz: 0, vx: 0, vz: 0 }); for (const p of this.parts.get(id)!) { p.mesh.setMatrixAt(p.at, new THREE.Matrix4().makeScale(0, 0, 0)); p.mesh.instanceMatrix.needsUpdate = true } } }
   /** Sparks and dust fly where a car has just been hit. Says to which side the last of them went, or 0. */
   burst(sparkle: Sparkle) {
     let side = 0
@@ -74,6 +77,8 @@ export class Shove {
       this.flying[i] = this.flying[this.flying.length - 1]; this.flying.pop()
     }
   }
+  /** One car back where it was parked. */
+  back(id: number) { this.moved.delete(id); this.flying = this.flying.filter(m => m.id !== id); for (const p of this.parts.get(id) ?? []) { p.mesh.setMatrixAt(p.at, p.home); p.mesh.instanceMatrix.needsUpdate = true } }
   /** Everything back where it was parked, for the next race. */
   reset() { for (const id of this.moved.keys()) for (const p of this.parts.get(id) ?? []) { p.mesh.setMatrixAt(p.at, p.home); p.mesh.instanceMatrix.needsUpdate = true } this.moved.clear(); this.flying.length = 0 }
 }

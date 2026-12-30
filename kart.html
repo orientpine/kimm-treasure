@@ -21,7 +21,7 @@
 <canvas id="view" aria-label="3D 경주"></canvas>
 <canvas id="streaks" aria-hidden="true"></canvas>
 <div id="hud" hidden>
-  <div id="lead"><div id="lap"><span>목적점</span><b></b></div><div id="gap" hidden><span></span><b></b></div></div>
+  <div id="lead"><div id="lap"><span>목적점</span><b></b></div><div id="gap" hidden><span></span><b></b></div><div id="rank" hidden></div></div>
   <div id="next"><svg id="needle" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3 34 35 20 27 6 35z"/></svg><span><b id="goal"></b><i id="far"></i></span></div>
   <div id="time"><div id="clock"></div><div id="speed"><b></b><span>km/h</span></div></div>
   <div id="tools"><button id="quit" type="button" hidden>그만</button><button id="back" type="button" hidden>도로 위로</button><button id="hush" type="button" aria-label="소리와 떨림" title="소리와 떨림" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.3 6.6a7.6 7.6 0 0 1 0 10.8"/><path d="m4 4 16 16"/></svg></button></div>
@@ -52,6 +52,9 @@
   <button id="go" type="button" disabled hidden>준비 중</button>
   <p id="net" role="status"></p>
   <button id="tell" type="button" hidden>친구에게 보내기</button>
+  <button id="friends" type="button" hidden>친구와 대전 (2~4명)</button>
+  <section id="meet" hidden><p>친구가 보낸 코드가 있나요?</p><div><input id="roomcode" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="방 코드 네 자리" aria-label="방 코드"><button id="enter" type="button">들어가기</button></div><p id="roomwhy" role="alert"></p><p>없으면 새로 만들어 친구를 불러요.</p><button id="open" type="button">방 만들기</button><p>판마다 코스와 장애물이 새로 나오고, 서로 부딪히고 밀칠 수 있어요. <b>대전 기록은 순위와 상에 들어가지 않아요.</b></p></section>
+  <section id="room" hidden><p id="roomrule">코스는 판마다 새로 나오고, <b>서로 부딪히고 밀칠 수 있어요.</b></p><p id="roomhead"><small>방 코드</small><b id="code4"></b><button id="share" type="button">링크 보내기</button></p><ol id="members"></ol><p id="roomsay" role="status"></p><button id="ready" type="button">준비</button><button id="leave" type="button">방 나가기</button><p><small>대전 기록은 순위와 상에 들어가지 않아요.</small></p></section>
   <button id="again" type="button" hidden>조작 설명 다시 보기</button>
   <p id="keep" class="fine">실명 말고 별명을 적어 주세요. 닉네임과 기록은 모두에게 보여요. 지우고 싶으면 짱돌에게 말해 주세요. 1월 14일에 모두 지워요.</p>
   <section id="rivals"><h2>함께 달릴 상대</h2><p>고른 기록이 옅은 차로 함께 달려요. 부딪히지는 않아요.</p><div id="ghosts" role="group" aria-label="함께 달릴 상대"><button type="button" value="top">1등<small>기록</small></button><button type="button" value="above">바로 위<small>기록</small></button><button type="button" value="mine">내 최고<small>기록</small></button><button type="button" value="none">없음<small>혼자</small></button></div></section>

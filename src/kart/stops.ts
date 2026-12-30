@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { heightAt } from '../../shared/campus'
-import { STOPS } from '../../shared/course'
+import { STOPS, type Stop } from '../../shared/course'
 
 /** The colour of wherever to go next, on the campus and on the screen: nothing else in the game has it. */
 export const MARK = '#ff2fd0'
@@ -32,21 +32,25 @@ export const stops = (time: { value: number }) => {
       }`,
   }))
   beam.frustumCulled = false; group.add(beam)
-  const all = STOPS.map(({ at, r }) => {
+  let list: Stop[] = STOPS, all: THREE.Mesh[] = []
+  const ring = ({ at, r }: Stop) => {
     const n = 48, pos: number[] = [], uv: number[] = [], idx: number[] = []
     for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2, x = at[0] + Math.cos(a) * r, z = at[1] + Math.sin(a) * r, y = heightAt(x, z); pos.push(x, y - 0.2, z, x, y + 3.4, z); uv.push(0, 0, 0, 1); if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2) }
     const g = new THREE.BufferGeometry().setIndex(idx); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
     const m = new THREE.Mesh(g, light); m.visible = false; group.add(m)
     return m
-  })
+  }
+  all = list.map(ring)
   const raise = ([x, z]: readonly [number, number]) => { beam.visible = true; foot.value.set(x, heightAt(x, z), z) }
   return {
     group,
     /** The beam alone, anywhere, for trying it out. */
     put: raise,
+    /** For another course. */
+    set: (stops: Stop[]) => { if (stops === list) return; for (const m of all) { group.remove(m); m.geometry.dispose() } list = stops; all = list.map(ring) },
     show: (next: number) => {
       all.forEach((m, i) => { m.visible = i === next })
-      const s = STOPS[next]; beam.visible = !!s
+      const s = list[next]; beam.visible = !!s
       if (s) raise(s.at)
     },
   }

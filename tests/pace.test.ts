@@ -3,7 +3,7 @@ import type { WebGLRenderer } from 'three'
 import { cleanLoad } from '../server/loads'
 
 const box = new Map<string, string>(), names = ['matchMedia', 'devicePixelRatio', 'requestAnimationFrame', 'document', 'location', 'localStorage', 'sessionStorage'] as const, was = names.map(n => Object.getOwnPropertyDescriptor(globalThis, n))
-Object.assign(globalThis, { matchMedia: () => ({ matches: true }), devicePixelRatio: 3, requestAnimationFrame: () => 0, document: { hidden: false }, location: { hostname: '127.0.0.1', origin: '', search: '' }, localStorage: { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => box.set(k, v) }, sessionStorage: { getItem: (k: string) => box.get(`s-${k}`) ?? null, setItem: (k: string, v: string) => box.set(`s-${k}`, v) } })
+Object.assign(globalThis, { matchMedia: () => ({ matches: true }), devicePixelRatio: 3, requestAnimationFrame: () => 0, document: { hidden: false }, location: { hostname: '127.0.0.1', origin: '', search: '', pathname: '/kimm-kart-test/' }, localStorage: { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => box.set(k, v) }, sessionStorage: { getItem: (k: string) => box.get(`s-${k}`) ?? null, setItem: (k: string, v: string) => box.set(`s-${k}`, v) } })
 const { Governor } = await import('../src/quality')
 afterAll(() => names.forEach((n, i) => (was[i] ? Object.defineProperty(globalThis, n, was[i]) : Reflect.deleteProperty(globalThis, n))))
 beforeEach(() => box.clear())
