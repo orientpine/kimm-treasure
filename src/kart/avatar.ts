@@ -7,7 +7,7 @@ import { settings } from '../quality'
 import type { Marks, Sparkle } from './sparkle'
 
 const SPARK = [[0.6, 0.6, 0.62], [0.25, 0.7, 1], [1, 0.6, 0.1], [1, 0.25, 0.65]] as const
-const mist = new THREE.MeshLambertMaterial({ color: 0xbfe6ff, emissive: 0x3a9bd8, emissiveIntensity: 0.5, transparent: true, opacity: 0.42, depthWrite: false })
+const MIST = 0.42, mist = new THREE.MeshLambertMaterial({ color: 0xbfe6ff, emissive: 0x3a9bd8, emissiveIntensity: 0.5, transparent: true, opacity: MIST, depthWrite: false })
 
 /** The dark patch where a machine meets the road; real shadows are soft there, and slow phones have none. */
 const contact = keep(new THREE.PlaneGeometry(3.1, 2.1).rotateX(-Math.PI / 2).translate(-0.05, 0.035, 0))
@@ -76,12 +76,13 @@ export class Avatar {
     m.pose({ go: moving ? v * dt : 0, pace, steer, drift: k.drift, air, boost: boost || burst, squash: this.squash, time, dt, rough, leap: burst, swing: this.swing })
     if (this.under) this.under.visible = !air
     const far = Math.hypot(x - eye.x, z - eye.z)
-    // one that sits right behind the camera would only fill the screen
-    m.root.visible = !this.tag || far > 3.5
+    // one that sits right behind the camera would only fill the screen, so a ghost thins out as it comes up; level with the player it is five metres away and whole
+    m.root.visible = !this.tag || far > 2
+    if (this.pale) mist.opacity = MIST * Math.min(1, Math.max(0, (far - 2) / 2.6))
     if (this.tag) { this.tag.position.set(x, y + 2.75, z); // the count to the start stands where the name would be
       this.tag.visible = moving && far < 25 && far > 4
       // as large on the screen at twenty metres as at nine, or it is a smudge
-      const s = this.tag.userData.s ??= this.tag.scale.clone(); this.tag.scale.copy(s).multiplyScalar(Math.max(1, far / 9)) }
+      const s = this.tag.userData.s ??= this.tag.scale.clone(); this.tag.scale.copy(s).multiplyScalar(Math.max(1, far / 9 * Math.min(1.7, Math.max(1, 800 / innerHeight)))) }
     if (!moving || far > 90 || this.pale) return
 
     const fx = Math.cos(a), fz = -Math.sin(a), bx = x - fx * 0.75, bz = z - fz * 0.75, ax = -fz, az = fx, trail = m.trail

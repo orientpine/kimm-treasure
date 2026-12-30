@@ -17,7 +17,10 @@ export class Shove {
   private moved = new Map<number, Moved>()
   private flying: Moved[] = []
   constructor(scene: THREE.Scene) {
-    scene.traverse(o => { if (!(o instanceof THREE.InstancedMesh) || !o.userData.cars) return; for (let i = 0; i < o.count; i++) { const id: number = o.userData.ids?.[i] ?? i, home = new THREE.Matrix4(); o.getMatrixAt(i, home); this.parts.set(id, [...(this.parts.get(id) ?? []), { mesh: o, at: i, home }]) } })
+    scene.traverse(o => { if (!(o instanceof THREE.InstancedMesh) || !o.userData.cars) return
+      // a car that has flown off is still drawn when only it, and not its old place, is in sight
+      o.computeBoundingSphere(); o.boundingSphere!.radius += 30
+      for (let i = 0; i < o.count; i++) { const id: number = o.userData.ids?.[i] ?? i, home = new THREE.Matrix4(); o.getMatrixAt(i, home); this.parts.set(id, [...(this.parts.get(id) ?? []), { mesh: o, at: i, home }]) } })
   }
   /** Knocks away what a machine at x, z heading vx, vz touches, wherever it lies by now. True when it got hold of another car. */
   touch(x: number, z: number, vx: number, vz: number) {
@@ -32,8 +35,10 @@ export class Shove {
       if (Math.hypot(px - x, pz - z) > REACH) continue
       // on ahead and aside, further the faster it was hit, so that it is still in sight when the digger has passed; and never into a house
       const side = ux * (pz - z) - uz * (px - x) >= 0 ? 1 : -1, far = 2.4 + Math.min(3, v * 0.12), on = 1.4 + v * 0.25
-      let dx = 0, dz = 0
-      for (const part of [1, 0.7, 0.4]) { const tx = (-uz * side * far + ux * on) * part, tz = (ux * side * far + uz * on) * part; if (clear(px + tx, pz + tz)) { dx = tx; dz = tz; break } }
+      const taken = (x: number, z: number) => campus.cars.some((o, i) => { const at = this.moved.get(i); return i !== id && Math.hypot(o[0] + (at?.x ?? 0) + (at?.dx ?? 0) - x, o[1] + (at?.z ?? 0) + (at?.dz ?? 0) - z) < 2.2 })
+      const places = [side, -side].flatMap(s => [1, 0.7, 0.4, 1.4, 1.8].map(part => [(-uz * s * far + ux * on) * part, (ux * s * far + uz * on) * part])).filter(([tx, tz]) => clear(px + tx, pz + tz))
+      // on top of another car rather than not at all: one that stays where it was looks as if the digger drove through it
+      const [dx, dz] = places.find(([tx, tz]) => !taken(px + tx, pz + tz)) ?? places[0] ?? [0, 0]
       const m: Moved = { id, x: ox, z: oz, a: was?.a ?? 0, dx, dz, spin: side * -1.3, rolls: v > 12 && (dx || dz) ? 1 : 0, high: 0.5 + v * 0.045, t: 0, side, fresh: true, hx: (px + x) / 2, hz: (pz + z) / 2, vx, vz }
       this.moved.set(id, m); this.flying.push(m)
       any = true
