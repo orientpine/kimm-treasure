@@ -259,6 +259,7 @@ const teach = (p: Practice, to: number) => {
 const stopTeaching = () => { practice = null; running = false; goAt = 0; document.body.classList.remove('practice'); delete document.body.dataset.hand; $('teach').hidden = $('skip').hidden = true; setup() }
 const practise = (then: () => void) => {
   motor?.wake()
+  if (!history.state?.race) history.pushState({ race: true }, '')
   fit(true); setup(); ticket = null; tape = []; waiting = 0; running = true; lost = 0; owed = 0; goAt = performance.now()
   $('menu').hidden = true; $('hud').hidden = $('quit').hidden = $('back').hidden = $('teach').hidden = $('skip').hidden = false; $('fire').hidden = $('touch').hidden = !quality.phone
   document.body.classList.add('practice')
