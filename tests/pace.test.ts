@@ -79,6 +79,16 @@ test('slow seconds behind the menu do not blur a phone that drives evenly', () =
   expect(slow.g.level).toBe(1)
 })
 
+test('counted picture by picture, only the road tells how fast a phone is', () => {
+  const drive = (steps: [ms: number, gap: number, racing: boolean, before?: (g: InstanceType<typeof Governor>, now: number) => void][]) => { box.clear(); const { g } = make(); let now = 1000; for (const [ms, gap, racing, before] of steps) { before?.(g, now); for (const end = now + ms; now < end;) g.picture((now += gap), racing) } return g.level }
+  expect(drive([[6000, 45, false], [4000, 16.7, true], [6000, 45, false], [4000, 16.7, true]])).toBe(0)
+  expect(drive([[4500, 45, true]])).toBe(2)
+  // slow only while the graphics card starts over and just after
+  expect(drive([[3000, 16.7, true], [1500, 45, true, g => g.ignore(Infinity)], [2800, 45, true, (g, now) => g.ignore(now + 3000)], [4000, 16.7, true]])).toBe(0)
+  // and a phone that stays slow afterwards is still helped
+  expect(drive([[1500, 45, true, g => g.ignore(Infinity)], [8000, 45, true, (g, now) => g.ignore(now + 3000)]])).toBeGreaterThan(0)
+})
+
 test('the treasure page, which cannot leave pictures out, is only helped below 30', () => {
   const { g, run, shadowMap } = make(false)
   run(...Array(6).fill(45), 29, 29)
