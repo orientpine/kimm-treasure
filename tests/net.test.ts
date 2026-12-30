@@ -3,6 +3,8 @@ import { MAX_TRACE, type Ask } from '../shared/rules'
 import { RULES } from '../shared/tape'
 
 const heard: Ask[] = []
+/** What the server knows of the ranking; null while it cannot say. */
+let ranking: { nick: string; ms: number }[] | null = null
 let deaf = 0, slow = 0, release = () => {}
 const held = new Promise<void>(done => { release = done })
 const server = Bun.serve({
@@ -19,6 +21,7 @@ const server = Bun.serve({
         ws.send(JSON.stringify({ t: 'welcome', nick: linked ? '이어온이' : '먼저온이', token: '', code: linked ? '' : 'OLDOLDOL', best: {}, next: [], map: RULES, waiting: 0, boards: {}, phase: 'open', now: Date.now() }))
         return ws.close()
       }
+      if (m.t === 'boards' && ranking) { ws.send(JSON.stringify({ t: 'boards', map: RULES, waiting: 0, boards: { campus: ranking }, phase: 'open', now: Date.now() })); return ws.close() }
       ws.send(JSON.stringify(m.t === 'finish' ? { t: 'result', run: m.run } : { t: 'ok' }))
       ws.close()
     },
@@ -119,4 +122,28 @@ test('a run belongs to whoever set off, even when a code is typed before it ends
   net.keep({ run: 'mine-midway', trace: '1,0,0;', mode: 'c1', worth: 0, token: 'earlier' })
   await net.sendKept(() => {}, () => {}, 0)
   expect(heard.flatMap(m => (m.t === 'finish' && m.run === 'mine-midway' ? [m.token] : []))).toEqual(['earlier'])
+})
+
+test('a ranking nobody has sent yet is not called empty, and the way to the next one above is known from it', async () => {
+  const lines: string[] = [], text = (): object => ({ append() {}, set textContent(v: string) { lines.push(v) } })
+  const box = { replaceChildren: () => {}, querySelector: text, hidden: false, textContent: '' }
+  Object.assign(globalThis, { document: { getElementById: () => box, createElement: text } })
+  const { Records } = await import('../src/kart/records'), last = () => lines.at(-1)
+  const r = new Records('campus', () => {})
+  expect(last()).toContain('받는 중')
+  await r.poll()
+  expect(last()).toContain('못 받았어요')
+  ranking = []
+  await r.poll()
+  expect(last()).toContain('아직 기록이 없어요')
+  ranking = [{ nick: '첫째', ms: 80_000 }, { nick: '이어온이', ms: 81_250 }]
+  await r.poll()
+  expect(r.ahead).toBe('')
+  await r.link('ABCDEFGH')
+  await r.poll()
+  expect([r.name, r.ahead]).toEqual(['이어온이', '1.25'])
+  ranking = [ranking[1], ranking[0]]
+  await r.poll()
+  expect(r.ahead).toBe('')
+  Reflect.deleteProperty(globalThis, 'document')
 })

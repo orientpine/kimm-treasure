@@ -15,7 +15,8 @@ export type Hooks<T> = {
   /** 0 to 1 while the first pictures arrive. */
   progress: (part: number) => void
   /** Shows the player why the game cannot start and offers another try. */
-  failed: (why: string) => void
+  /** drawable: another try may help; otherwise only another browser can. */
+  failed: (why: string, drawable: boolean) => void
   /** For a page where everything that moves brings its own dark patch and which can leave out every second picture: shadows are then taken once on a phone, and the pace aims for an even 60 or 30. */
   even?: boolean
   /** Whatever else the page needs before it opens, loaded in the first round. */
@@ -28,7 +29,7 @@ export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) =
   if (!hooks.even) Object.assign(settings, { still: false }, { low: { shadow: 1024, nearTrees: 35 }, mid: { ratio: 1.6, shadow: 1536, nearTrees: 50 }, high: { nearTrees: 90 } }[quality.tier])
   const renderer = (() => {
     try { return new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }) }
-    catch (e) { hooks.failed('이 브라우저에서는 3D 화면을 그릴 수 없어요. 크롬이나 사파리로 열어 주세요.'); throw e }
+    catch (e) { hooks.failed('이 브라우저에서는 3D 화면을 그릴 수 없어요. 크롬이나 사파리로 열어 주세요.', false); throw e }
   })()
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 0.78
@@ -65,7 +66,7 @@ export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) =
   /** Downloads come in two rounds, and the second is only known once the first has arrived. */
   let round = 0
   manager.onProgress = (_, n, all) => hooks.progress((round + n / all) / 2)
-  const failed = (e: unknown): never => { hooks.failed('게임을 다 받지 못했어요. 신호를 확인하고 다시 받아 주세요.'); throw e }
+  const failed = (e: unknown): never => { hooks.failed('게임을 다 받지 못했어요. 신호를 확인하고 다시 받아 주세요.', true); throw e }
   const foliage = pictures.get('foliage'), sky = pictures.get('sky')
   const [mask, hdr, extra] = await Promise.all([loader.loadAsync('tex/ground.webp'), new HDRLoader(manager).loadAsync('tex/sky.hdr'), hooks.extra(manager)]).catch(failed)
   round = 1
