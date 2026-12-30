@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { campus, far, heightAt, near, onGrid, type Pt } from '../shared/campus'
 import { Mesher, type RGB } from './mesher'
+import { quality } from './quality'
 
 export type Textures = (name: string, metres: number, color?: boolean) => THREE.Texture
 
@@ -39,8 +40,10 @@ export const terrain = (tex: Textures, mask: THREE.Texture) => {
   mask.flipY = false
   const uniforms = {
     tMask: { value: mask }, tA: { value: tex('asphalt_c', 1) }, tG: { value: tex('grass_c', 1) }, tP: { value: tex('paver_c', 1) }, tF: { value: tex('forest_c', 1) },
-    nA: { value: tex('asphalt_n', 1, false) }, nG: { value: tex('grass_n', 1, false) }, nP: { value: tex('paver_n', 1, false) },
+    ...(quality.phone ? {} : { nA: { value: tex('asphalt_n', 1, false) }, nG: { value: tex('grass_n', 1, false) }, nP: { value: tex('paver_n', 1, false) } }),
   }
+  // the ground fills half the screen, and on a phone looking up eleven pictures for every pixel of it cost a quarter of each frame: one layer without relief has to do there
+  const twice = (pic: string, a: string, b: string, part: string) => (quality.phone ? `texture2D(${pic}, p / ${a}).rgb` : `mix(texture2D(${pic}, p / ${a}).rgb, texture2D(${pic}, p.yx / ${b}).rgb, ${part})`)
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, uniforms)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;')
@@ -58,16 +61,16 @@ export const terrain = (tex: Textures, mask: THREE.Texture) => {
         float forest = smoothstep(.3, .75, m.b + wob * 1.6) * (1. - road) * (1. - pav);
         float grass = max(0., 1. - road - pav - forest);
         float big = vn(p * .035) * .6 + vn(p * .11) * .4;
-        vec3 cA = texture2D(tA, p / 5.).rgb; cA = mix(cA, texture2D(tA, p.yx / 17.).rgb, .45) * mix(.5, .64, big) * vec3(.97, 1., 1.05);
-        vec3 cG = mix(texture2D(tG, p / 2.6).rgb, texture2D(tG, p.yx / 9.7).rgb, .4); cG = pow(cG, vec3(.92)) * vec3(.78, 1.12, .5) * mix(.72, 1.15, big);
+        vec3 cA = ${twice('tA', '5.', '17.', '.45')} * mix(.5, .64, big) * vec3(.97, 1., 1.05);
+        vec3 cG = ${twice('tG', '2.6', '9.7', '.4')}; cG = pow(cG, vec3(.92)) * vec3(.78, 1.12, .5) * mix(.72, 1.15, big);
         vec3 cP = texture2D(tP, p / 2.4).rgb; cP = mix(vec3(dot(cP, vec3(.33))), cP, .12) * vec3(.97, .99, 1.02) * mix(1.5, 1.75, big);
-        vec3 cF = mix(texture2D(tF, p / 3.4).rgb, texture2D(tF, p.yx / 11.).rgb, .4) * vec3(.62, .72, .46) * mix(.6, 1., big);
+        vec3 cF = ${twice('tF', '3.4', '11.', '.4')} * vec3(.62, .72, .46) * mix(.6, 1., big);
         cF = mix(cF, mix(vec3(.035, .06, .018), vec3(.085, .12, .035), vn(p * .09) * .6 + vn(p * .31) * .4), max(1. - inMap, smoothstep(140., 320., length(vViewPosition))));
         float curb = smoothstep(.42 - e, .42 + e, m.r);
         diffuseColor.rgb = cA * road + cP * pav + cG * grass + cF * forest;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .61, .58), curb * .75 * (1. - road));
-        gN = (texture2D(nA, p / 5.).xyz * road + texture2D(nP, p / 2.4).xyz * pav + texture2D(nG, p / 2.6).xyz * (grass + forest)) * 2. - 1.;`)
-      .replace('#include <normal_fragment_maps>', 'vec3 wn = normalize(vec3(gN.x, gN.z * 1.4, -gN.y)); normal = normalize(normal + (viewMatrix * vec4(wn - vec3(0., 1., 0.), 0.)).xyz * .8);')
+        ${quality.phone ? '' : 'gN = (texture2D(nA, p / 5.).xyz * road + texture2D(nP, p / 2.4).xyz * pav + texture2D(nG, p / 2.6).xyz * (grass + forest)) * 2. - 1.;'}`)
+      .replace('#include <normal_fragment_maps>', quality.phone ? '' : 'vec3 wn = normalize(vec3(gN.x, gN.z * 1.4, -gN.y)); normal = normalize(normal + (viewMatrix * vec4(wn - vec3(0., 1., 0.), 0.)).xyz * .8);')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.97, .86, road);')
   }
   const mesh = new THREE.Mesh(geo, mat)

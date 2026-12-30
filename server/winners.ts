@@ -28,4 +28,4 @@ const look = (id: string) => {
   }
   console.log(`${t.mode}: ${at(r.ms).trim()}, ${metres.toFixed(0)}m, 멈춰 있던 시간 ${at(still).trim()}, 출발 신호 ${t.goAt === null || t.heardAt === null ? '없음' : `출발 ${at(t.heardAt - t.goAt).trim()} 뒤 도착`}`)
 }
-desk(store, 'bun server/winners.ts', look, h => (h.mode === 'hunt' ? `${h.score}점` : `${(h.ms / 1000).toFixed(2)}초`))
+desk(store, 'bun server/winners.ts', look, h => (h.mode === 'hunt' ? `${h.score}점` : `${(h.ms / 1000).toFixed(2)}초`), 1)

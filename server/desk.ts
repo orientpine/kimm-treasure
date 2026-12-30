@@ -3,22 +3,22 @@ import type { Store } from './store'
 
 type Made = { mode: string; ms: number; score: number }
 /** What the person handing out the prize types: look at the top, look at one run, let it in or throw it out, ask who a code belongs to. */
-export const desk = (store: Store, me: string, look: (run: string) => void, made: (h: Made) => string) => {
-  const [word, run] = process.argv.slice(2), clock = (ms: number) => new Date(ms).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour12: false })
+export const desk = (store: Store, me: string, look: (run: string) => void, made: (h: Made) => string, prizes: number) => {
+  const [word, run, ...rest] = process.argv.slice(2), clock = (ms: number) => new Date(ms).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour12: false })
   if (word === '보기' && run) return look(run)
   if (word === '1등') {
-    const [top] = store.winners(), waiting = store.held().length, now = Date.now(), end = Number(process.env.DEADLINE_MS ?? DEADLINE) + GRACE_MS
+    const tops = store.winners().slice(0, prizes), waiting = store.held().length, now = Date.now(), end = Number(process.env.DEADLINE_MS ?? DEADLINE) + GRACE_MS
     if (now < end) console.log('아직 확정 전이에요. 1월 4일 0시 9분 뒤에 다시 돌려 주세요.')
-    if (waiting) console.log(`확인할 판이 ${waiting}개 남아 있어 1등이 바뀔 수 있어요. ${me} 로 보고 넣기나 빼기를 먼저 해 주세요.`)
-    if (!top) console.log('기록이 없어요.')
-    else {
-      console.log(`${now < end || waiting ? '지금' : '최종'} 1등: ${top.nick}, ${'seconds' in top && top.seconds ? `${top.seconds.toFixed(2)}초` : `${top.score}점`}`)
-      for (const r of store.ranked().filter(r => r.nick === top.nick)) { console.log(`\n[${r.mode}] 판 ${r.run}`); if (r.run) look(r.run); else console.log('이 판은 발자취가 없어 다시 돌려 볼 수 없어요.') }
-      console.log(`\n달린 자취가 이상하면: ${me} 빼기 <판> (잘못 뺐으면 넣기 <판>), 그 사람 것을 모두: ${me} 모두빼기 <닉네임>\n본인 확인: ${me} <그 사람이 말한 확인 코드>`)
+    if (waiting) console.log(`확인할 판이 ${waiting}개 남아 있어 순위가 바뀔 수 있어요. ${me} 로 보고 넣기나 빼기를 먼저 해 주세요.`)
+    if (!tops.length) console.log('기록이 없어요.')
+    for (const top of tops) {
+      console.log(`\n${now < end || waiting ? '지금' : '최종'} ${top.place}등: ${top.nick}, ${'seconds' in top && top.seconds ? `${top.seconds.toFixed(2)}초` : `${top.score}점`}`)
+      for (const r of store.ranked().filter(r => r.nick === top.nick)) { console.log(`[${r.mode}] 판 ${r.run}`); if (r.run) look(r.run); else console.log('이 판은 발자취가 없어 다시 돌려 볼 수 없어요.') }
     }
+    if (tops.length) console.log(`\n달린 자취가 이상하면: ${me} 빼기 <판> (잘못 뺐으면 넣기 <판>), 그 사람 것을 모두: ${me} 모두빼기 <닉네임>\n본인 확인: ${me} <그 사람이 말한 확인 코드>`)
     return
   }
-  if (word === '모두빼기' && run) { const all = store.runsOf(run); for (const r of all) store.decide(r, false); console.log(all.length ? `${run}의 판 ${all.length}개를 뺐어요. 되돌리려면 하나씩 넣기: ${all.join(' ')}` : '그 닉네임으로 순위에 있는 판이 없어요.') }
+  if (word === '모두빼기' && run) { const who = [run, ...rest].join(' '), all = store.runsOf(who); for (const r of all) store.decide(r, false); console.log(all.length ? `${who}의 판 ${all.length}개를 뺐어요. 되돌리려면 하나씩 넣기: ${all.join(' ')}` : '그 닉네임으로 순위에 있는 판이 없어요.') }
   else if ((word === '넣기' || word === '빼기') && run) console.log(store.decide(run, word === '넣기') ? `${word} 끝났어요.` : '그 번호로 할 수 있는 판이 없어요.')
   else if (word) console.log(store.owner([word, run].filter(Boolean).join('')) ? `확인 코드 주인: ${store.owner([word, run].filter(Boolean).join(''))}` : '없는 확인 코드예요.')
   console.table(store.winners())

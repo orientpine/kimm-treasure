@@ -45,6 +45,7 @@ const cars = () => {
   const colors = ['#e9eaea', '#d6d8da', '#1b1d20', '#6b7075', '#23344f', '#8f1d1d'].map(c => new THREE.Color(c))
   const out = [instanced(mergeGeometries([body, roof]), paint, ms), instanced(cabin, new THREE.MeshStandardMaterial({ color: 0x39454d, roughness: 0.05, metalness: 0.85, envMapIntensity: 1.4 }), ms), instanced(wheels.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), ms, false)]
   campus.cars.forEach((c, i) => out[0].setColorAt(i, colors[c[3]]))
+  for (const o of out) o.userData.cars = true
   return out
 }
 
@@ -88,7 +89,7 @@ const street = (tex: Textures) => {
   const g = c.getContext('2d')!
   g.fillStyle = '#2f5d46'; g.fillRect(0, 0, 3, 32); g.fillRect(0, 0, 32, 3)
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace
-  group.add(new THREE.Mesh(fence.geometry(), new THREE.MeshStandardMaterial({ map: t, transparent: true, side: THREE.DoubleSide, roughness: 0.6, depthWrite: false })))
+  group.add(new THREE.Mesh(fence.geometry(), new THREE.MeshStandardMaterial({ map: t, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, roughness: 0.6, depthWrite: false })))
   const post = new Mesher(); post.box(0, -0.2, 0, 0.07, 2.05, 0.07, 0, [0.16, 0.34, 0.25])
   group.add(instanced(post.geometry(), steel, posts, false))
 

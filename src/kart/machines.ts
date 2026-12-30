@@ -11,11 +11,17 @@ export const COLOURS: RGB[] = [[1, 0.6, 0.02], [0.86, 0.09, 0.06], [0.06, 0.32, 
 /** What a machine is doing this frame. go: metres covered since the last one; lift: up in the air; jab: 0 to 1 right after a launch. */
 export type Pose = { go: number; pace: number; steer: number; drift: number; air: boolean; boost: boolean; squash: number; time: number; dt: number
   /** On the dirt road, the grass, or just down from a jump. */
-  rough: boolean }
+  rough: boolean
+  /** Pushed on by the burst after a drift. */
+  leap: boolean
+  /** An arm swinging at what was hit: -1 to the left, 1 to the right, fading to 0. */
+  swing?: number }
 /** A machine to drive: nose along +x, about 2 m long, standing on y = 0. body tilts, the rest stays level. */
 export type Machine = { root: THREE.Group; body: THREE.Group; pose: (p: Pose) => void
   /** What it leaves behind: tyre marks and dust unless said; a blue magnetic field; clean air in place of dust. */
-  trail?: 'field' | 'clean' }
+  trail?: 'field' | 'clean'
+  /** Size of its booster flame, where the usual one would hide what is worth seeing. */
+  flame?: number }
 
 /** Marks a shape as used by more than one machine, so that taking one away leaves it be. */
 export const keep = <T extends THREE.BufferGeometry>(g: T) => { g.userData.shared = true; return g }
@@ -110,9 +116,10 @@ const crawler = () => {
   let gone = Math.random()
   return { o, run: (go: number) => { gone += go; o.geometry = belts![Math.floor((((gone / (long / plates)) % 1) + 1) * BELTS) % BELTS] } }
 }
-const axles = (root: THREE.Group, at: [number, number, number, number, number][], hub: RGB) => {
+/** rear: it steers with the wheels at the back, which turn the other way and much further. */
+const axles = (root: THREE.Group, at: [number, number, number, number, number][], hub: RGB, rear = false) => {
   const ws = at.map(([x, z, r, w, lugs]) => { const q = wheel(r, w, hub, lugs); q.pivot.position.set(x, r, z); root.add(q.pivot); return q })
-  return (p: Pose) => { for (const [i, q] of ws.entries()) { q.o.rotation.z -= p.go / q.r; if (i < 2) q.pivot.rotation.y += ((-p.steer * 0.5 + p.drift * 0.35) - q.pivot.rotation.y) * Math.min(1, p.dt * 14) } }
+  return (p: Pose) => { for (const [i, q] of ws.entries()) { q.o.rotation.z -= p.go / q.r; if (i < 2 !== rear) q.pivot.rotation.y += ((-p.steer * 0.5 + p.drift * 0.35) * (rear ? -2.2 : 1) - q.pivot.rotation.y) * Math.min(1, p.dt * 14) } }
 }
 const VEST: RGB = [1, 0.34, 0.03], SKIN: RGB = [0.86, 0.62, 0.45], CLOTH: RGB = [0.07, 0.11, 0.24]
 /** Whoever drives: vest with a bright stripe, hard hat, both hands on something, legs forward. */
@@ -151,7 +158,7 @@ const excavator = (c: RGB): Machine => {
   for (const z of [-0.24, -0.08, 0.08, 0.24]) hull(a, [[1.28, 0.98], [1.42, 1.0], [1.34, 0.84]], z, 0.08, [0.88, 0.88, 0.84], 0.015)
   arm.add(mesh(a)); arm.position.set(0.42, 0.84, 0.32); body.add(mesh(m), arm); root.add(mesh(under), body)
   const run = [-1, 1].map(s => { const t = crawler(); t.o.position.z = s * 0.5; root.add(t.o); return t })
-  return { root, body, pose: p => { run[0].run(p.go * (1 + p.steer * 0.25)); run[1].run(p.go * (1 - p.steer * 0.25)); const e = Math.min(1, p.dt * 10); arm.rotation.z += ((p.air ? 0.18 : p.boost ? -0.3 : p.squash * -0.3 + Math.sin(p.time * 11) * 0.012) - arm.rotation.z) * e; arm.rotation.y += (-p.steer * 0.25 - arm.rotation.y) * e * 0.5 } }
+  return { root, body, pose: p => { run[0].run(p.go * (1 + p.steer * 0.25)); run[1].run(p.go * (1 - p.steer * 0.25)); const e = Math.min(1, p.dt * 10), s = p.swing ?? 0, hit = Math.abs(s); arm.rotation.z += ((p.air ? 0.18 : p.boost ? -0.3 : p.squash * -0.3 + Math.sin(p.time * 11) * 0.012) - hit * 0.5 - arm.rotation.z) * Math.min(1, e * (1 + hit * 3)); arm.rotation.y += (-p.steer * 0.25 - s * 1.1 - arm.rotation.y) * Math.min(1, e * (0.5 + hit * 3)) } }
 }
 
 const tractor = (c: RGB): Machine => {
@@ -184,7 +191,7 @@ const forklift = (c: RGB): Machine => {
   for (const y of [0, 0.5]) slab(f, 0.02, y, 0, 0.08, 0.12, 0.88, STEEL, 0.02); for (const z of [-0.36, -0.12, 0.12, 0.36]) slab(f, 0.03, 0.08, z, 0.05, 0.92, 0.05, STEEL, 0.012); slab(f, 0.03, 0.96, 0, 0.06, 0.06, 0.8, STEEL, 0.015)
   for (const s of [-1, 1]) hull(f, [[0.04, 0], [0.92, 0.0], [0.94, 0.02], [0.14, 0.07], [0.13, 0.52], [0.05, 0.52]], s * 0.26, 0.14, mix(STEEL, 0.8), 0.012)
   forks.add(mesh(f)); forks.position.set(0.77, 0.26, 0); body.add(mesh(m), forks); root.add(body)
-  const roll = axles(root, [[0.5, -0.54, 0.32, 0.26, 0.03], [0.5, 0.54, 0.32, 0.26, 0.03], [-0.64, -0.54, 0.29, 0.24, 0.03], [-0.64, 0.54, 0.29, 0.24, 0.03]], [0.92, 0.92, 0.9])
+  const roll = axles(root, [[0.5, -0.54, 0.32, 0.26, 0.03], [0.5, 0.54, 0.32, 0.26, 0.03], [-0.64, -0.54, 0.29, 0.24, 0.03], [-0.64, 0.54, 0.29, 0.24, 0.03]], [0.92, 0.92, 0.9], true)
   return { root, body, pose: p => { roll(p); forks.position.y += ((p.air ? 1.0 : p.boost ? 0.62 : 0.24 + p.squash * 0.05) - forks.position.y) * Math.min(1, p.dt * 7) } }
 }
 
@@ -205,13 +212,15 @@ const walker = (c: RGB): Machine => {
     knee.position.set(-0.14, -0.38, 0); knee.add(mesh(low)); hip.position.set(x, 0.84, s * 0.4); hip.add(mesh(up), knee); root.add(hip)
     return { hip, knee, phase }
   })
-  let run = 0
+  let run = 0, leap = 0
   return { root, body, pose: p => {
     run += p.go / 1.9
+    // it kicks off with all four and hangs in the air for as long as the burst lasts
+    leap += ((p.leap ? 1 : 0) - leap) * Math.min(1, p.dt * 10); body.position.y += leap * 0.34
     const e = Math.min(1, p.dt * 18), stride = Math.min(1, p.pace * 1.4)
     body.position.y += Math.abs(Math.sin(run * Math.PI)) * 0.05 * stride
     for (const l of legs) {
-      const a = (run + l.phase) * Math.PI * 2, swing = p.air ? 0.7 : Math.sin(a) * 0.62 * stride, bend = p.air ? -0.8 : Math.max(0, Math.cos(a)) * -0.85 * stride
+      const a = (run + l.phase) * Math.PI * 2, up = p.air || p.leap, swing = up ? (l.hip.position.x > 0 ? 1.15 : -0.95) : Math.sin(a) * 0.62 * stride, bend = up ? -0.35 : Math.max(0, Math.cos(a)) * -0.85 * stride
       l.hip.rotation.z += (swing - l.hip.rotation.z) * e; l.knee.rotation.z += (bend - l.knee.rotation.z) * e
       l.hip.rotation.y += (-p.steer * 0.25 + p.drift * 0.2 - l.hip.rotation.y) * e
     }
@@ -287,16 +296,16 @@ const morphing = (c: RGB): Machine => {
   for (const o of [blocks, spokes]) { o.frustumCulled = false; o.castShadow = true; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage) }
   body.add(mesh(m)); root.add(body, middle, blocks, spokes)
   const M = new THREE.Matrix4(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(1, 1, 1), axis = new THREE.Vector3(0, 0, 1), px = new Float32Array(BLOCKS), py = new Float32Array(BLOCKS)
-  let roll = 0, soft = 0
-  return { root, body, pose: p => {
-    roll -= p.go / R; soft += ((p.air ? 0.35 : p.rough ? 1 : p.squash) - soft) * Math.min(1, p.dt * 9)
-    const y = R + 0.02 - soft * 0.07; middle.position.y = y; body.position.y -= soft * 0.05
+  let roll = 0, soft = 0, grown = 0
+  return { root, body, flame: 0.4, pose: p => {
+    roll -= p.go / R; soft += ((p.air ? 0.35 : p.rough ? 1 : p.squash) - soft) * Math.min(1, p.dt * 9); grown += ((p.boost && !p.leap ? 1 : 0) - grown) * Math.min(1, p.dt * 11)
+    const y = R * (1 + grown * 0.16) + 0.02 - soft * 0.07; middle.position.y = y; body.position.y += grown * 0.08 - soft * 0.05
     for (let i = 0; i < BLOCKS; i++) {
-      const a = roll + (i / BLOCKS) * Math.PI * 2, r = R * (1 + soft * (0.1 * Math.sin(a * 4 - p.time * 9) + 0.04 * Math.sin(a * 7 + p.time * 13)))
+      const a = roll + (i / BLOCKS) * Math.PI * 2, r = R * (1 + soft * (0.1 * Math.sin(a * 4 - p.time * 9) + 0.04 * Math.sin(a * 7 + p.time * 13)) + grown * (0.14 + 0.13 * Math.cos((i / BLOCKS) * Math.PI * 12)))
       px[i] = Math.cos(a) * r * (1 + soft * 0.05); py[i] = Math.max(0.045, y + Math.sin(a) * r)
     }
     for (let i = 0; i < BLOCKS; i++) {
-      const n = (i + 1) % BLOCKS, b = (i + BLOCKS - 1) % BLOCKS; turn.setFromAxisAngle(axis, Math.atan2(py[n] - py[b], px[n] - px[b]) + Math.PI); size.set(1, 1, 1)
+      const n = (i + 1) % BLOCKS, b = (i + BLOCKS - 1) % BLOCKS; turn.setFromAxisAngle(axis, Math.atan2(py[n] - py[b], px[n] - px[b]) + Math.PI); size.set(1 + grown * 0.35, 1 + grown * 0.5, 1 + grown * 0.7)
       for (const s of [0, 1]) blocks.setMatrixAt(i * 2 + s, M.compose(at.set(px[i], py[i], s ? Z : -Z), turn, size))
       if (i % 2) continue
       const dx = px[i], dy = py[i] - y; turn.setFromAxisAngle(axis, Math.atan2(dy, dx)); size.set(Math.hypot(dx, dy) - 0.05, 0.018, 0.018)

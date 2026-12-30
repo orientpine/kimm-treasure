@@ -20,9 +20,11 @@ export type Judge = {
   /** The result, or why it does not count. longest: more time than this cannot have passed. */
   /** Turns a stored run into something to race against that cannot be handed in again. Contests without ghosts leave it out. */
   ghost?: (mode: string, run: string, trace: string) => string
+  /** What to add when a nickname is taken. */
+  taken?: string
   /** Whether a run was copied from another player's. */
   copied?: (trace: string, others: Kept[]) => boolean
-  check: (t: Issued, trace: string, longest: number) => { ms: number; score: number; found: number } | string
+  check: (t: Issued, trace: string, longest: number) => { ms: number; score: number; found: number; kind?: number } | string
 }
 
 export class Game {
@@ -60,10 +62,13 @@ export class Game {
   }
 
   private join(m: Extract<Ask, { t: 'join' }>): Answer {
-    const name = cleanNick(m.nick)
+    const old = m.again === true && typeof m.token === 'string' ? this.store.nickOf(m.token) : null
+    // a page that merely opens does not sign anybody up: a player who was erased stays erased until they press start themselves
+    if (m.again === true && old === null) return nope('닉네임을 다시 등록해 주세요.')
+    const name = old === null ? cleanNick(m.nick) : { ok: true as const, nick: old }
     if (!name.ok) return nope(name.why)
     const who = this.store.enter(name.nick, typeof m.token === 'string' ? m.token : '', this.now())
-    if (!who) return nope('이미 누가 쓰는 닉네임이에요. 내 것이면 아래 이어 쓰기에 확인 코드를 넣어 주세요.')
+    if (!who) return nope(`이미 누가 쓰는 닉네임이에요.${this.judge.taken ?? ''}`)
     this.boards = this.store.boards()
     return { t: 'welcome', nick: name.nick, token: who.token, code: who.code, best: this.store.best(who.pid), next: this.closed ? [] : this.judge.modes.map(mode => this.issue(who.pid, mode)), ...this.standing() }
   }

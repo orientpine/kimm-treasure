@@ -21,6 +21,8 @@ export type Ticket = { run: string; pid: string; mode: string; issuedAt: number;
 
 export class Store {
   private db: Database
+  private changes = 0
+  private known = new Map<string, { as: string; rows: (Row & { pid: string; run: string | null })[] }>()
   /** key: when given, only runs driven under these exact rules count; older ones stay in the file but off the boards. */
   constructor(path: string, private modes = MODES, private key = '') {
     this.db = new Database(path, { create: true })
@@ -36,6 +38,10 @@ export class Store {
     if (!has.has('map')) this.db.exec('ALTER TABLE tickets ADD COLUMN map TEXT')
     if (!has.has('heard_at')) this.db.exec('ALTER TABLE tickets ADD COLUMN heard_at INTEGER')
     if (!this.db.query("SELECT 1 FROM pragma_table_info('runs') WHERE name='ticket'").get()) this.db.exec('ALTER TABLE runs ADD COLUMN ticket TEXT')
+    // without these every answer walks through all tickets, stored traces included; they change no answer, and a server from before them opens the file as well
+    this.db.exec(`CREATE INDEX IF NOT EXISTS tickets_rules ON tickets(map, run);
+      CREATE INDEX IF NOT EXISTS tickets_held ON tickets(map, came_at) WHERE result->>'held' = 1;
+      CREATE INDEX IF NOT EXISTS tickets_traced ON tickets(mode, map, result->>'ms') WHERE trace IS NOT NULL;`)
   }
 
   /** A device makes its own secret token before it first asks, so asking again after a lost answer finds the same player. The token and the prize code derived from it are stored only as hashes. Returns null when someone else holds the nickname. */
@@ -45,6 +51,7 @@ export class Store {
     const own = token ? this.who(token) : null, mine = own ? { pid: own } : null
     if (holder && holder.pid !== mine?.pid) return null
     if (mine) {
+      if (this.nickOf(token) !== nick) this.changes++
       this.db.query('UPDATE players SET nick=?, flat=? WHERE pid=?').run(nick, flat, mine.pid)
       return { pid: mine.pid, token, code: mine.pid === hash(token) ? codeOf(token) : '' }
     }
@@ -55,6 +62,8 @@ export class Store {
 
   /** The player a device belongs to: the one it made, or the one it was linked to by code. */
   who(token: string) { const h = hash(token); return this.db.query<{ pid: string }, [string, string]>('SELECT pid FROM devices WHERE hash=? UNION ALL SELECT pid FROM players WHERE pid=? LIMIT 1').get(h, h)?.pid ?? null }
+
+  nickOf(token: string) { return this.db.query<{ nick: string }, [string]>('SELECT nick FROM players WHERE pid=?').get(this.who(token) ?? '')?.nick ?? null }
 
   /** Lets another browser go on as the player who has this prize code. Null when nobody has it. */
   link(code: string, token: string) {
@@ -79,6 +88,7 @@ export class Store {
 
   /** late is how long after its own finish the run arrived, or null when its start signal never came through. */
   close(t: Ticket, ms: number, score: number, at: number, late: number | null, saved: boolean, result: string, trace: string) {
+    this.changes++
     this.db.transaction(() => {
       this.db.query('UPDATE tickets SET result=?, trace=?, came_at=? WHERE run=?').run(result, trace, at, t.run)
       if (saved) this.db.query('INSERT INTO runs(pid,mode,ms,score,at,late,ticket) VALUES(?,?,?,?,?,?,?)').run(t.pid, t.mode, ms, score, at, late, t.run)
@@ -104,12 +114,13 @@ export class Store {
 
   /** Puts a held run on the board, turns down a held or ranked one, or takes a turned-down one back. False when there is no such run. */
   decide(run: string, accept: boolean) {
+    this.changes++
     return this.db.transaction(() => {
-      const t = this.db.query<{ pid: string; mode: string; result: string; cameAt: number }, [string]>("SELECT pid, mode, result, came_at cameAt FROM tickets WHERE run=? AND result IS NOT NULL").get(run), r = JSON.parse(t?.result ?? '{}')
+      const t = this.db.query<{ pid: string; mode: string; result: string; cameAt: number; goAt: number | null }, [string]>("SELECT pid, mode, result, came_at cameAt, go_at goAt FROM tickets WHERE run=? AND result IS NOT NULL").get(run), r = JSON.parse(t?.result ?? '{}')
       if (!t || !(r.held || (accept ? r.out : r.saved))) return false
       if (r.saved) this.db.query('DELETE FROM runs WHERE ticket=?').run(run)
       this.db.query('UPDATE tickets SET result=? WHERE run=?').run(JSON.stringify({ ...r, saved: accept, held: false, out: !accept }), run)
-      if (accept) this.db.query('INSERT INTO runs(pid,mode,ms,score,at,ticket) VALUES(?,?,?,?,?,?)').run(t.pid, t.mode, r.ms, r.score, t.cameAt, run)
+      if (accept) this.db.query('INSERT INTO runs(pid,mode,ms,score,at,late,ticket) VALUES(?,?,?,?,?,?,?)').run(t.pid, t.mode, r.ms, r.score, t.cameAt, t.goAt === null ? null : t.cameAt - t.goAt - r.ms, run)
       this.trim(t.pid, t.mode)
       return true
     })()
@@ -122,10 +133,19 @@ export class Store {
 
   private valid() { return this.key ? `AND ticket IN (SELECT run FROM tickets WHERE map='${this.key.replaceAll("'", '')}')` : '' }
 
+  /** The board as last read, for as long as nothing in it can have changed: neither through this server nor through the operator's tool, whose writes move data_version. */
+  private full(mode: string) {
+    const as = `${this.changes} ${this.db.query<{ data_version: number }, []>('PRAGMA data_version').get()?.data_version}`, known = this.known.get(mode)
+    if (known?.as === as) return known.rows
+    const rows = this.read(mode)
+    this.known.set(mode, { as, rows })
+    return rows
+  }
+
   /** Every board is best-run-per-player; equal results rank by who got there first. */
-  private full(mode: string): (Row & { pid: string; run: string | null })[] {
+  private read(mode: string): (Row & { pid: string; run: string | null })[] {
     const order = mode === 'hunt' ? 'score DESC, at ASC' : 'ms ASC, at ASC'
-    return this.db.query<Row & { pid: string; run: string | null }, [string]>(`SELECT p.nick nick, b.score score, b.ms ms, b.at at, b.pid pid, b.ticket run FROM
+    return this.db.query<Row & { pid: string; run: string | null }, [string]>(`SELECT p.nick nick, b.score score, b.ms ms, b.at at, b.pid pid, b.ticket run, (SELECT result->>'kind' FROM tickets WHERE run=b.ticket) kind FROM
       (SELECT *, row_number() OVER (PARTITION BY pid ORDER BY ${order}) n FROM runs WHERE mode=? ${this.valid()}) b JOIN players p USING(pid) WHERE n=1 ORDER BY ${order.replaceAll('score', 'b.score').replaceAll('ms ', 'b.ms ').replaceAll('at ', 'b.at ')}`).all(mode)
   }
 
@@ -143,12 +163,12 @@ export class Store {
   }
 
   boards(): Boards {
-    const strip = (rows: (Row & { pid: string })[]) => rows.slice(0, 20).map(({ nick, score, ms, at }) => (ms === undefined ? { nick, score, at } : { nick, score, ms, at }))
+    const strip = (rows: (Row & { pid: string })[]) => rows.slice(0, 20).map(({ nick, score, ms, at, kind }) => ({ nick, score, ...(ms === undefined ? {} : { ms }), at, ...(typeof kind === 'number' ? { kind } : {}) }))
     return Object.fromEntries([...(this.modes.length > 1 ? [['total', strip(this.total())] as const] : []), ...this.modes.map(m => [m, strip(this.full(m))])])
   }
 
   /** The kept runs of everyone else in this mode, fastest first. A trace is only read when asked for. */
-  others(mode: string, pid: string): Kept[] { return this.db.query<{ run: string }, [string, string]>("SELECT run FROM tickets WHERE mode=? AND pid<>? AND trace IS NOT NULL ORDER BY result->>'ms' LIMIT 1500").all(mode, pid).map(({ run }) => ({ run, trace: () => this.trace(run) ?? '' })) }
+  others(mode: string, pid: string): Kept[] { return this.db.query<{ run: string }, [string, string]>(`SELECT run FROM tickets WHERE mode=? AND pid<>? AND trace IS NOT NULL ${this.key ? `AND map='${this.key}'` : ''} ORDER BY result->>'ms' LIMIT 1500`).all(mode, pid).map(({ run }) => ({ run, trace: () => this.trace(run) ?? '' })) }
 
   /** A record to race against: the best one, or the next one above this player's own. */
   ghost(mode: string, pid: string | null, who: 'top' | 'above') {
@@ -178,8 +198,8 @@ export class Store {
     }).filter(Boolean).join(' ')
   }
 
-  /** All runs of one player that count now, best first. */
-  runsOf(nick: string) { return this.db.query<{ run: string }, [string]>(`SELECT ticket run FROM runs JOIN players USING(pid) WHERE nick=? AND ticket IS NOT NULL ${this.valid()} ORDER BY ms`).all(nick).map(r => r.run) }
+  /** All runs of one player that count now, best first, and then those still waiting to be looked at. */
+  runsOf(nick: string) { return this.db.query<{ run: string }, [string]>(`SELECT ticket run FROM runs JOIN players USING(pid) WHERE nick=? AND ticket IS NOT NULL ${this.valid()} ORDER BY ms`).all(nick).map(r => r.run).concat(this.held().filter(h => h.nick === nick).map(h => h.run)) }
 
   /** Whose prize code is this? Used when handing over the prize. */
   owner(code: string) {

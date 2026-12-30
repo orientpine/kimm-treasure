@@ -12,7 +12,7 @@ export const GRACE_MS = 10 * 60_000
 export const COUNTDOWN_MS = 3_000
 /** A course run ends here, so its trace always fits in one upload. */
 export const MAX_RUN_MS = 10 * 60_000
-export const MAX_TRACE = 100_000
+export const MAX_TRACE = 185_000
 /** A start signal may be this late and still count as proof; it must also arrive before the deadline. */
 export const MAX_AGO_MS = 60_000
 export const DEADLINE_RULE = '1월 3일 23:59까지 골인한 기록만 순위에 들어가요. 신호가 약해 늦게 온 기록은 0시 9분까지 받고, 출발이 확인되지 않으면 운영자가 확인한 뒤 넣어요.'
@@ -64,7 +64,8 @@ export const cleanNick = (raw: unknown): { ok: true; nick: string } | { ok: fals
   return { ok: true, nick }
 }
 
-export type Row = { nick: string; score: number; ms?: number; at: number }
+/** kind: the machine it was driven with, where there is a choice. */
+export type Row = { nick: string; score: number; ms?: number; at: number; kind?: number }
 export type Boards = Record<string, Row[]>
 export type Phase = 'open' | 'settling' | 'final'
 /** waiting: runs a person still has to decide on, which may change the order. */
@@ -74,13 +75,18 @@ export type Standing = { map: string; waiting: number; boards: Boards; phase: Ph
  * Every exchange is one question and one answer on a connection that closes right away.
  * Tickets are handed out ahead of time, so starting a run needs no connection and finishing it needs one.
  */
+/** A frame that came late: how late, how much of it was the page's own work, where it was, and which costly things had just happened. */
+export type Hitch = { ms: number; work: number; x: number; z: number; tick: number; what: string }
+/** How evenly pictures came on one device. The trial keeps these to find out where phones struggle; there is nothing in them about who it was. */
+export type Load = Record<'wide' | 'tall' | 'dpr' | 'ratio' | 'level' | 'hz' | 'idle' | 'half' | 'frames' | 'ms' | 'work' | 'calls' | 'triangles' | 'textures' | 'shapes', number> & { bins: number[]; late: Hitch[] }
 export type Ask =
-  | { t: 'join'; nick: string; token?: string }
+  | { t: 'join'; nick: string; token?: string; again?: boolean }
   | { t: 'link'; code: string; token: string }
   | { t: 'boards' }
   | { t: 'start'; token: string; mode: Mode }
   | { t: 'go'; run: string; ago: number }
   | { t: 'finish'; token: string; run: string; trace: string }
+  | { t: 'perf'; load: Load }
   | { t: 'ghost'; token?: string; mode: Mode; who: 'top' | 'above' }
 /** code is empty on a device that was linked by code: it has just typed it. */
 export type Welcome = Standing & { t: 'welcome'; nick: string; token: string; code: string; best: Record<string, number>; next: Ticket[] }

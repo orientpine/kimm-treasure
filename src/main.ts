@@ -236,16 +236,12 @@ setInterval(() => { if (unsent()) void flush() }, 12_000)
 addEventListener('online', () => void flush())
 setInterval(due, 20_000)
 
-let last = performance.now(), stride = 0, frames = 0, fpsAt = last, fps = 60
+let last = performance.now(), stride = 0
 const frame = (now: number) => {
   const dt = Math.min(0.1, (now - last) / 1000)
   last = now
   time.value = now / 1000
-  frames++
-  if (now - fpsAt > 1000) {
-    fps = (frames * 1000) / (now - fpsAt); frames = 0; fpsAt = now
-    if (governor.second(fps)) resize()
-  }
+  if (governor.picture(now)) resize()
   if (play) {
     const t = now - play.goAt, n = Math.ceil(-t / 1000)
     if (t < 0) { if (n !== play.counted) { play.counted = n; big(String(n)); sounds.count(false) } }
@@ -285,5 +281,5 @@ button.textContent = '들어가기'
 void poll()
 renderer.setAnimationLoop(frame)
 void sharpen(() => !play)
-if (new URLSearchParams(location.search).has('diag')) startDiag(() => `시점 ${player.yaw.toFixed(2)} / ${player.pitch.toFixed(2)}  위치 ${player.pos.x.toFixed(0)},${player.pos.z.toFixed(0)}  초당 ${fps.toFixed(0)}장  품질 단계 ${governor.level}`)
-if (new URLSearchParams(location.search).has('qa')) Object.assign(window, { qa: { heightAt, player, renderer, cam, scene, state: () => ({ play, fps, ratio: renderer.getPixelRatio(), level: governor.level, menuOpen, info: renderer.info.render }) } })
+if (new URLSearchParams(location.search).has('diag')) startDiag(() => `시점 ${player.yaw.toFixed(2)} / ${player.pitch.toFixed(2)}  위치 ${player.pos.x.toFixed(0)},${player.pos.z.toFixed(0)}  초당 ${governor.fps.toFixed(0)}장  품질 단계 ${governor.level}`)
+if (new URLSearchParams(location.search).has('qa')) Object.assign(window, { qa: { heightAt, player, renderer, cam, scene, state: () => ({ play, fps: governor.fps, ratio: renderer.getPixelRatio(), level: governor.level, menuOpen, info: renderer.info.render }) } })

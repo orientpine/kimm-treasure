@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -66,3 +66,21 @@ test('the records are copied by themselves when the deadline passes, and once mo
   p.kill()
   for (const name of ['deadline', 'final']) expect(new Database(join(data, `${name}-${ended}.sqlite`), { readonly: true }).query('SELECT count(*) n FROM players').get()).toEqual({ n: 0 })
 })
+
+test('the trial keeps how smoothly it ran, the contest does not', async () => {
+  const load = { frames: 500, ms: 33.4, late: [], bins: [], nick: '누구' }, kept = join(box, 'data/perf.jsonl')
+  await line('/ws', '8.8.8.8', { t: 'perf', load }).closed
+  const row = JSON.parse(readFileSync(kept, 'utf8').trim())
+  expect(row).toMatchObject({ frames: 500, ms: 33.4 })
+  expect(row).not.toHaveProperty('nick')
+  const data = join(box, 'contest-data')
+  mkdirSync(data); writeFileSync(join(data, 'contest'), 'x')
+  const p = Bun.spawn(['bun', join(import.meta.dir, '../server/kart.ts')], { env: { ...process.env, PORT: '0', SOCKET: '', DATA_DIR: data, DIST_DIR: join(box, 'dist') }, stdout: 'pipe' })
+  let port = ''
+  for await (const l of p.stdout.pipeThrough(new TextDecoderStream())) { const m = l.match(/kart on 127\.0\.0\.1:(\d+)/); if (m) { port = m[1]; break } }
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/kimm-kart/ws`, { headers: { origin: 'https://orientpine.github.io' } } as never)
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'perf', load }))
+  await new Promise(done => { ws.onclose = done })
+  p.kill()
+  expect(existsSync(join(data, 'perf.jsonl'))).toBe(false)
+}, 20_000)
