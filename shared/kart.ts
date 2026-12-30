@@ -68,7 +68,7 @@ export type Kart = {
   armed: boolean
   /** Seconds left of a booster and of the small push. lit: the button is still down from the last time. */
   boost: number; kick: number; lit: boolean; air: number; stun: number; trick: boolean
-  /** Nearest slice of the track, laps done, and metres gone since the start line. */
+  /** Nearest slice of the track, stops passed, ticks spent pressed against something, and metres gone since the start. */
   at: number; lap: number; jam: number; gone: number
   /** What happened in the last step, for sound and pictures only. */
   hit: number; off: boolean; land: number

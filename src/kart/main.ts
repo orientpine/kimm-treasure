@@ -349,7 +349,7 @@ const modes = () => { $('ghosts').hidden = mode !== 'solo' }
 pick('modes', () => mode, v => { if (readying) return; mode = v as typeof mode; save('mode', v); modes() })
 pick('ghosts', () => chosen, v => { chosen = v; save('ghost', v) })
 modes()
-$('how').innerHTML = quality.phone ? '저절로 달려요. <b>왼쪽 엄지</b>로 방향, 굽은 길에서 <b>오른쪽을 누르면</b> 미끄러지고, 떼면 짧은 부스터! 게이지로 모은 <b>큰 부스터</b>는 곧은 길에서!' : '방향키나 A, D로 방향, <b>스페이스를 누른 채</b> 돌면 미끄러지고, 떼면 짧은 부스터! 게이지로 모은 <b>큰 부스터</b>는 <b>↑ 나 W</b>, 아이템은 <b>시프트</b>'
+$('how').innerHTML = quality.phone ? '<b>목적점 여섯 곳</b>을 차례로 찍고 정문에 골인! <b>왼쪽 엄지</b>로 방향, 굽은 길에서 <b>오른쪽을 누르면</b> 미끄러지고, 떼면 짧은 부스터! 게이지로 모은 <b>큰 부스터</b>는 곧은 길에서!' : '<b>목적점 여섯 곳</b>을 차례로 찍고 정문에 골인! 방향키나 A, D로 방향, <b>스페이스를 누른 채</b> 돌면 미끄러지고, 떼면 짧은 부스터! 게이지로 모은 <b>큰 부스터</b>는 <b>↑ 나 W</b>, 아이템은 <b>시프트</b>'
 const label = () => { $('mute').textContent = soundOn() ? '소리 끄기' : '소리 켜기' }
 $('mute').onclick = () => { toggleSound(); label() }; label()
 // while the other thumb steers, a second finger makes no click

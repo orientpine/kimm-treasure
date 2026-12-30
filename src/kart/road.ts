@@ -161,9 +161,9 @@ export const road = (t: Track, tex: Textures) => {
     }
     const wall = new THREE.InstancedMesh(pane, light, Math.max(1, shut.length)); wall.count = shut.length; shut.forEach((b, i) => wall.setMatrixAt(i, b)); wall.computeBoundingSphere(); g.add(wall, new THREE.Mesh(flat.geometry(), paint))
     if (leg.to) {
-      const end = t.legs[l + 1].ways[0].from, s = t.line[end], ring = new THREE.Mesh(new THREE.RingGeometry(s.w - 0.9, s.w, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffce1f, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -14, polygonOffsetUnits: -14 }))
+      const end = t.legs[l + 1].ways[0].from, s = t.line[end], ring = new THREE.Mesh(new THREE.RingGeometry(s.edge - 0.9, s.edge, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffce1f, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -14, polygonOffsetUnits: -14 }))
       ring.position.set(s.x, s.y + 0.08, s.z)
-      const tube = new THREE.Mesh(new THREE.CylinderGeometry(s.w, s.w, 9, 32, 1, true).translate(0, 4.5, 0), new THREE.MeshBasicMaterial({ color: 0xffce1f, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })); tube.position.copy(ring.position)
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(s.edge, s.edge, 9, 32, 1, true).translate(0, 4.5, 0), new THREE.MeshBasicMaterial({ color: 0xffce1f, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })); tube.position.copy(ring.position)
       const name = label(l === t.laps - 1 ? `골인 ${leg.to}` : `${l + 1}  ${leg.to}`, 3, '#ffce1f', '#14213a'); name.position.set(s.x, s.y + 9, s.z); g.add(ring, tube, name)
     }
     g.visible = l === 0; group.add(g)

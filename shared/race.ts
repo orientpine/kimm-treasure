@@ -22,7 +22,7 @@ export type Racer = {
   roll: number; shield: number; safe: number; pull: number
   /** Who the magnet is holding on to. */
   prey: number
-  /** Tick on which the last lap ended, or 0. */
+  /** Tick on which it finished, or 0. */
   done: number
   /** Tick of the last word from its owner, for karts driven elsewhere. */
   told: number

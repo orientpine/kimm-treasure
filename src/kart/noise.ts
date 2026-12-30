@@ -31,7 +31,7 @@ export class Motor {
     set(this.lid.frequency, 380 + pace * 900 + (boosting ? 900 : 0)); set(this.humGain.gain, on * (0.055 + pace * 0.03))
     set(this.skid.gain, on * (drifting && !flying ? 0.1 : 0), 0.04); set(this.wind.gain, on * pace * pace * 0.05); set(this.roar.gain, on * (boosting ? 0.3 : 0), 0.05)
   }
-  /** A light beat made of three waves; quicker in the last lap. bar counts eighth notes. */
+  /** A light beat made of three waves; quicker on the way to the finish. bar counts eighth notes. */
   private beat = 0; private next = 0
   play(hurry: boolean) {
     const t = this.ctx.currentTime, eighth = hurry ? 0.19 : 0.22
