@@ -273,7 +273,7 @@ const tick = (at: number) => {
   if (home) finish()
   // done, or tried long enough that waiting longer teaches nothing
   const learnt = !!practice && STEPS[practice.step].done(practice)
-  if (practice && !practice.tried && (learnt || performance.now() - practice.since > 14_000)) { const p = practice, now = p.step; p.tried = true; if (learnt) { $('teach').querySelector('.now')?.classList.add('done'); motor?.lap(); buzz(20) } else say('다음으로 넘어갈게요', 1500); setTimeout(() => { if (p.step === now) teach(p, now + 1) }, 450) }
+  if (practice && !practice.tried && (learnt || performance.now() - practice.since > 14_000)) { const p = practice, now = p.step; p.tried = true; if (learnt) { $('teach').querySelector('.now')?.classList.add('done'); motor?.lap(); buzz(20) } else $('teach').querySelector('strong')!.textContent = '다음으로 넘어갈게요'; setTimeout(() => { if (p.step === now) teach(p, now + 1) }, learnt ? 450 : 1200) }
   if (party > 0 && --party % 2 === 0) { const s = mine; for (let i = 0; i < 5; i++) sparkle.add(s.x + (Math.random() - 0.5) * 9, s.y + 5 + Math.random() * 2, s.z + (Math.random() - 0.5) * 9, k.vx * 0.6 + (Math.random() - 0.5) * 3, -0.5, k.vz * 0.6 + (Math.random() - 0.5) * 3, PAPER[i], 1, 0.26, 1.7, 1, 2.2) }
 }
 
