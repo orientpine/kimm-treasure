@@ -50,6 +50,21 @@ test('a look at the screen without drawing tells a phone that saves its battery 
   expect([g.watching(1016, true), g.watching(1033, true)]).toEqual([false, false])
 })
 
+test('one slow start does not hide a screen that gives 30, and everything given up comes back', () => {
+  const { g, ratio, run } = make()
+  run(12, 12, 30, 30, 30, 30, 30, 30)
+  expect([g.hz, g.level, g.half, ratio()]).toEqual([30, 0, false, 1.5])
+  // the next visit is not blurred by it either
+  expect(make().ratio()).toBe(1.5)
+})
+
+test('a phone that starts saving its battery after the look gets its sharp picture back in the end', () => {
+  const { g, ratio, run } = make()
+  g.probe(); let now = 0; while (g.watching((now += 16.7), false));
+  run(...Array(16).fill(30))
+  expect([g.hz, g.level, ratio()]).toEqual([30, 0, 1.5])
+})
+
 test('the treasure page, which cannot leave pictures out, is only helped below 30', () => {
   const { g, run, shadowMap } = make(false)
   run(...Array(6).fill(45), 29, 29)

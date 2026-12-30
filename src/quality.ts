@@ -17,20 +17,21 @@ export const settings = {
   high: { ratio: 2, shadow: 3072, reach: 95, nearTrees: 80, grass: 9000, still: false },
 }[quality.tier]
 
-const reached = slot('level2'), reachedOld = slot('level', () => sessionStorage)
+const reached = slot('level3'), reachedOld = slot('level', () => sessionStorage)
 /** Keeps the pictures coming evenly: fewer pixels first, then less grass, and when all of that is not enough every second picture is left out, because a steady 30 looks calmer than a wavering 45. */
 export class Governor {
   level = 0; hz = 60; half = false
   /** Ms between two pictures of this screen when nothing at all is drawn; 0 until it has been looked at. */
   idle = 0
   private gaps: number[] | null = null; private at = 0
-  private slow = 0; private before: number[] = []
+  private slow = 0; private before: number[] = []; private changed = false
   private steps: (() => void)[]; private full: () => void
 
   /** even: aims for 60 and knows how to settle for 30. Otherwise only what falls below 30 is helped. */
   constructor(renderer: WebGLRenderer, private even = false) {
     const ratio = Math.min(devicePixelRatio, settings.ratio), scale = (k: number) => () => renderer.setPixelRatio(Math.max(0.6, ratio * k))
-    this.full = scale(1)
+    const { grass, nearTrees } = settings
+    this.full = () => { settings.grass = grass; settings.nearTrees = nearTrees; scale(1)() }
     this.full()
     const thin = () => { settings.grass = 0; settings.nearTrees *= even ? 0.75 : 0.6 }
     this.steps = even ? [scale(0.87), scale(0.75), thin, scale(0.64), scale(0.54)] : [scale(0.8), thin, scale(0.64), () => { renderer.shadowMap.enabled = false }, scale(0.5)]
@@ -40,6 +41,13 @@ export class Governor {
     if (!even) this.hz = 30
   }
 
+  /** The screen itself gives no more than 30, so fewer pixels would only blur the picture. */
+  private settle() { this.hz = 30; this.half = false; this.level = 0; this.slow = 0; this.before = []; this.changed = true; reached.set('0'); this.full() }
+  /** Looks at the screen while the loading picture is still up, so that it is known before anybody can start. */
+  async look() {
+    this.probe()
+    await new Promise<void>(done => { const turn = (now: number) => { if (this.watching(now, false)) requestAnimationFrame(turn); else done() }; requestAnimationFrame(turn) })
+  }
   /** Asks for a look at the screen itself: a phone saving its battery shows 30 a second whatever is asked of it, and looks just like one that cannot keep up. */
   probe() { if (this.even) { this.gaps = []; this.at = 0 } }
   /** Fed at every turn of the screen. True while nothing may be drawn, which takes a quarter of a second behind the menu and never happens in a race. */
@@ -49,23 +57,25 @@ export class Governor {
     if (this.at) this.gaps.push(now - this.at)
     this.at = now
     if (this.gaps.length < 15) return true
-    this.idle = this.gaps.sort((a, b) => a - b)[7]
+    // the quicker ones tell what the screen can do; a slow one only tells that the phone was busy
+    this.idle = this.gaps.sort((a, b) => a - b)[4]
     this.gaps = null
-    const hz = this.idle > 27 ? 30 : 60
-    if (hz !== this.hz) { this.hz = hz; this.half = false; this.slow = 0; this.before = [] }
+    if (this.idle > 27) { if (this.hz !== 30 || this.level) this.settle() }
+    else if (this.hz !== 60) { this.hz = 60; this.half = false; this.slow = 0; this.before = [] }
     return false
   }
 
   /** Fed once a second; true when the canvas has to be resized. */
   second(fps: number) {
+    if (this.changed) { this.changed = false; return true }
     const goal = this.half ? 30 : this.hz
     this.slow = fps < (this.even ? goal * 0.93 : 30) && !document.hidden ? this.slow + 1 : 0
     if (this.slow < (this.even ? 2 : 3) || (this.even && asked)) return false
     this.slow = 0
     this.before.push(fps)
-    // two steps down and not a frame gained, right at 30: the screen itself is the limit, so the pixels come back
-    const b = this.before
-    if (!this.idle && this.hz > 30 && b.length > 2 && b.every(v => v > 27 && v < 32)) { this.hz = 30; this.level = 0; this.before = []; reached.set('0'); this.full(); return true }
+    // the last steps down gained not a frame, right at 30: the screen itself is the limit, so the pixels come back. A phone known to show 60 gets all its steps first
+    const last = this.before.slice(-3)
+    if (this.even && this.hz > 30 && last.length > 2 && last.every(v => v > 28.5 && v < 31.5) && (!this.idle || this.level === this.steps.length)) { this.settle(); this.changed = false; return true }
     if (this.level < this.steps.length) { this.steps[this.level++](); (this.even ? reached : reachedOld).set(String(this.level)); return true }
     if (this.even && this.hz > 30) this.half = true
     return false
