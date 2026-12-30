@@ -39,7 +39,7 @@ export class Door {
     try { ask = JSON.parse(String(raw)) } catch { return ws.close(1007, 'json') }
     let answer: Answer
     // one strange question must not cost everyone else the server
-    try { answer = ask?.t === 'join' && !this.mayJoin(ws.data.from) ? { t: 'nope', why: '들어오는 사람이 너무 많아요. 1분 뒤 다시 눌러 주세요.' } : this.game.answer(ask) } catch (e) { console.error('question failed', String((e as Error)?.stack ?? e).slice(0, 600)); return ws.close(1011, 'error') }
+    try { answer = (ask?.t === 'join' || ask?.t === 'link') && !this.mayJoin(ws.data.from) ? { t: 'nope', why: '들어오는 사람이 너무 많아요. 1분 뒤 다시 눌러 주세요.' } : this.game.answer(ask) } catch (e) { console.error('question failed', String((e as Error)?.stack ?? e).slice(0, 600)); return ws.close(1011, 'error') }
     ws.send(JSON.stringify(answer), true)
     ws.close(1000)
     setTimeout(() => ws.terminate(), LINGER_MS)

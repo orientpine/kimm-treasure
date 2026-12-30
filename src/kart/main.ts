@@ -275,7 +275,7 @@ pick('machines', () => String(kind), v => { kind = Number(v); save('ride', v); a
 about()
 pick('ghosts', () => chosen, v => { chosen = v; save('ghost', v) })
 $('how').innerHTML = quality.phone ? '<b>목적점 여섯 곳</b>을 차례로 찍고 정문에 골인! 어디로 가든 자유예요. <b>왼쪽 엄지</b>로 앞, 뒤, 좌우. <b>오른쪽을 누른 채</b> 돌면 드리프트, 떼면 짧은 부스터!' : '<b>목적점 여섯 곳</b>을 차례로 찍고 정문에 골인! 어디로 가든 자유예요. <b>WASD나 방향키</b>로 앞, 뒤, 좌우. <b>스페이스</b> 드리프트, <b>Shift나 E</b> 부스터, <b>R</b> 도로 위로'
-$('join').onclick = async () => { const b = $<HTMLButtonElement>('join'); b.disabled = true; const why = await records.link($<HTMLInputElement>('code').value); b.disabled = false; $('moved').textContent = why; if (!why) { const n = records.name; $<HTMLInputElement>('nick').value = n; save('nick', n); $('moved').textContent = `이제 ${n} 이름으로 달려요.` } }
+$('join').onclick = async () => { const b = $<HTMLButtonElement>('join'); b.disabled = go.disabled = true; const why = await records.link($<HTMLInputElement>('code').value); b.disabled = go.disabled = false; $('moved').textContent = why; if (!why) { const n = records.name; $<HTMLInputElement>('nick').value = n; save('nick', n); $('moved').textContent = `이제 ${n} 이름으로 달려요.` } }
 const label = () => { $('mute').textContent = soundOn() ? '소리 끄기' : '소리 켜기' }
 $('mute').onclick = () => { toggleSound(); label() }; label()
 // while the other thumb steers, a second finger makes no click

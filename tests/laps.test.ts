@@ -26,7 +26,7 @@ const setup = (deadline = 1e12) => {
   const judge = new Laps(), store = new Store(':memory:', judge.modes), game = new Game(store, judge, deadline, () => now)
   const enter = (nick: string) => game.answer({ t: 'join', nick }) as Welcome
   const drive = (w: Welcome, id: string, l: { text: string; ticks: number }, wait = msOf(l.ticks)) => { const { run } = game.answer({ t: 'start', token: w.token, mode: id }) as Ticket; now += wait; return game.answer({ t: 'finish', token: w.token, run, trace: l.text }) }
-  return { game, join: enter, drive, store }
+  return { game, join: enter, drive, store, wait: (ms: number) => { now += ms } }
 }
 const why = (a: Answer) => (a.t === 'nope' ? a.why : a.t)
 
@@ -151,12 +151,16 @@ test('another browser with the prize code goes on as the same player, and only t
 })
 
 test('a run thrown out by mistake comes back with its tape', () => {
-  const { store, join, drive } = setup(), a = join('억울이')
-  const { run } = drive(a, 'campus', slow.campus) as Result
+  const { store, join, game, wait } = setup(), a = join('억울이')
+  const { run } = game.answer({ t: 'start', token: a.token, mode: 'campus' }) as Ticket
+  game.answer({ t: 'go', run, ago: 0 })
+  wait(msOf(slow.campus.ticks))
+  expect(game.answer({ t: 'finish', token: a.token, run, trace: slow.campus.text })).toMatchObject({ saved: true })
   expect(store.decide(run, false)).toBe(true)
   for (let i = 0; i < 2; i++) expect(store.boards().campus).toEqual([])
   expect(store.trace(run)).toBe(slow.campus.text)
   expect(store.decide(run, true)).toBe(true)
   expect(store.boards().campus.map(r => r.nick)).toEqual(['억울이'])
   expect(store.runsOf('억울이')).toEqual([run])
+  expect(store.winners()[0].bestRuns).not.toContain('출발 신호 없음')
 })

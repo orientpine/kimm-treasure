@@ -107,11 +107,11 @@ export class Store {
   /** Puts a held run on the board, turns down a held or ranked one, or takes a turned-down one back. False when there is no such run. */
   decide(run: string, accept: boolean) {
     return this.db.transaction(() => {
-      const t = this.db.query<{ pid: string; mode: string; result: string; cameAt: number }, [string]>("SELECT pid, mode, result, came_at cameAt FROM tickets WHERE run=? AND result IS NOT NULL").get(run), r = JSON.parse(t?.result ?? '{}')
+      const t = this.db.query<{ pid: string; mode: string; result: string; cameAt: number; goAt: number | null }, [string]>("SELECT pid, mode, result, came_at cameAt, go_at goAt FROM tickets WHERE run=? AND result IS NOT NULL").get(run), r = JSON.parse(t?.result ?? '{}')
       if (!t || !(r.held || (accept ? r.out : r.saved))) return false
       if (r.saved) this.db.query('DELETE FROM runs WHERE ticket=?').run(run)
       this.db.query('UPDATE tickets SET result=? WHERE run=?').run(JSON.stringify({ ...r, saved: accept, held: false, out: !accept }), run)
-      if (accept) this.db.query('INSERT INTO runs(pid,mode,ms,score,at,ticket) VALUES(?,?,?,?,?,?)').run(t.pid, t.mode, r.ms, r.score, t.cameAt, run)
+      if (accept) this.db.query('INSERT INTO runs(pid,mode,ms,score,at,late,ticket) VALUES(?,?,?,?,?,?,?)').run(t.pid, t.mode, r.ms, r.score, t.cameAt, t.goAt === null ? null : t.cameAt - t.goAt - r.ms, run)
       this.trim(t.pid, t.mode)
       return true
     })()
@@ -180,8 +180,8 @@ export class Store {
     }).filter(Boolean).join(' ')
   }
 
-  /** All runs of one player that count now, best first. */
-  runsOf(nick: string) { return this.db.query<{ run: string }, [string]>(`SELECT ticket run FROM runs JOIN players USING(pid) WHERE nick=? AND ticket IS NOT NULL ${this.valid()} ORDER BY ms`).all(nick).map(r => r.run) }
+  /** All runs of one player that count now, best first, and then those still waiting to be looked at. */
+  runsOf(nick: string) { return this.db.query<{ run: string }, [string]>(`SELECT ticket run FROM runs JOIN players USING(pid) WHERE nick=? AND ticket IS NOT NULL ${this.valid()} ORDER BY ms`).all(nick).map(r => r.run).concat(this.held().filter(h => h.nick === nick).map(h => h.run)) }
 
   /** Whose prize code is this? Used when handing over the prize. */
   owner(code: string) {
