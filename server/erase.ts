@@ -40,13 +40,15 @@ else if (word === '사람') {
 const hit = rows.filter(r => chosen.has(r.pid))
 // a copy that was cut off half way may hold anybody and cannot be read; it is of no use to anyone
 const cut = HOMES.flatMap(h => files(join(root, h), '.sqlite.part'))
+// how fast phones drew and how far friends came in their rooms: no names in there, but all means all
+if (word === '전부') cut.push(...HOMES.flatMap(h => files(join(root, h), '.jsonl')))
 if (!hit.length && !(word === '전부' && cut.length)) { console.log(word === '전부' ? '남은 사람이 없어요.' : '지금 레이스에서 그 이름을 쓰는 사람은 없어요.'); process.exit(0) }
 if (word === '전부') console.table(ALL.map(f => ({ 파일: name(f), 사람: hit.filter(r => r.file === f).length, 끝난판: hit.filter(r => r.file === f).reduce((n, r) => n + r.runs, 0) }))); else { console.log('지울 것'); show(hit) }
-if (cut.length) console.log(`쓰다 만 사본도 통째로 없애요: ${cut.map(name).join(', ')}`)
+if (cut.length) console.log(`쓰다 만 사본과 폰, 방 기록도 통째로 없애요: ${cut.map(name).join(', ')}`)
 if (!sure) { console.log('아직 아무것도 안 지웠어요. 지우면 되돌릴 수 없어요. 맞으면 끝에 --진짜 를 붙여 한 번 더 돌려 주세요.'); process.exit(0) }
 
 let failed = false
-for (const file of cut) try { rmSync(file, { force: true }); console.log(`쓰다 만 사본을 없앰: ${name(file)}`) } catch (e) { failed = true; console.log(`못 지움: ${name(file)} (${(e as Error).message})`) }
+for (const file of cut) try { rmSync(file, { force: true }); console.log(`통째로 없앰: ${name(file)}`) } catch (e) { failed = true; console.log(`못 지움: ${name(file)} (${(e as Error).message})`) }
 for (const file of ALL) {
   try {
     if (hit.some(r => r.file === file)) { erase(file, word === '전부' ? null : [...chosen]); console.log(`지움: ${name(file)}`) }
