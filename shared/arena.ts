@@ -3,10 +3,14 @@ import type { Track } from './course'
 import { IDLE, spawn, speedOf, step, type Input, type Kart } from './kart'
 import { FIRST, type Block } from './laid'
 import { touch } from './land'
-import { feelOf } from './machines'
+import { FEELS } from './machines'
 
 /** How hard each machine is to push, in the order of MACHINES. Found by letting them race each other (tools/duels.ts). */
-export const WEIGHT = [1.3, 0.9, 0.9, 1.1, 1.4, 1.3, 1.2, 0.9]
+export const WEIGHT = [0.35, 0.7, 1, 1.2, 1.5, 1.3, 1.3, 1.2]
+/** What is left of its top speed among friends, where blocked roads make some gifts worth more than against the clock. Found the same way. */
+export const PACE = [0.95, 0.97, 1.005, 1.005, 1, 0.995, 1.015, 1.02]
+/** A machine's numbers in a race among friends. */
+export const feelAmong = (kind: number) => ({ ...FEELS[kind], top: FEELS[kind].top * PACE[kind] })
 /** Two machines closer than this, in metres, touch. */
 const CLOSE = 2
 /** How much two bounce off each other; what a burning booster adds, in m/s; and the most one touch may change. */
@@ -39,6 +43,7 @@ const shoulder = (a: Rider, b: Rider) => {
 /** One race among friends. The server runs it and what it says goes. */
 export class Arena {
   tick = 0
+  private feels = FEELS.map((_, i) => feelAmong(i))
   riders: Rider[] = []
   constructor(readonly track: Track, readonly blocks: Block[]) {}
   add(id: number, kind: number, slot: [number, number]) {
@@ -53,7 +58,7 @@ export class Arena {
     const came: Rider[] = [], shoved: number[] = [], { laid, stops } = this.track
     this.tick++
     for (const r of this.riders) {
-      const f = feelOf(r.kind), after = this.tick - r.home
+      const f = this.feels[r.kind], after = this.tick - r.home
       r.pushed++
       step(f, r.k, r.home ? { ...IDLE, gas: after > 40 && speedOf(r.k) > 1 ? -1 : 0 } : r.input, this.track)
       if (!r.home && r.k.lap >= stops.length) { r.home = this.tick; came.push(r) }
@@ -63,7 +68,7 @@ export class Arena {
     const on = this.riders.filter(r => !r.home && r.k.still <= 0)
     for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) if (shoulder(on[i], on[j])) on[i].pushed = on[j].pushed = 0
     // walls have the last word
-    for (const r of on) for (let n = 0; n < 2; n++) touch(r.k.x, r.k.z, 1, (nx, nz, deep) => { r.k.x += nx * deep; r.k.z += nz * deep }, feelOf(r.kind).ram, laid)
+    for (const r of on) for (let n = 0; n < 2; n++) touch(r.k.x, r.k.z, 1, (nx, nz, deep) => { r.k.x += nx * deep; r.k.z += nz * deep }, this.feels[r.kind].ram, laid)
     return { came, shoved }
   }
   private *cars(k: Kart) {
