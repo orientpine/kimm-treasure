@@ -22,7 +22,7 @@ import { Motor } from './noise'
 import { Perf } from './perf'
 import { Shove } from './shove'
 import { Smear } from './smear'
-import { Records } from './records'
+import { OFFLINE, Records } from './records'
 import { MARK, stops } from './stops'
 import { Marks, Sparkle } from './sparkle'
 
@@ -113,7 +113,9 @@ const lay = (done: boolean) => {
 }
 /** Where this phone keeps its own best of the course. Another set of rules starts afresh. */
 const own = (what: string) => `${what}-${COURSE.id}-${RULES}`
-/** The nickname and the ghost are fetched first, but nothing waits longer than a moment. */
+/** Whose next press means: go, even though the run will not be on the boards. */
+let unranked = ''
+/** The nickname and the ghost are fetched first. */
 const begin = async () => {
   // a browser without sound still gets its race
   try { motor ??= new Motor() } catch (e) { console.warn('no sound', e) }
@@ -122,12 +124,16 @@ const begin = async () => {
   running = over = false; goAt = 0
   $('why').textContent = ''
   go.disabled = true; go.textContent = '준비 중'
-  const why = nick() ? await Promise.race([records.join(nick()), new Promise<string>(r => setTimeout(() => r(''), 3000))]) : ''
+  // whoever wants to be on the boards is not sent off on a run that cannot count: a crowded server is waited for, and what it says is shown
+  const name = nick(), sure = unranked === name, slow = setTimeout(() => { $('why').textContent = '사람이 많아 차례를 기다리는 중이에요…' }, 2500)
+  const why = name ? await Promise.race([records.join(name), new Promise<string>(r => setTimeout(() => r(''), sure ? 3000 : 9000))]) : ''
+  clearTimeout(slow); $('why').textContent = ''; unranked = ''
   const mineTape = saved(own('tape'), ''), best = mineTape ? { nick: '내 최고', tape: mineTape, path: '' } : null, theirs = chosen === 'none' || chosen === 'mine' ? null : await Promise.race([records.ghost(COURSE.id, chosen as 'top' | 'above'), new Promise<null>(r => setTimeout(() => r(null), 2500))])
   go.disabled = false
   if (records.stale) return renew()
   go.textContent = '달리기'
   if (why && /닉네임|한글|이미/.test(why)) { lay(false); $('why').textContent = why; $('nick').focus(); return }
+  if (name && !sure && !records.closed && !records.knows(name)) { unranked = name; $('why').textContent = `${why || OFFLINE} 지금 달리면 기록이 순위에 안 남아요.`; go.textContent = '순위 없이 달리기'; return }
   if (quality.phone && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {})
   const start = () => {
   // the page may have been left while the server was asked
@@ -376,7 +382,7 @@ const pick = (box: string, now: () => string, act: (v: string) => void) => {
 // a name typed while the game was still coming stays
 const came = nick() ? '' : saved('nick', '')
 if (came) $<HTMLInputElement>('nick').value = came; else if (nick()) save('nick', nick())
- $('nick').addEventListener('change', () => save('nick', nick())); $('nick').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && !go.disabled) { $('nick').blur(); go.click() } })
+ $('nick').addEventListener('change', () => save('nick', nick())); $('nick').addEventListener('input', () => { if (!unranked) return; unranked = ''; $('why').textContent = ''; go.textContent = '달리기' }); $('nick').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && !go.disabled) { $('nick').blur(); go.click() } })
 $('machines').replaceChildren(...MACHINES.map((m, i) => { const b = Object.assign(document.createElement('button'), { type: 'button', value: String(i) }), face = document.createElement('i'); face.style.backgroundPositionX = `${(i / (MACHINES.length - 1)) * 100}%`; b.append(face, m.name); return b }))
 const about = () => {
   const m = MACHINES[kind], b = $('machines').children[kind] as HTMLElement
