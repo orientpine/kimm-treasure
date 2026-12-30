@@ -47,7 +47,7 @@ document.documentElement.style.setProperty('--mark', MARK)
 const rings = stops(time), shove = new Shove(scene), known = new Map<string, Ways>()
 /** The quickest ways for a machine: grass slows some and parked cars stop most. */
 const waysOf = (kind: number) => { const { grass, ram } = feelOf(kind), key = `${grass} ${ram}`, w = known.get(key) ?? new Ways(2, 1 / grass, ram); known.set(key, w); return w }
-let ways = waysOf(1)
+let ways: Ways
 scene.add(rings.group, sparkle.points, marks.mesh)
 
 const perf = __LAB__ ? new Perf(renderer, () => ({ level: governor.level, hz: governor.hz, idle: Math.round(governor.idle * 10) / 10, half: Number(governor.half) }), query.has('perf')) : null
