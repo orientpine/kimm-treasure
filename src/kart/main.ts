@@ -19,6 +19,7 @@ import { LOOK } from './look'
 import { Chart } from './chart'
 import { Motor } from './noise'
 import { Perf } from './perf'
+import { Smear } from './smear'
 import { Records } from './records'
 import { MARK, stops } from './stops'
 import { Marks, Sparkle } from './sparkle'
@@ -261,7 +262,7 @@ const draw = (part: number, dt: number) => {
   const tall = cam.aspect < 1 ? 1 : 0
   const back = look.dist * (1 + tall * 0.12) * (1 + 0.1 * Math.min(1, pace) - (boosting ? 0.1 : 0)) * (1 + 0.6 * rear), ca = Math.cos(camA), sa = -Math.sin(camA)
   camY += (y - camY) * ease(air ? 5 : 14); if (Math.abs(y - camY) > 6) camY = y
-  const jolt = look.shake * (shake * 0.32 + (boosting ? 0.02 : 0) + (k.off ? 0.03 : 0) + (running && !air ? Math.max(0, pace - 0.7) * 0.012 : 0)), r = () => (Math.random() - 0.5) * 2 * jolt
+  const jolt = look.shake * (shake * 0.32 + (calm() ? 0 : (boosting ? 0.02 : 0) + (k.off ? 0.03 : 0) + (running && !air ? Math.max(0, pace - 0.7) * 0.012 : 0))), r = () => (Math.random() - 0.5) * 2 * jolt
   cam.position.set(x - ca * back + r(), camY + look.high + tall * 0.55 + rear * 3 + r(), z - sa * back + r())
   // never inside a building: closer when there is one behind
   for (let part = 0.85; part > 0.2 && campus.buildings.some(b => inPoly(cam.position.x, cam.position.z, b.poly)); part -= 0.15) { cam.position.x = x - ca * back * part; cam.position.z = z - sa * back * part }
@@ -297,6 +298,9 @@ const draw = (part: number, dt: number) => {
   if (attend(x, z, camA - Math.PI / 2)) perf?.mark('move')
 }
 
+/** On 30 pictures a second a trembling camera looks like a stumbling one. */
+const calm = () => governor.hz === 30 || governor.half
+const smear = new Smear()
 let filming = false, last = performance.now(), owed = 0, frames = 0, fpsAt = last, fps = 60
 const beat = new Beat()
 const frame = (told: number) => {
@@ -318,6 +322,8 @@ const frame = (told: number) => {
   }
   draw(running ? owed / TICK : 1, dt)
   renderer.render(scene, cam)
+  const fast = speedOf(race.k) / feel.top
+  if (calm() && running && waiting === 0 && fast > 0.45) smear.draw(renderer, Math.min(1.4, fast) * 0.1)
   if (perf && running && waiting === 0 && !over && !filming) perf.frame(gap, performance.now() - from, race.k.x, race.k.z, race.tick)
 }
 
