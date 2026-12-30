@@ -154,12 +154,12 @@ const begin = async () => {
   }
   go.disabled = true; go.textContent = '준비 중'; barred = ''
   // the ghost is asked for at the same time: nobody waits for one and then for the other
-  const soon = chosen === 'none' || chosen === 'mine' ? null : records.ghost(COURSE.id, chosen as 'top' | 'above')
+  const from = performance.now(), soon = chosen === 'none' || chosen === 'mine' ? null : records.ghost(COURSE.id, chosen as 'top' | 'above')
   // whoever wants to be on the boards is not sent off on a run that cannot count: a crowded server is waited for, and what it says is shown
   const name = nick(), sure = unranked === name, slow = setTimeout(() => { $('why').textContent = '사람이 많아 차례를 기다리는 중이에요…' }, 2500)
   const why = name ? await Promise.race([records.join(name).then(w => (barred = w)), new Promise<string>(r => setTimeout(() => r(''), sure ? 3000 : 9000))]) : ''
   clearTimeout(slow); $('why').textContent = ''; unranked = ''
-  const mineTape = saved(own('tape'), ''), best = mineTape ? { nick: '내 최고', tape: mineTape, path: '' } : null, theirs = soon && await Promise.race([soon, new Promise<null>(r => setTimeout(() => r(null), 1500))])
+  const mineTape = saved(own('tape'), ''), best = mineTape ? { nick: '내 최고', tape: mineTape, path: '' } : null, theirs = soon && await Promise.race([soon, new Promise<null>(r => setTimeout(() => r(null), Math.max(1500, 3000 - performance.now() + from)))])
   go.disabled = false
   if (records.stale) return renew()
   go.textContent = '달리기'
