@@ -14,6 +14,8 @@ const $ = (id: string) => document.getElementById(id)!
 export const secs = (ms: number) => { const m = Math.floor(ms / 60_000); return `${m}:${((ms % 60_000) / 1000).toFixed(2).padStart(5, '0')}` }
 export type Outcome = { ms: number; rank: number; best: boolean; held: boolean; saved: boolean }
 
+export const OFFLINE = '서버와 연결이 안 돼요. 신호를 확인하고 조금 뒤 다시 눌러 주세요.'
+
 /** Everything about time trials that needs the server: tickets, records waiting on the phone, boards and ghosts. */
 export class Records {
   /** Each with the token it was given to: another tab may have gone on as someone else since, and the server takes a run only from the one its ticket belongs to. */
@@ -36,6 +38,8 @@ export class Records {
   }
   get closed() { return this.phase !== 'open' || Date.now() + this.skew >= DEADLINE }
   get name() { return this.joined }
+  /** Whether the server has taken this nickname, so that a run under it can count. */
+  knows(name: string) { return !!this.joined && (name === this.asked || name === this.joined) }
   /** Seconds between my best and the next one above it, or '' at the top, off the board or level with it. */
   get ahead() { const rows = this.boards[this.mode] ?? [], i = rows.findIndex(r => r.nick === this.joined), s = i > 0 ? ((rows[i].ms ?? 0) - (rows[i - 1].ms ?? 0)) / 1000 : 0; return s > 0 ? s.toFixed(2) : '' }
 
@@ -46,7 +50,7 @@ export class Records {
     const who = token.get(), a = await ask({ t: 'join', nick: name, token: who, ...(again ? { again } : {}) }, 12_000).catch(() => null)
     // someone else since, by a code typed meanwhile: this answer is about the one before
     if (who !== token.get()) return ''
-    if (!a) return '서버와 연결이 안 돼요. 기록은 이 기기에만 남아요.'
+    if (!a) return OFFLINE
     if (a.t === 'nope') return a.why
     if (a.t !== 'welcome' || !this.take(a)) return ''
     this.enter(a, again ? a.nick : name)
@@ -79,7 +83,7 @@ export class Records {
 
   /** A ticket for this start, or null for a run that stays off the boards. */
   start(name: string, mode: string, startsAt: number) {
-    if (!this.joined || name !== this.asked && name !== this.joined || this.closed || this.stale) return null
+    if (!this.knows(name) || this.closed || this.stale) return null
     const t = this.tickets.get(mode)
     if (!t) { void this.refill(mode); return null }
     this.tickets.delete(mode); void this.refill(mode); this.driver = t.who
