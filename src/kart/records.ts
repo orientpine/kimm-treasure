@@ -1,7 +1,7 @@
 import { DEADLINE, MAX_AGO_MS, type Row, type Standing, type Ticket, type Welcome } from '../../shared/rules'
 import { MACHINES } from '../../shared/machines'
 import { RULES } from '../../shared/tape'
-import { flat } from './person'
+import { device, flat } from './person'
 import { ask, keep, newToken, nick, sendKept, signalStart, slot, token, unsent } from '../net'
 
 /** The prize code is kept here too, because a browser linked by code cannot work it out from its own token. */
@@ -53,6 +53,8 @@ export class Records {
   get known() { return this.heard }
   /** How many are on the board, and where I am, 0 for not at all. */
   get size() { return (this.boards[this.mode] ?? []).length }
+  /** My best as the server knows it, in milliseconds, also what was driven in another browser; 0 for none. */
+  get best() { return (this.owner && (this.boards[this.mode] ?? []).find(r => r.nick === this.owner)?.ms) || (this.standing()?.ms ?? 0) }
   get place() { return (this.boards[this.mode] ?? []).findIndex(r => r.nick === this.owner) + 1 || (this.standing()?.rank ?? 0) }
   toggle() { this.whole = !this.whole; this.show() }
   private card() { const c = code.get(), b = $('mycode').querySelector('b')!; $('mycode').hidden = !c; b.textContent = spaced(c); b.ariaLabel = [...c].join(' ')
@@ -150,7 +152,7 @@ export class Records {
       : place > 0 && place <= 3 ? `대회가 끝났어요. 최종 ${place}위! 1월 7일까지 확인 코드를 짱돌에게 보내 주세요. 사람이 확인한 뒤 확정해요.`
       : `대회가 끝났어요.${place ? ` 최종 ${place}위예요.` : ''} 이제 달려도 순위에는 안 올라가요.`
     // someone may have placed under a name used here before
-    if (done) for (const b of before()) { const n = rows.findIndex(r => r.nick === b.nick) + 1; if (n > 0 && n <= 3 && b.code !== code.get()) $('aim').textContent += ` 이 폰에서 달린 ${b.nick}도 최종 ${n}위예요. 1월 7일까지 코드 ${spaced(b.code)}를 짱돌에게 보내 주세요.` }
+    if (done) for (const b of before()) { const n = rows.findIndex(r => r.nick === b.nick) + 1; if (n > 0 && n <= 3 && b.code !== code.get()) $('aim').textContent += ` ${device()}에서 달린 ${b.nick}도 최종 ${n}위예요. 1월 7일까지 코드 ${spaced(b.code)}를 짱돌에게 보내 주세요.` }
   }
 
   private show() {
@@ -172,7 +174,7 @@ export class Records {
     if (this.phase !== 'open') this.over(at + 1, rows)
     else $('aim').textContent = fell ? `내 최고 ${secs(fell.ms)}, 지금 ${rows.length}위 밖 (전에는 ${fell.rank}위)` : place ? `내 최고 ${secs(best)}, ${at >= 0 && this.heard ? '지금' : '지난번'} ${place}위${at >= 0 && this.heard && this.was && place > this.was ? ` (전에는 ${this.was}위)` : ''}` : '목적점 여섯 곳을 지나 정문에 골인! 2분쯤 걸리고, 화면을 떠나도 시계는 가요.'
     $('net').textContent = this.missed && !this.closed ? '지금 연결이 안 돼요. 이대로 달리면 순위에 안 올라갈 수 있어요.' : ''
-    this.drawn(); const waiting = unsent(); $('unsent').textContent = waiting ? `보내지 못한 기록 ${waiting}개가 이 폰에 있어요. 연결되면 저절로 보내요.` : ''
+    this.drawn(); const waiting = unsent(); $('unsent').textContent = waiting ? `보내지 못한 기록 ${waiting}개가 ${device()}에 있어요. 연결되면 저절로 보내요.` : ''
     const left = DEADLINE - Date.now() - this.skew, d = Math.floor(left / 864e5), h = Math.floor(left / 36e5) % 24, rest = left < 36e5 ? `${Math.max(1, Math.ceil(left / 6e4))}분` : `${d ? `${d}일 ` : ''}${h}시간`
     $('due').textContent = (!this.heard && rows.length ? '지난번에 본 순위예요. ' : '') + (this.phase === 'final' ? (this.waiting ? '아직 확인 중인 기록이 있어서 순위가 바뀔 수 있어요.' : '가장 빠른 기록 하나로 겨뤘어요.') : this.phase !== 'open' ? '늦게 오는 기록을 0시 9분까지 모아요.' : this.closed ? '1월 3일 23:59에 마감해요.' : `마감까지 ${rest} 남았어요. 가장 빠른 기록 하나로 겨뤄요.`)
   }

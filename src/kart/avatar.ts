@@ -59,6 +59,8 @@ export class Avatar {
     if (this.tag) { scene.remove(this.tag); this.tag.material.map?.dispose(); this.tag.material.dispose() } }
   /** Out of sight, while what was prepared to draw it stays ready for the next ghost. */
   rest() { this.machine.root.visible = false; if (this.tag) this.tag.visible = false }
+  /** While large words stand on the screen the name would tangle with them. */
+  unnamed = false
   /** Call right before the race moves on, so drawing can slide between the two states. */
   keep() { this.was = { ...this.racer.k } }
   get leaning() { return this.lean }
@@ -80,7 +82,7 @@ export class Avatar {
     m.root.visible = !this.tag || far > 2
     if (this.pale) mist.opacity = MIST * Math.min(1, Math.max(0, (far - 2) / 2.6))
     if (this.tag) { this.tag.position.set(x, y + 2.75, z); // the count to the start stands where the name would be
-      this.tag.visible = moving && far < 25 && far > 4
+      this.tag.visible = moving && !this.unnamed && far < 25 && far > 4
       // as large on the screen at twenty metres as at nine, or it is a smudge
       const s = this.tag.userData.s ??= this.tag.scale.clone(); this.tag.scale.copy(s).multiplyScalar(Math.max(1, far / 9 * Math.min(1.7, Math.max(1, 800 / innerHeight)))) }
     if (!moving || far > 90 || this.pale) return
