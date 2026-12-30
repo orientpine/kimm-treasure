@@ -212,14 +212,17 @@ test('of a long board the first three and those around me are shown, and my last
 })
 
 test('after the contest the page says it is over, and tells the first three what is left to do', async () => {
-  const made = new Map<string, { textContent: string }>(), el = (): object => ({ append() {}, replaceChildren() {}, after() {}, classList: { add() {}, toggle() {}, contains: () => false }, querySelector: el, hidden: false, textContent: '' }), get = (id: string) => made.get(id) ?? made.set(id, el() as { textContent: string }).get(id)!
+  type Bit = { textContent: string; hidden: boolean }
+  const made = new Map<string, Bit>(), classes = new Set<string>()
+  let under = ''
+  const el = (id = ''): object => ({ append() {}, replaceChildren() {}, after: (o: unknown) => { if (o === made.get('mycode')) under = id }, classList: { add: (c: string) => classes.add(c), toggle: (c: string, on: boolean) => { if (on) classes.add(c); else classes.delete(c) }, contains: (c: string) => classes.has(c) }, querySelector: () => el(), hidden: false, textContent: '' }), get = (id: string) => made.get(id) ?? made.set(id, el(id) as Bit).get(id)!
   Object.assign(globalThis, { document: { getElementById: get, createElement: el } })
   net.slot('unsent').set('[]'); net.slot('code').set('MINEMINE'); net.slot('place').set(''); net.slot('board').set('')
   ranking = Array.from({ length: 12 }, (_, i) => ({ nick: `사람${i + 1}`, ms: 80_000 + i * 1000 }))
   const { Records } = await import('../src/kart/records'), said = async (nick: string, state: string, open = 0) => { phase = state; pending = open; net.slot('nick').set(nick); const r = new Records('campus', () => {}); await r.poll(); won = r.won; return get('aim').textContent }
   let won = false
   expect(await said('사람2', 'final')).toMatch(/최종 2위.*1월 7일까지 확인 코드/)
-  expect(won).toBe(true)
+  expect([won, under, classes.has('won')]).toEqual([true, 'how', true])
   expect(await said('사람12', 'final')).toMatch(/최종 12위예요.*안 올라가요/)
   // a friend who used this phone before came third
   net.slot('codes-before').set(JSON.stringify([{ nick: '사람3', code: 'FRNDCODE' }]))
@@ -227,7 +230,14 @@ test('after the contest the page says it is over, and tells the first three what
   net.slot('codes-before').set('')
   // while late runs are still looked at, nobody is told a final place
   expect(await said('사람2', 'final', 1)).not.toContain('최종')
-  expect(won).toBe(false)
+  expect([won, under, classes.has('won')]).toEqual([false, 'prize', false])
+  // the result of one's own run is still on the screen when all is settled
+  classes.add('done'); get('how').hidden = true
+  expect(await said('사람2', 'settling')).toContain('마감됐어요')
+  expect(get('how').hidden).toBe(true)
+  expect(await said('사람2', 'final')).toContain('최종 2위')
+  expect(get('how').hidden).toBe(false)
+  classes.delete('done')
   expect(await said('사람2', 'settling')).toContain('마감됐어요')
   // third once, overtaken or thrown out since: the place this phone remembers is no final place
   net.slot('place').set(JSON.stringify({ map: RULES, nick: '옛셋째', rank: 3, ms: 82_000 }))

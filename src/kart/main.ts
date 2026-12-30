@@ -111,7 +111,7 @@ const nick = () => $<HTMLInputElement>('nick').value.trim()
 /** The sheet shows either the menu or, over the line, the result with the next race right below it. */
 const lay = (done: boolean) => {
   const nameless = done && !nick()
-  $('menu').classList.toggle('done', done); $('menu').classList.toggle('nameless', nameless); $('how').hidden = done; $('result').hidden = !done
+  $('menu').classList.toggle('done', done); $('menu').classList.toggle('nameless', nameless); $('how').hidden = done && !records.settled; $('result').hidden = !done
   $('garage').after($('name'))
   // whoever finished without a name finds the field right under the time
   if (done) { $('result').after(...(nameless ? [$('name')] : []), $('why'), $('who'), go, $('net'), $('mycode'), $('again')); return }
