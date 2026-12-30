@@ -169,8 +169,11 @@ const begin = async () => {
   // someone this phone still has the code of is simply back
   if ('back' in who) {
     go.disabled = true; go.textContent = '준비 중'
+    // written down first: an answer that comes late must not make their best somebody else's
+    bests.to(records.code, records.code)
     const from = records.code, again = unranked === typed, why = await Promise.race([records.link(who.back), new Promise<string>(r => setTimeout(() => r(OFFLINE), again ? 3000 : 12_000))])
     go.disabled = false; go.textContent = '달리기'
+    if (records.stale) return renew()
     if (why && !again) { unranked = typed; lay(false); settle(); $('why').textContent = `${why} 지금 달리면 기록이 순위에 안 남아요.`; go.textContent = '순위 없이 달리기'; return }
     bests.to(who.back, from)
     if (why) alone = true; else call(records.name)
