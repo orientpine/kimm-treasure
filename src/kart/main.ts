@@ -239,7 +239,7 @@ const STEPS: Step[] = [
   { say: '돌고, 멈추고, 뒤로 가요', touch: '엄지를 <b>옆으로</b> 밀었다가 <b>아래로</b> 당겨요', keys: '<kbd>A</kbd> <kbd>D</kbd> 로 돌고 <kbd>S</kbd> 로 멈춰서 뒤로', hand: 'round', done: p => { p.turned ||= Math.abs(input.steer) > 5 && Math.abs(ahead()) > 3; return p.turned && ahead() < -1.5 } },
   { say: '드리프트로 게이지를 모아요', touch: '달리며 돌 때 오른쪽 <b>드리프트</b>를 꾹 눌러요', keys: '달리며 돌 때 <kbd>스페이스</kbd> 를 꾹 눌러요', hand: 'drift', done: () => race.k.slid > 0.1 },
   { say: '부스터를 써 봐요', touch: '게이지가 차면 켜져요. <b>부스터</b>를 누르면 빨라져요', keys: '게이지가 차면 켜져요. <kbd>Shift</kbd> 나 <kbd>E</kbd> 를 누르면 빨라져요', hand: 'fire', done: () => race.k.boost > 0 },
-  { say: '빛 기둥이 다음 목적점이에요', touch: '자홍색 <b class="beam">빛 기둥</b> 안으로 들어가요', keys: '자홍색 <b class="beam">빛 기둥</b> 안으로 들어가요', hand: '', done: p => !!p.beacon && Math.hypot(race.k.x - p.beacon[0], race.k.z - p.beacon[1]) < 9 },
+  { say: '빛 기둥이 목적점이에요', touch: '자홍색 <b class="beam">빛 기둥</b> 안으로 들어가요', keys: '자홍색 <b class="beam">빛 기둥</b> 안으로 들어가요', hand: '', done: p => !!p.beacon && Math.hypot(race.k.x - p.beacon[0], race.k.z - p.beacon[1]) < 9 },
 ]
 /** Goes to one of the steps, or on to the race behind the last one. */
 const teach = (p: Practice, to: number) => {
