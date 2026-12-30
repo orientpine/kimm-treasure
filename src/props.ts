@@ -89,7 +89,7 @@ const street = (tex: Textures) => {
   const g = c.getContext('2d')!
   g.fillStyle = '#2f5d46'; g.fillRect(0, 0, 3, 32); g.fillRect(0, 0, 32, 3)
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace
-  group.add(new THREE.Mesh(fence.geometry(), new THREE.MeshStandardMaterial({ map: t, transparent: true, side: THREE.DoubleSide, roughness: 0.6, depthWrite: false })))
+  group.add(new THREE.Mesh(fence.geometry(), new THREE.MeshStandardMaterial({ map: t, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, roughness: 0.6, depthWrite: false })))
   const post = new Mesher(); post.box(0, -0.2, 0, 0.07, 2.05, 0.07, 0, [0.16, 0.34, 0.25])
   group.add(instanced(post.geometry(), steel, posts, false))
 
