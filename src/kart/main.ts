@@ -47,7 +47,7 @@ document.documentElement.style.setProperty('--mark', MARK)
 const rings = stops(time), shove = new Shove(scene), known = new Map<string, Ways>()
 /** The quickest ways for a machine: grass slows some and parked cars stop most. */
 const waysOf = (kind: number) => { const { grass, ram } = feelOf(kind), key = `${grass} ${ram}`, w = known.get(key) ?? new Ways(2, 1 / grass, ram); known.set(key, w); return w }
-let ways = waysOf(1)
+let ways: Ways
 scene.add(rings.group, sparkle.points, marks.mesh)
 
 const perf = __LAB__ ? new Perf(renderer, () => ({ level: governor.level, hz: governor.hz, idle: Math.round(governor.idle * 10) / 10, half: Number(governor.half) }), query.has('perf')) : null
@@ -68,7 +68,7 @@ document.body.classList.toggle('thumbs', quality.phone)
 const controls = new Controls($('wheel'), $('drift'), $('fire'), $('touch'))
 const LIGHTS = 180
 let goAt = 0
-let motor: Motor | null = null, kind = Number(saved('ride', '0')) % MACHINES.length
+let motor: Motor | null = null, kind = (Number(saved('ride', '0')) || 0) % MACHINES.length
 let race: Race, mine: Avatar
 /** Ticks since a car was pushed aside, counted down, and how long the sign of the gift still shines. */
 let shoved = 0, glow = 0
@@ -80,10 +80,14 @@ let ticket: string | null = null, ghost: { race: Race; avatar: Avatar; tape: Inp
 const renew = () => { $('why').textContent = '새 판이 나왔어요. 다시 받아 주세요.'; go.textContent = '다시 받기'; go.disabled = false; go.onclick = () => location.reload() }
 const records = new Records(COURSE.id, () => { if (!running || over) renew() })
 
+/** The ways to every stop are worked out behind the menu, one at a time. Left to the countdown, a single picture had to wait for all of them. */
+let planning = 0
+const plan = (stop = 0, w = ways) => { clearTimeout(planning); planning = window.setTimeout(() => { if (w !== ways || stop > HOME || (running && !over && !practice)) return; w.far(stop); plan(stop + 1, w) }, 150) }
+
 /** A fresh machine on the start line. */
 const setup = () => {
   mine?.remove(scene); ghost?.avatar.remove(scene); ghost = null
-  shove.reset(); shoved = glow = 0; feel = feelOf(kind); ways = waysOf(kind); $('gift').innerHTML = `${sign(kind)}<span>${MACHINES[kind].gift}</span>`
+  shove.reset(); shoved = glow = 0; feel = feelOf(kind); ways = waysOf(kind); if (document.documentElement.dataset.ready) plan(); $('gift').innerHTML = `${sign(kind)}<span>${MACHINES[kind].gift}</span>`
   race = new Race(nick() || '나', kind); mine = new Avatar(race, scene)
   camA = race.k.a; camY = race.k.y; rear = 0; round = false
 }
@@ -98,7 +102,9 @@ const nick = () => $<HTMLInputElement>('nick').value.trim()
 const own = (what: string) => `${what}-${COURSE.id}-${RULES}`
 /** The nickname and the ghost are fetched first, but nothing waits longer than a moment. */
 const begin = async () => {
-  motor ??= new Motor(); motor.wake()
+  // a browser without sound still gets its race
+  try { motor ??= new Motor() } catch (e) { console.warn('no sound', e) }
+  motor?.wake()
   // nothing of the last run may be mistaken for the next one
   running = over = false; goAt = 0
   $('why').textContent = ''; $('prize').after($('mycode'))
@@ -111,6 +117,8 @@ const begin = async () => {
   if (why && /닉네임|한글|이미/.test(why)) { $('why').textContent = why; return }
   if (quality.phone && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {})
   const start = () => {
+  // the page may have been left while the server was asked
+  motor?.wake()
   setup(); ticket = null; tape = []; waiting = LIGHTS; running = true; lost = 0; replayAt = 0; owed = 0
   $('menu').hidden = true; $('hud').hidden = $('quit').hidden = $('back').hidden = false; $('fire').hidden = $('touch').hidden = !quality.phone
   goAt = performance.now() + LIGHTS * TICK * 1000
@@ -155,13 +163,14 @@ const teach = (p: Practice, to: number) => {
 }
 const stopTeaching = () => { practice = null; running = false; goAt = 0; document.body.classList.remove('practice'); delete document.body.dataset.hand; $('teach').hidden = $('skip').hidden = true; setup() }
 const practise = (then: () => void) => {
+  motor?.wake()
   setup(); ticket = null; tape = []; waiting = 0; running = true; lost = 0; owed = 0; goAt = performance.now()
   $('menu').hidden = true; $('hud').hidden = $('back').hidden = $('teach').hidden = $('skip').hidden = false; $('fire').hidden = $('touch').hidden = !quality.phone
   document.body.classList.add('practice')
   practice = { step: 0, tried: false, since: 0, turned: false, beacon: null, then }
   teach(practice, 0)
 }
-const quit = () => { perf?.send(); if (practice) stopTeaching(); goAt = 0; running = false; over = false; ticket = null; motor?.quiet(); $('big').textContent = ''; $('teach').hidden = $('hud').hidden = $('touch').hidden = $('quit').hidden = $('back').hidden = $('fire').hidden = true; $('menu').hidden = false; $('again').hidden = !saved('knows3', ''); $('note').className = ''; setup(); governor.probe() }
+const quit = () => { perf?.send(); if (practice) stopTeaching(); goAt = 0; running = false; over = false; ticket = null; motor?.quiet(); $('big').textContent = ''; $('teach').hidden = $('hud').hidden = $('touch').hidden = $('quit').hidden = $('back').hidden = $('fire').hidden = true; $('menu').hidden = false; $('again').hidden = !saved('knows3', ''); $('note').className = ''; setup(); governor.probe(); void records.poll() }
 
 const finish = () => {
   perf?.send(); over = true; motor?.win(); $('quit').hidden = $('back').hidden = true; party = 150
@@ -173,6 +182,7 @@ const finish = () => {
   if (ticket) records.finish(ticket, COURSE.id, writeRun({ kind: race.kind, tape }), msOf(t), o => { news.textContent = typeof o === 'string' ? o || '신호가 약해 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.' : o.held ? '늦게 도착해 운영자가 확인한 뒤 넣어요.' : o.saved ? `순위에 올랐어요. 지금 ${o.rank}위${o.best ? '' : ' (내 최고 기록 기준)'}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.' })
   setTimeout(() => {
     if (!over) return
+    void records.poll()
     $('big').textContent = ''; $('menu').hidden = false; $('fire').hidden = $('touch').hidden = $('hud').hidden = true; go.textContent = '다시 달리기'
     $('how').innerHTML = `기록 <b>${clock(t)}</b>${record ? ' · <b>내 최고 기록!</b>' : ` · 내 최고 ${clock(old)}`}`
     if (sending) { $('how').append(document.createElement('br'), news); $('how').after($('mycode')) }
@@ -314,16 +324,18 @@ const draw = (part: number, dt: number) => {
 /** On 30 pictures a second a trembling camera looks like a stumbling one. */
 const calm = () => governor.hz === 30 || governor.half
 const smear = new Smear()
-let filming = false, last = performance.now(), owed = 0, frames = 0, fpsAt = last, fps = 60
+let filming = false, last = performance.now(), owed = 0, frames = 0, fpsAt = last, fps = 60, raced = false
 const beat = new Beat()
 const frame = (told: number) => {
   if (governor.watching(told, running)) return
   const now = filming ? told : beat.at(told, governor.idle)
   // every second picture, or every fourth on a fast screen
   if (governor.half && !filming && now - last < 29) return
-  const gap = now - last, from = performance.now(), dt = Math.min(0.1, gap / 1000)
+  const gap = now - last, from = performance.now(), dt = Math.min(0.1, gap / 1000), racing = running && waiting === 0 && !over
+  // the second in which a race begins or ends belongs to neither side
+  if (racing !== raced) { raced = racing; fpsAt = now; frames = 0 }
   last = now; time.value = now / 1000; frames++
-  if (now - fpsAt > 1000) { fps = (frames * 1000) / (now - fpsAt); frames = 0; fpsAt = now; if (governor.second(fps)) { resize(); perf?.mark('ratio') } }
+  if (now - fpsAt > 1000) { fps = (frames * 1000) / (now - fpsAt); frames = 0; fpsAt = now; if (governor.second(fps, racing)) { resize(); perf?.mark('ratio') } }
   if (running) {
     owed += dt
     if (goAt && !filming) {
@@ -375,15 +387,27 @@ $('quit').addEventListener('touchstart', e => { e.preventDefault(); quit() }, { 
 setup(); draw(1, 0.016)
 const early = new Avatar(new Race('', 1), scene, true)
 await ready()
-early.remove(scene)
+early.rest()
 await governor.look(); resize()
 frame(performance.now())
 renderer.setAnimationLoop(frame)
 $('ride').hidden = true; go.hidden = go.disabled = false; go.textContent = '달리기'; go.onclick = begin; $('again').hidden = !saved('knows3', '')
 document.documentElement.dataset.ready = '1'
+/** Whoever comes back from another app, a call or a locked screen goes on where they were. */
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { motor?.sleep(); return }
+  if (running) motor?.wake()
+  // the time away says nothing about how fast this phone is
+  fpsAt = performance.now(); frames = 0
+  if (!$('menu').hidden) void records.poll()
+})
+// after a call a phone only gives the sound back at the next touch
+addEventListener('touchend', () => { if (running) motor?.wake() }, { passive: true })
+addEventListener('online', () => { if (!$('menu').hidden) void records.poll() })
 void records.poll(); const sent = nick(); if (sent) void records.join(sent, true).then(() => { if (records.name && nick() === sent && document.activeElement !== $('nick')) { $<HTMLInputElement>('nick').value = records.name; save('nick', records.name) } })
 setInterval(() => { if (!document.hidden && !$('menu').hidden) void records.poll() }, 15_000 + Math.random() * 5000)
 void sharpen(() => !running || over)
+plan()
 if (__LAB__ && query.has('qa')) Object.assign(window, { kart: { get race() { return race }, get mine() { return mine }, high: heightAt, get ghost() { return ghost }, get ticket() { return ticket },
   /** When tick 0 of this race was due, on the page's clock. */
   get zero() { return last - (owed + race.tick * TICK) * 1000 }, records, get me() { return race.k }, get ticks() { return race.tick }, get over() { return over }, get waiting() { return waiting }, get lesson() { return practice ? practice.step : -1 }, get beacon() { return practice?.beacon ?? null }, governor, get input() { return input }, get tape() { return tape }, play: (t: Input[]) => { replay = t; ticket = null }, sound: () => (motor ??= new Motor()).tap(), begin,

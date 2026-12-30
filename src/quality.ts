@@ -17,7 +17,7 @@ export const settings = {
   high: { ratio: 2, shadow: 3072, reach: 95, nearTrees: 80, grass: 9000, still: false },
 }[quality.tier]
 
-const reached = slot('level3'), reachedOld = slot('level', () => sessionStorage)
+const reached = slot('level4'), reachedOld = slot('level', () => sessionStorage)
 /** Keeps the pictures coming evenly: fewer pixels first, then less grass, and when all of that is not enough every second picture is left out, because a steady 30 looks calmer than a wavering 45. */
 export class Governor {
   level = 0; hz = 60; half = false
@@ -65,9 +65,10 @@ export class Governor {
     return false
   }
 
-  /** Fed once a second; true when the canvas has to be resized. */
-  second(fps: number) {
+  /** Fed once a second; true when the canvas has to be resized. racing: behind the menu pictures are unpacked, sent and left out, which says nothing about how fast the phone is. */
+  second(fps: number, racing = true) {
     if (this.changed) { this.changed = false; return true }
+    if (!racing) { this.slow = 0; return false }
     const goal = this.half ? 30 : this.hz
     this.slow = fps < (this.even ? goal * 0.93 : 30) && !document.hidden ? this.slow + 1 : 0
     if (this.slow < (this.even ? 2 : 3) || (this.even && asked)) return false

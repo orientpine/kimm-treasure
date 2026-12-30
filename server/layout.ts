@@ -1,12 +1,11 @@
-import { campus, inPoly, type Pt } from '../shared/campus'
-import { SOLO, type Laid, type Stop, type Track } from '../shared/course'
+import { campus, edgeDist, inPoly, type Pt } from '../shared/campus'
+import { SOLO, type Laid, type Stop } from '../shared/course'
+import { trackOf, type Plan } from '../shared/duel'
 import { lay, type Block } from '../shared/laid'
 import { paved, room } from '../shared/land'
 import { along, Ways } from '../shared/way'
 
-/** Everything a phone needs to know about a race that was never driven before. */
-export type Plan = { start: Track['start']; slots: Pt[]; stops: Stop[]; blocks: Block[]; gone: number[] }
-export const trackOf = (p: Plan): Track & { laid: Laid } => ({ start: p.start, stops: p.stops, laid: lay(p.blocks, p.gone) })
+export { trackOf }
 
 /** Half the width of a machine and a hand's breadth more: what every way through must leave on both sides. */
 export const FIT = 1.3
@@ -56,7 +55,7 @@ const LINES = (() => {
     const [a, b] = way > 0 ? [r.pts[i - 1], r.pts[i]] : [r.pts[i], r.pts[i - 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1])
     if (l < 1) continue
     const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, slots = [[0, -1.7], [0, 1.7], [-5, -1.7], [-5, 1.7]].map(([f, s]): Pt => [a[0] + dx * f - dz * s, a[1] + dz * f + dx * s])
-    if (slots.every(p => paved(...p) && room(...p, 1.5) >= 1.5 && !inside(...p)) && [6, 12, 18, 24].every(f => room(a[0] + dx * f, a[1] + dz * f, 2.6) >= 2.6 && paved(a[0] + dx * f, a[1] + dz * f))) out.push({ at: a, face: [Math.round(dx * 1e6) / 1e6, Math.round(dz * 1e6) / 1e6], slots })
+    if (slots.every(p => inPoly(...p, campus.bound) && edgeDist(...p, campus.bound) > 8 && paved(...p) && room(...p, 1.5) >= 1.5 && !inside(...p)) && [6, 12, 18, 24].every(f => room(a[0] + dx * f, a[1] + dz * f, 2.6) >= 2.6 && paved(a[0] + dx * f, a[1] + dz * f))) out.push({ at: a, face: [Math.round(dx * 1e6) / 1e6, Math.round(dz * 1e6) / 1e6], slots })
   }
   return out
 })()

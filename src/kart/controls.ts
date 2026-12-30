@@ -31,7 +31,7 @@ export class Controls {
     const own = (e: KeyboardEvent) => { if (/Arrow|Space/.test(e.code)) e.preventDefault() }
     window.addEventListener('keydown', e => { if (inMenu(e)) return; own(e); if (e.repeat) return; this.keys.add(e.code); if (/Shift|KeyE/.test(e.code)) this.taps.push(moment(e)); if (e.code === 'KeyR') this.back(); this.note(e) })
     window.addEventListener('keyup', e => { if (!inMenu(e)) own(e); this.keys.delete(e.code); this.note(e) })
-    const clear = (e: Event) => { this.keys.clear(); this.steer = null; this.turn = this.lift = 0; this.drift.clear(); this.busy.clear(); this.note(e) }
+    const clear = (e: Event) => { this.keys.clear(); this.steer = null; this.turn = this.lift = 0; this.drift.clear(); this.busy.clear(); this.wheel.classList.remove('held'); this.button.classList.remove('down'); this.note(e) }
     window.addEventListener('blur', clear); document.addEventListener('visibilitychange', clear)
     area.addEventListener('touchstart', e => {
       e.preventDefault()

@@ -7,6 +7,9 @@ const X0 = -300, Z0 = -372, WIDE = 600, TALL = 624
 const MOVES: Pt[] = []
 for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if ((i || j) && !(i % 2 === 0 && j % 2 === 0)) MOVES.push([i, j])
 
+/** Per size of cell, which cells lie inside a building: slow to find and the same for every machine. */
+const indoors = new Map<number, Uint8Array>()
+
 /** Quickest ways to each stop from anywhere, for the arrow on the screen and for driving by computer. It decides nothing about a race. */
 export class Ways {
   readonly nx: number; readonly nz: number
@@ -17,7 +20,22 @@ export class Ways {
   constructor(readonly cell: number, soft: number, private ram = false, private track: Track = SOLO) {
     this.nx = Math.ceil(WIDE / cell); this.nz = Math.ceil(TALL / cell)
     this.cost = new Float32Array(this.nx * this.nz)
-    for (let i = 0; i < this.nx; i++) for (let j = 0; j < this.nz; j++) { const [x, z] = this.spot(i * this.nz + j), free = room(x, z, 3, ram, track.laid); this.cost[i * this.nz + j] = free < 1.25 || campus.buildings.some(b => inPoly(x, z, b.poly)) ? Infinity : (paved(x, z) ? 1 : soft) * (free < 2 ? 1.5 : free < 3 ? 1.1 : 1) }
+    const inside = this.inside()
+    for (let i = 0; i < this.nx; i++) for (let j = 0; j < this.nz; j++) { const [x, z] = this.spot(i * this.nz + j), free = room(x, z, 3, ram, track.laid); this.cost[i * this.nz + j] = free < 1.25 || inside[i * this.nz + j] ? Infinity : (paved(x, z) ? 1 : soft) * (free < 2 ? 1.5 : free < 3 ? 1.1 : 1) }
+  }
+  private inside() {
+    const known = indoors.get(this.cell)
+    if (known) return known
+    const out = new Uint8Array(this.nx * this.nz)
+    for (const { poly } of campus.buildings) {
+      const xs = poly.map(p => p[0]), zs = poly.map(p => p[1])
+      // a cell further out on each side, so that rounding cannot leave one out
+      const i0 = Math.max(0, Math.floor((Math.min(...xs) - X0) / this.cell) - 1), i1 = Math.min(this.nx - 1, Math.ceil((Math.max(...xs) - X0) / this.cell) + 1)
+      const j0 = Math.max(0, Math.floor((Math.min(...zs) - Z0) / this.cell) - 1), j1 = Math.min(this.nz - 1, Math.ceil((Math.max(...zs) - Z0) / this.cell) + 1)
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = i * this.nz + j; if (!out[c] && inPoly(...this.spot(c), poly)) out[c] = 1 }
+    }
+    indoors.set(this.cell, out)
+    return out
   }
   /** Per cell: metres of road that getting to a stop is worth. Worked out when first asked for, or ahead of time by asking. */
   far(stop: number) { return (this.known[stop] ??= this.flood(stop)) }
@@ -39,25 +57,39 @@ export class Ways {
 
   /** Whether a slanting move would slip through a thin wall: every cell it passes between must be free. */
   private shut(i: number, j: number, di: number, dj: number) {
-    const no = (a: number, b: number) => this.cost[(i + a) * this.nz + j + b] === Infinity, sx = Math.sign(di), sz = Math.sign(dj)
     if (!di || !dj) return false
-    return Math.abs(di) === Math.abs(dj) ? no(sx, 0) || no(0, sz) : no(sx, sz) || (Math.abs(di) > 1 ? no(sx, 0) : no(0, sz))
+    const { cost, nz } = this, c = i * nz + j, x = c + Math.sign(di) * nz, z = c + Math.sign(dj), both = x + z - c
+    return Math.abs(di) === Math.abs(dj) ? cost[x] === Infinity || cost[z] === Infinity : cost[both] === Infinity || cost[Math.abs(di) > 1 ? x : z] === Infinity
   }
 
   private flood(stop: number) {
-    const far = new Float32Array(this.nx * this.nz).fill(Infinity), { at, r } = this.track.stops[stop], heap: [number, number][] = []
-    const push = (d: number, c: number) => { let i = heap.push([d, c]) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= d) break; heap[i] = heap[p]; i = p } heap[i] = [d, c] }
-    const pop = () => { const top = heap[0], last = heap.pop()!; if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= last[0]) break; heap[i] = heap[c]; i = c } heap[i] = last } return top }
-    for (let c = 0; c < far.length; c++) { const [x, z] = this.spot(c), d = Math.hypot(x - at[0], z - at[1]); if (d < r - 2 && this.cost[c] < Infinity) { far[c] = d * 0.01; push(far[c], c) } }
-    while (heap.length) {
-      const [d, c] = pop(), i = Math.floor(c / this.nz), j = c % this.nz
+    const { nx, nz, cost } = this, far = new Float32Array(nx * nz).fill(Infinity), { at, r } = this.track.stops[stop], steps = MOVES.map(([di, dj]) => Math.hypot(di, dj) * this.cell)
+    // a heap in two flat rows, how far and which cell: one small list for each of them kept a phone busy clearing up
+    let away = new Float32Array(nx * nz), cells = new Int32Array(nx * nz), size = 0
+    const push = (d: number, c: number) => {
+      if (size === away.length) { const a = new Float32Array(size * 2), b = new Int32Array(size * 2); a.set(away); b.set(cells); away = a; cells = b }
+      let i = size++
+      while (i) { const p = (i - 1) >> 1; if (away[p] <= d) break; away[i] = away[p]; cells[i] = cells[p]; i = p }
+      away[i] = d; cells[i] = c
+    }
+    /** Fills the place at the top with the last one. */
+    const drop = () => {
+      const d = away[--size], c = cells[size]
+      if (!size) return
+      let i = 0
+      for (;;) { let k = 2 * i + 1; if (k >= size) break; if (k + 1 < size && away[k + 1] < away[k]) k++; if (away[k] >= d) break; away[i] = away[k]; cells[i] = cells[k]; i = k }
+      away[i] = d; cells[i] = c
+    }
+    for (let c = 0; c < far.length; c++) { if (cost[c] === Infinity) continue; const [x, z] = this.spot(c), d = Math.hypot(x - at[0], z - at[1]); if (d < r - 2) { far[c] = d * 0.01; push(far[c], c) } }
+    while (size) {
+      const d = away[0], c = cells[0], i = Math.floor(c / nz), j = c % nz
+      drop()
       if (d > far[c]) continue
-      for (const [di, dj] of MOVES) {
-        const x = i + di, z = j + dj, n = x * this.nz + z
-        if (x < 0 || z < 0 || x >= this.nx || z >= this.nz || this.cost[n] === Infinity) continue
-        if (this.shut(i, j, di, dj)) continue
+      for (let m = 0; m < MOVES.length; m++) {
+        const di = MOVES[m][0], dj = MOVES[m][1], x = i + di, z = j + dj, n = x * nz + z
+        if (x < 0 || z < 0 || x >= nx || z >= nz || cost[n] === Infinity || this.shut(i, j, di, dj)) continue
         // rounded as it is stored, or the same way would seem shorter each time it is found
-        const e = Math.fround(d + Math.hypot(di, dj) * this.cell * (this.cost[c] + this.cost[n]) * 0.5)
+        const e = Math.fround(d + steps[m] * (cost[c] + cost[n]) * 0.5)
         if (e < far[n]) { far[n] = e; push(e, n) }
       }
     }

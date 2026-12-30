@@ -1,116 +1,159 @@
 import { expect, test } from 'bun:test'
-import { LEAD_MS, pack, REST_MS, unpack, type Hear, type Placed, type Say } from '../shared/duel'
-import { spawn } from '../shared/kart'
+import { Arena } from '../shared/arena'
+import { campus, inPoly } from '../shared/campus'
+import { BEHIND, LEAD_MS, packInputs, packState, REST_MS, trackOf, unpackInputs, unpackState, type Hear, type Plan, type Say } from '../shared/duel'
+import { IDLE, spawn, speedOf, step, type Input } from '../shared/kart'
+import { feelOf } from '../shared/machines'
+import { pilot } from '../shared/pilot'
+import { Ways } from '../shared/way'
 import { Duels, KEEP_MS, WAIT_MS, type Line } from '../server/duels'
+import { FIT, passable, plan } from '../server/layout'
 
-const setup = () => {
-  let now = 1000, seed = 3
-  // a trace is just "kind ms" here; tests/kart-server drives real ones
-  const duels = new Duels(t => { const m = /^(\d) (\d+)$/.exec(t); return m && { kind: Number(m[1]), ms: Number(m[2]) } }, () => now, () => (seed = (seed * 16807) % 2147483647) / 2147483647)
+const chance = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
+const MS = 1000 / 60, short: Plan = (() => { const p = plan(chance(4)); return { ...p, blocks: [], stops: p.stops.slice(0, 1) } })()
+const setup = (course = () => short) => {
+  let now = 1000
+  const duels = new Duels(course, () => now, chance(3))
   const phone = () => {
-    const heard: Hear[] = [], seen: Placed[] = []
-    const me = { heard, seen, cut: false, line: null as unknown as Line, say: (m: Say | string) => duels.message(me.line, typeof m === 'string' ? m : JSON.stringify(m)), room: () => heard.findLast(m => m.t === 'room') as Extract<Hear, { t: 'room' }>, no: () => (heard.findLast(m => m.t === 'no') as { why: string } | undefined)?.why, mine: () => me.room().list.find(p => p.id === me.room().you)! }
-    me.line = duels.line(m => { if (typeof m === 'string') heard.push(JSON.parse(m)); else seen.push(...unpack(m)) }, () => { me.cut = true })
+    const heard: Hear[] = [], states: ReturnType<typeof unpackState>[] = []
+    const me = { heard, states, cut: false, line: null as unknown as Line, say: (m: Say | string | Uint8Array) => duels.message(me.line, typeof m === 'string' || m instanceof Uint8Array ? m : JSON.stringify(m)), last: <T extends Hear['t']>(t: T) => heard.findLast(m => m.t === t) as Extract<Hear, { t: T }>, room: () => me.last('room'), no: () => (heard.findLast(m => m.t === 'no') as { why: string } | undefined)?.why, mine: () => me.room().list.find(p => p.id === me.room().you)! }
+    me.line = duels.line(m => { if (typeof m === 'string') heard.push(JSON.parse(m)); else states.push(unpackState(m)) }, () => { me.cut = true })
     return me
   }
-  const pass = (ms: number) => { for (const end = now + ms; now < end;) { now += 1000 / 60; duels.step() } }
+  const pass = (ms: number, each?: () => void) => { for (const end = now + ms; now < end;) { now += MS; each?.(); duels.step() } }
   const friends = (n: number) => { const all = Array.from({ length: n }, phone); all[0].say({ t: 'open', nick: '가온', kind: 0 }); const { code } = all[0].room(); all.slice(1).forEach((p, i) => p.say({ t: 'enter', room: code, nick: ['나래', '다솜', '라온'][i], kind: i + 1 })); return all }
-  const ready = (all: ReturnType<typeof phone>[]) => all.forEach(p => p.say({ t: 'set', nick: p.mine().nick, kind: p.mine().kind, ready: true }))
-  return { duels, phone, pass, friends, ready, now: () => now }
+  type P = ReturnType<typeof phone>
+  const ready = (all: P[]) => all.forEach(p => p.say({ t: 'set', nick: p.mine().nick, kind: p.mine().kind, ready: true }))
+  /** Drives a phone's machine by computer, a tick ahead of the server's need. */
+  const wheel = (p: P) => { const track = trackOf(p.last('plan').plan), f = feelOf(p.mine().kind), ways = new Ways(2, 1 / f.grass, f.ram, track); return () => { const s = p.states.at(-1), me = s?.list.find(r => r.id === p.room().you), tick = Math.floor((now - p.last('plan').go) / MS); if (tick > 0) p.say(packInputs(tick, [me ? pilot(ways, f, me.k, track) : { ...IDLE, gas: 1 }])) } }
+  return { duels, phone, pass, friends, ready, wheel, now: () => now }
 }
-const at = (x: number, z: number) => ({ ...spawn(), x, z })
 
-test('friends meet by code, start at the same moment when all are ready, and may go again', () => {
-  const { friends, ready, pass, phone, now, duels } = setup(), all = friends(4), [a, b] = all
+test('friends meet by code, all start on one word, and whoever is home first is first', () => {
+  const { friends, ready, pass, phone, now, duels, wheel } = setup(), all = friends(4), [a, b] = all
   expect(a.room().list.map(p => p.nick)).toEqual(['가온', '나래', '다솜', '라온'])
   const fifth = phone(); fifth.say({ t: 'enter', room: a.room().code, nick: '마루', kind: 0 })
   expect(fifth.no()).toContain('찼어요')
-  phone().say({ t: 'enter', room: 'zz', nick: '마루', kind: 0 })
   ready(all.slice(0, 3))
   expect(a.room().go).toBe(0)
   ready([all[3]])
   const { go } = a.room()
   expect(go).toBe(now() + LEAD_MS)
-  expect(all.map(p => p.room().go)).toEqual([go, go, go, go])
-  pass(LEAD_MS + 90_000)
-  // by time, not by arrival
-  b.say({ t: 'home', trace: '1 89000' }); a.say({ t: 'home', trace: '0 88000' })
-  expect(b.room().list.map(p => p.ms)).toEqual([88000, 89000, null, null])
-  pass(REST_MS + 200)
-  expect(a.heard.some(m => m.t === 'end')).toBe(true)
+  expect(new Set(all.map(p => JSON.stringify(p.last('plan')))).size).toBe(1)
+  expect(new Set(a.last('plan').riders.map(r => r.slot.join())).size).toBe(4)
+  const drive = [wheel(a), wheel(b)]
+  pass(LEAD_MS + 45_000, () => drive.forEach(d => d()))
+  expect([a.mine().place, b.mine().place].sort()).toEqual([1, 2])
+  expect(all[2].mine().place).toBe(0)
+  pass(REST_MS)
+  expect(a.last('end')).toBeDefined()
   expect(a.room().go).toBe(0)
   ready(all)
   expect(a.room().go).toBeGreaterThan(go)
-  expect(a.room().list.every(p => p.ms === null)).toBe(true)
+  expect(a.room().list.every(p => p.place === 0)).toBe(true)
   expect(duels.rooms.size).toBe(1)
 })
 
-test('places reach the others and only the others; made-up ones do not', () => {
-  const { friends, ready, pass } = setup(), [a, b] = friends(2)
-  ready([a, b]); pass(LEAD_MS + 1000)
-  const tell = (tick: number, x: number, z = 0) => a.line && pack(3, tick, at(x, z))
-  const send = (b0: Uint8Array) => { (a as { raw?: unknown }).raw = b0; return b0 }
-  const { duels } = { duels: null as unknown as Duels }; void duels
-  void send; void tell
+test('a phone only says what was pressed; late, early and strange words change nothing', () => {
+  const { friends, ready, pass, phone } = setup(), [a, b] = friends(2)
+  ready([a, b]); pass(LEAD_MS + 2000)
+  const at = () => a.states.at(-1)!.list.find(r => r.id === a.room().you)!.k, still = at().x
+  // for a tick long gone, and for one far ahead
+  a.say(packInputs(3, [{ ...IDLE, gas: 1 }])); a.say(packInputs(2000, [{ ...IDLE, gas: 1 }])); pass(500)
+  expect(at().x).toBeCloseTo(still, 3)
+  for (const bad of [new Uint8Array(3), new Uint8Array(400), Uint8Array.from([0, 0, 99, 1]), Uint8Array.from([0, 0, 15, 3])]) expect(a.say(bad)).toBe(false)
+  for (const bad of ['', '{', 'null', '3', '{"t":"open","nick":"가","kind":99}', '{"t":"ping","at":"x"}', JSON.stringify({ t: 'set', nick: 'x'.repeat(4000), kind: 0, ready: true })]) expect(phone().say(bad)).toBe(false)
+  b.say({ t: 'set', nick: '<b>', kind: 5, ready: true })
+  expect(b.mine()).toMatchObject({ nick: '나래', kind: 1 })
 })
 
-test('whoever cannot prove the way home gets no place', () => {
-  const { friends, ready, pass } = setup(), [a, b] = friends(2)
-  ready([a, b]); pass(LEAD_MS + 50_000)
-  for (const trace of ['nonsense', '0 90000', '5 40000']) a.say({ t: 'home', trace })
-  expect(a.mine().ms).toBeNull()
-  expect(a.no()).toContain('확인하지 못했어요')
-  a.say({ t: 'home', trace: '0 49000' }); a.say({ t: 'home', trace: '0 41000' })
-  expect(a.mine().ms).toBe(49000)
-})
-
-test('a broken line keeps its place; one that stays away holds nobody up', () => {
-  const { friends, ready, pass, duels, phone } = setup(), [a, b, c] = friends(3), key = b.room().key
-  ready([a, b, c]); pass(LEAD_MS + 5000)
+test('a broken line keeps its place and its machine; one that stays away holds nobody up', () => {
+  const { friends, ready, pass, duels, phone, wheel } = setup(), [a, b, c] = friends(3), key = b.room().key
+  ready([a, b, c]); pass(LEAD_MS + 3000)
   duels.leave(b.line)
   expect(a.room().list.find(p => p.nick === '나래')!.here).toBe(false)
-  pass(8000)
+  pass(5000)
   const again = phone(); again.say({ t: 'back', key })
-  expect(again.mine().nick).toBe('나래')
-  expect(a.room().list.every(p => p.here)).toBe(true)
+  expect(again.last('plan').riders).toHaveLength(3)
+  pass(200)
+  expect(again.states.length).toBeGreaterThan(1)
   const thief = phone(); thief.say({ t: 'back', key: 'guess' })
   expect(thief.no()).toContain('닫혔어요')
-  pass(70_000)
-  duels.leave(again.line); a.say({ t: 'home', trace: '0 80000' }); c.say({ t: 'home', trace: '2 81000' })
-  expect(a.room().go).toBeGreaterThan(0)
-  pass(WAIT_MS + 200)
+  duels.leave(again.line)
+  const drive = [wheel(a), wheel(c)]
+  pass(45_000, () => drive.forEach(d => d()))
+  expect(a.mine().place + c.mine().place).toBe(3)
+  pass(WAIT_MS)
   expect(a.room().go).toBe(0)
   pass(KEEP_MS)
   expect(a.room().list.map(p => p.nick)).toEqual(['가온', '다솜'])
 })
 
 test('nobody is in charge: whoever leaves, the rest go on, and an empty room is gone', () => {
-  const { friends, ready, duels, pass } = setup(), [a, b, c] = friends(3)
+  const { friends, ready, duels, pass, phone } = setup(), [a, b, c] = friends(3)
   ready([b, c]); a.say({ t: 'bye' })
   expect(b.room().go).toBeGreaterThan(0)
-  expect(b.room().list).toHaveLength(2)
-  b.say({ t: 'bye' }); c.say({ t: 'bye' })
+  const late = phone(); late.say({ t: 'enter', room: b.room().code, nick: '늦은이', kind: 3 })
+  expect(late.mine().raced).toBe(false)
+  for (const p of [b, c, late]) p.say({ t: 'bye' })
   expect(duels.rooms.size).toBe(0)
   const [d] = friends(1); pass(11 * 60_000)
   expect(d.no()).toContain('오래 쉬어서')
   expect(duels.rooms.size).toBe(0)
-})
-
-test('someone who comes during a race waits for the next one', () => {
-  const { friends, ready, pass, phone } = setup(), [a, b] = friends(2)
-  ready([a, b]); pass(LEAD_MS + 3000)
-  const late = phone(); late.say({ t: 'enter', room: a.room().code, nick: '늦은이', kind: 3 })
-  expect(late.mine().raced).toBe(false)
-  late.say({ t: 'home', trace: '3 1000' })
-  expect(late.mine().ms).toBeNull()
-})
-
-test('nonsense is cut off or ignored, and so is a flood', () => {
-  const { phone, friends } = setup(), [a] = friends(1)
-  for (const bad of ['', '{', 'null', '3', '{"t":"open","nick":"가","kind":99}', '{"t":"ping","at":"x"}', JSON.stringify({ t: 'set', nick: 'x'.repeat(4000), kind: 0, ready: true })]) expect(phone().say(bad)).toBe(false)
-  a.say({ t: 'set', nick: '<b>', kind: 0, ready: false })
-  expect(a.mine().nick).not.toContain('<')
   let cut = false
-  for (let i = 0; i < 60; i++) if (!a.say({ t: 'ping', at: i })) cut = true
+  const [e] = friends(1)
+  for (let i = 0; i < 90; i++) if (!e.say({ t: 'ping', at: i })) cut = true
   expect(cut).toBe(true)
 })
+
+test('what is told about a race is enough to drive it on without a difference anyone could see', () => {
+  const rnd = chance(8), p = plan(rnd), one = new Arena(trackOf(p), p.blocks), press = (): Input => ({ steer: Math.round(rnd() * 30 - 15), gas: 1, drift: rnd() < 0.3, fire: rnd() < 0.2, back: false })
+  for (let i = 0; i < 4; i++) one.add(i, i * 2, p.slots[i])
+  const run = (a: Arena, ticks: number, list: Input[][]) => { for (let t = 0; t < ticks; t++) { a.riders.forEach((r, i) => { r.input = list[t][i] }); a.step() } }, list = Array.from({ length: 400 }, () => [press(), press(), press(), press()])
+  run(one, 300, list)
+  const told = unpackState(packState(one.tick, one.riders)), two = new Arena({ ...trackOf(p), laid: { ...trackOf(p).laid, gone: new Set(one.track.laid!.gone) } }, p.blocks)
+  told.list.forEach((r, i) => { const q = two.add(r.id, i * 2, p.slots[i]); q.k = r.k; q.home = r.home }); two.tick = told.tick
+  run(one, 40, list.slice(300)); run(two, 40, list.slice(300))
+  for (const [i, r] of one.riders.entries()) expect(Math.hypot(r.k.x - two.riders[i].k.x, r.k.z - two.riders[i].k.z)).toBeLessThan(0.02)
+  expect(unpackInputs(packInputs(70, list[0]))).toEqual({ from: 70, list: list[0] })
+})
+
+test('heavier gives way less, a burning booster hits harder, and nobody is pushed into a house', () => {
+  const p = { ...short, blocks: [] }, meet = (kinds: [number, number], boost: number) => {
+    const a = new Arena(trackOf(p), []), one = a.add(0, kinds[0], [58, -5]), two = a.add(1, kinds[1], [61.5, -3.6])
+    const d = Math.hypot(3.5, 1.4); Object.assign(one.k, { vx: (3.5 / d) * 18, vz: (1.4 / d) * 18, a: -Math.atan2(1.4, 3.5), boost }); two.k.a = one.k.a
+    for (let i = 0; i < 25; i++) a.step()
+    return { one: speedOf(one.k), two: speedOf(two.k) }
+  }
+  expect(meet([4, 1], 0).two).toBeGreaterThan(meet([1, 4], 0).two)
+  expect(meet([2, 2], 1).two).toBeGreaterThan(meet([2, 2], 0).two)
+  const rnd = chance(21)
+  for (let n = 0; n < 6; n++) {
+    const q = plan(rnd), a = new Arena(trackOf(q), q.blocks)
+    for (let i = 0; i < 4; i++) a.add(i, Math.floor(rnd() * 8), q.slots[i])
+    for (let t = 0; t < 60 * 40; t++) {
+      if (t % 20 === 0) for (const r of a.riders) r.input = { steer: Math.round(rnd() * 30 - 15), gas: rnd() < 0.9 ? 1 : -1, drift: rnd() < 0.2, fire: rnd() < 0.3, back: false }
+      a.step()
+      if (t % 10 === 0) for (const r of a.riders) if (campus.buildings.some(b => inPoly(r.k.x, r.k.z, b.poly)) || !inPoly(r.k.x, r.k.z, campus.bound)) throw new Error(`${r.k.x}, ${r.k.z}`)
+    }
+  }
+})
+
+test('made-up courses always leave a way through, without pushing anything', () => {
+  const rnd = chance(99)
+  let fences = 0
+  for (let n = 0; n < 60; n++) {
+    const p = plan(rnd), { laid } = trackOf(p)
+    laid.gone.clear()
+    fences += p.blocks.filter(b => b.kind === 'fence').length
+    expect(p.stops.length).toBeGreaterThanOrEqual(4)
+    // the whole course at once, with all that was laid, for the widest machine and a bit
+    const ways = new Ways(1, 2, false, { ...trackOf(p), laid })
+    for (const [i] of p.stops.entries()) { const [x, z] = i ? p.stops[i - 1].at : p.slots[0]; if (!(ways.next(x, z, i) < 2000)) throw new Error(`course ${n}, stop ${i}`) }
+    for (const b of p.blocks) for (const s of [...p.stops.map(s => s.at), p.start.at]) expect(Math.hypot(b.x - s[0], b.z - s[1])).toBeGreaterThan(12)
+  }
+  expect(fences).toBeGreaterThan(60)
+  expect(passable([60, -4], [66, -7], trackOf(short).laid)).toBe(true)
+  expect(FIT).toBeGreaterThan(1)
+  void BEHIND; void spawn; void step
+}, 60_000)
