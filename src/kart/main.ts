@@ -284,7 +284,7 @@ const leave = () => {
   askedAt = performance.now(); leaving = window.setTimeout(stay, 3500)
   $('quit').textContent = '한 번 더'; $('quit').classList.add('sure'); say('한 번 더 누르면 나가요. 이번 기록은 사라져요', 3500)
 }
-const quit = () => { stay(); fit(false); if (history.state?.race) history.back(); perf?.send(); if (practice) stopTeaching(); goAt = 0; running = false; over = false; ticket = null; motor?.quiet(); $('big').textContent = ''; $('teach').hidden = $('hud').hidden = $('touch').hidden = $('quit').hidden = $('back').hidden = $('fire').hidden = true; $('menu').hidden = false; $('again').hidden = !saved('knows3', ''); $('note').className = ''; setup(); governor.probe(); void records.poll() }
+const quit = () => { relearn = false; stay(); fit(false); if (history.state?.race) history.back(); perf?.send(); if (practice) stopTeaching(); goAt = 0; running = false; over = false; ticket = null; motor?.quiet(); $('big').textContent = ''; $('teach').hidden = $('hud').hidden = $('touch').hidden = $('quit').hidden = $('back').hidden = $('fire').hidden = true; $('menu').hidden = false; $('again').hidden = !saved('knows3', ''); $('note').className = ''; setup(); governor.probe(); void records.poll() }
 
 const finish = () => {
   stay(); perf?.send(); over = true; motor?.win(); buzz(60); $('quit').hidden = $('back').hidden = $('fire').hidden = $('touch').hidden = true
@@ -550,7 +550,7 @@ $('back').addEventListener('touchstart', e => { e.preventDefault(); controls.bac
 $('hush').addEventListener('touchstart', e => { e.preventDefault(); hush() }, { passive: false }); $('hush').onclick = hush; $('hush').addEventListener('mousedown', e => e.preventDefault())
 const skip = () => { if (practice) teach(practice, STEPS.length) }
 $('skip').addEventListener('touchstart', e => { e.preventDefault(); skip() }, { passive: false }); $('skip').onclick = skip; $('skip').addEventListener('mousedown', e => e.preventDefault())
-$('again').onclick = () => { if (go.disabled) return; relearn = true; void begin().finally(() => { relearn = false }) }
+$('again').onclick = () => { if (go.disabled) return; relearn = true; void begin() }
 $('quit').addEventListener('touchstart', e => { e.preventDefault(); leave() }, { passive: false }); $('quit').onclick = leave
 // a shortcut of the browser is not meant for the machine
 window.addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey) e.stopImmediatePropagation() }, true)
