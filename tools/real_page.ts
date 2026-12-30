@@ -8,7 +8,7 @@ swap(/(<meta property="og:description" content=")[^"]*/, '$1캠퍼스 진짜 도
 swap(/https:[^"]*\/og-kart\.jpg/, 'https://orientpine.github.io/kimm-treasure/og-kart.jpg')
 swap(' (시험판)</title>', '</title>')
 swap(/<div id="trial">[^<]*<\/div>\s*/, '')
-swap(' 시험판 기록은 정식으로 열 때 지워져요.', '')
+swap(' 지금은 시험판이라 이 기록은 상에 안 들어가고, 정식으로 열 때 지워져요.', '')
 if (/시험판|noindex/.test(html)) throw new Error('시험판 표시가 남아 있어요')
 await Bun.write(`${dir}/index.html`, html)
 await Bun.file(from).delete()
