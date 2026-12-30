@@ -11,14 +11,20 @@ export const seat = (id: number) => id + 1
 /** The part of the menu where friends gather: a code to hand on, who is here, and who is ready. */
 export class RoomPanel {
   private code = ''; private ready = false
-  constructor(acts: Acts) {
+  constructor(private acts: Acts) {
     $('friends').onclick = () => { $('meet').hidden = !$('meet').hidden; $('roomwhy').textContent = ''; if (!$('meet').hidden) $('meet').scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }
     $('open').onclick = () => { this.busy(true); acts.open() }
-    const enter = () => { const c = $<HTMLInputElement>('roomcode').value.trim().toUpperCase(); if (!CODE.test(c)) { $('roomwhy').textContent = '코드는 글자와 숫자 네 자리예요.'; return } this.busy(true); acts.enter(c) }
-    $('enter').onclick = enter; $('roomcode').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) enter() })
+    $('enter').onclick = () => this.enter(); $('roomcode').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) this.enter() })
     $('ready').onclick = () => { this.ready = !this.ready; acts.ready(this.ready) }
     $('leave').onclick = acts.leave
     $('share').onclick = () => void this.share()
+  }
+  /** Into the room whose code is in the field, by the button, by the key, or by a link that brought it. Not once more while the first try is on its way. */
+  enter() {
+    if ($<HTMLButtonElement>('enter').disabled) return
+    const c = $<HTMLInputElement>('roomcode').value.trim().toUpperCase()
+    if (!CODE.test(c)) { $('roomwhy').textContent = '코드는 글자와 숫자 네 자리예요.'; return }
+    this.busy(true); this.acts.enter(c)
   }
   private busy(on: boolean) { $<HTMLButtonElement>('open').disabled = $<HTMLButtonElement>('enter').disabled = on; $('roomwhy').textContent = on ? '연결하는 중이에요…' : '' }
   private get link() { return `${location.origin}${location.pathname}?room=${this.code}` }

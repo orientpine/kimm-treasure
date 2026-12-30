@@ -474,6 +474,8 @@ const lastSeat = { get: (room: string) => { try { const [code, key] = (sessionSt
 const goIn = (room: string) => {
   try { motor ??= new Motor() } catch (e) { console.warn('no sound', e) }
   motor?.wake()
+  // a place taken a moment ago would stay behind, never ready, and hold everybody up
+  duel?.line.leave()
   const d: Duel = duel = { you: -1, go: 0, list: [], mirror: null, ends: 0, back: false, line: new Friends(`${base.replace(/^http/, 'ws')}/duel`, room ? { t: 'enter', room, nick: nick(), kind } : { t: 'open', nick: nick(), kind }, {
     room: m => { if (duel !== d) return; lastSeat.set(`${m.code} ${m.key}`); d.you = m.you; d.list = m.list; if (d.mirror && m.go !== d.go) endDuel(d); const me = m.list.find(p => p.id === m.you); if (d.mirror && !over && me?.place) arrive(me.place); else if (d.mirror && m.ends && !d.ends && !over) say('첫 골인! 1분 안에 들어와요', 2600); d.ends = m.ends; panel.show(m.code, m.you, m.list, m.go > 0); history.replaceState(history.state, '', `${location.pathname}?room=${m.code}`); const off = m.list.filter(p => p.raced && !p.here && p.id !== m.you); if (d.mirror && off.length) say(`${off.map(p => p.nick).join(', ')} 연결 끊김`, 1800) },
     plan: m => { if (duel === d) startDuel(d, m) },
@@ -730,7 +732,7 @@ document.addEventListener('visibilitychange', () => {
 // after a call a phone only gives the sound back at the next touch
 addEventListener('touchend', () => { if (running) motor?.wake() }, { passive: true })
 addEventListener('online', () => { if (!$('menu').hidden) void records.poll() })
-{ const room = (query.get('room') ?? '').toUpperCase(); if (/^[A-Z2-9]{4}$/.test(room) && !$('friends').hidden) { $('meet').hidden = false; $<HTMLInputElement>('roomcode').value = room; goIn(room) } }
+{ const room = (query.get('room') ?? '').toUpperCase(); if (/^[A-Z2-9]{4}$/.test(room) && !$('friends').hidden) { $('meet').hidden = false; $<HTMLInputElement>('roomcode').value = room; panel.enter() } }
 void records.poll(); if (came && nick() === came) void records.join(came, true).then(() => { if (records.name && nick() === came && document.activeElement !== $('nick')) { $<HTMLInputElement>('nick').value = records.name; save('nick', records.name) } })
 setInterval(() => { if (!document.hidden && !$('menu').hidden) void records.poll() }, 15_000 + Math.random() * 5000)
 void sharpen(() => !running || over)

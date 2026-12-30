@@ -27,7 +27,7 @@ const one = (room: string | null, kind: number, got: (code: string) => void) => 
     else if (m.t === 'room') { list = m.list; if (you < 0) { you = m.you; got(m.code) } if (!ready && m.list.length === SIZE) { ready = true; setTimeout(() => say({ t: 'set', nick: '벗', kind, ready: true }), 900) } if (ended && !m.go && mirror) finish() }
     else if (m.t === 'plan') { mirror = new Mirror(m.plan, m.riders, you); go = m.go; const f = feelAmong(kind); ways = new Ways(2, 1 / f.grass, f.ram, mirror.arena.track) }
     else if (m.t === 'gone') mirror?.gone(m.cars)
-    else if (m.t === 'end') { ended++; mirror = mirror }
+    else if (m.t === 'end') ended++
     else { refused++; got(''); finish() }
   }
   ws.onclose = e => { if (!over) { cut.push(`${e.code} ${e.reason}`); got(''); finish() } }
