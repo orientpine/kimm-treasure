@@ -149,7 +149,7 @@ const begin = async () => {
   // another name may mean another person, whose runs must not take over the name of the one before
   const typed = nick(), before = records.owner
   if (typed && before && typed !== before && typed !== agreed) {
-    lay(false); $('why').textContent = `이 폰에는 ${before} 기록이 있어요.`
+    lay(false); $('why').textContent = `이 폰에는 ${before} 기록이 있어요. 같은 사람인가요?`
     choose(['이름만 바꾸기', () => { agreed = typed; void begin() }], ['새 사람으로 달리기', () => { swapBest(records.code, ''); records.fresh(); void begin() }]); return
   }
   go.disabled = true; go.textContent = '준비 중'; barred = ''
