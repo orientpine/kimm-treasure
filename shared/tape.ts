@@ -3,13 +3,13 @@ import { feelOf, FEELS } from './machines'
 import { digest } from './rules'
 import { campus } from './campus'
 import { START, STOPS } from './course'
-import { posts } from './obstacles'
+import { outlines, posts } from './obstacles'
 import sheet from './paved.json'
 
 /** Raise when kart.ts or land.ts treats the same input differently: older pages must not mix with a newer server. */
 const PHYSICS = 14
 /** Names the exact rules of driving. A tape only means something together with them. */
-export const RULES = digest(PHYSICS + JSON.stringify([FEELS, START, STOPS, campus, sheet.runs, posts().map(p => p.map(v => Math.round(v * 1000)))]))
+export const RULES = digest(PHYSICS + JSON.stringify([FEELS, START, STOPS, campus, sheet.runs, [...posts(), ...outlines().flat()].map(p => p.map(v => Math.round(v * 1000)))]))
 
 /** What was pressed, tick by tick, as run lengths: count, then steering and buttons in two signs. */
 export const writeTape = (tape: Input[]) => {

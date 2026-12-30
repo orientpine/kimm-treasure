@@ -11,7 +11,7 @@ type Machine = {
 }
 /** What can be driven; made names the machines KIMM built, with the year it said so (sources: docs/machines.md). */
 export const MACHINES: Machine[] = [
-  { name: '자기부상열차', what: '레일 위를 떠서 달리는 도시형 열차 에코비. 인천공항에서 달렸어요', made: 2016, gift: '떠서 달리기', tells: '잔디, 흙, 오르막에서도 안 느려져요', rule: { grass: 1, climb: 0 }, tune: { top: 22, accel: 9.5, turnFast: 0.62, turnSlow: 1.6 } },
+  { name: '자기부상열차', what: '레일 위를 떠서 달리는 도시형 열차 에코비. 인천공항에서 달렸어요', made: 2016, gift: '떠서 달리기', tells: '잔디, 흙, 오르막에서도 안 느려져요', rule: { grass: 1, climb: 0 }, tune: { top: 21, accel: 9.5, turnFast: 0.62, turnSlow: 1.6 } },
   { name: '휴머노이드', what: '두 발로 달리는 AI 로봇 카이로스에서 따왔어요', made: 2026, gift: '바로 일어서기', tells: '벽에 부딪혀도 속도를 거의 안 잃어요', rule: { bounce: 0.1 }, tune: { top: 26.4 } },
   { name: '모핑휠 휠체어', what: '턱과 계단을 만나면 바퀴가 말랑해져 감싸고 넘어요', made: 2024, gift: '바퀴 변신', tells: '부스터를 쓰면 바퀴가 변신해 더 오래 가요', rule: { boost: 2.8 }, tune: { top: 26.5 } },
   { name: '공기정화 자동차', what: '달리면서 길가 미세먼지를 빨아들여요', made: 2026, gift: '먼지로 충전', tells: '달리기만 해도 게이지가 조금씩 차요', rule: { trickle: 0.05 }, tune: { top: 25.5 } },
