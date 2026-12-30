@@ -45,6 +45,7 @@ const cars = () => {
   const colors = ['#e9eaea', '#d6d8da', '#1b1d20', '#6b7075', '#23344f', '#8f1d1d'].map(c => new THREE.Color(c))
   const out = [instanced(mergeGeometries([body, roof]), paint, ms), instanced(cabin, new THREE.MeshStandardMaterial({ color: 0x39454d, roughness: 0.05, metalness: 0.85, envMapIntensity: 1.4 }), ms), instanced(wheels.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), ms, false)]
   campus.cars.forEach((c, i) => out[0].setColorAt(i, colors[c[3]]))
+  for (const o of out) o.userData.cars = true
   return out
 }
 

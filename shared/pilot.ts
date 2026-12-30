@@ -15,7 +15,7 @@ export const pilot = (ways: Ways, f: Feel, k: Kart): Input => {
   // nose against a wall, or already backing out: turn round on the way back
   const fwd = k.vx * cx + k.vz * cz
   /** Whether something stands within so many metres of the nose. */
-  const shut = (metres: number) => { for (let d = 1.6; d <= metres; d += 0.8) if (room(k.x + cx * d, k.z + cz * d, 1) < 1) return true; return false }
+  const shut = (metres: number) => { for (let d = 1.6; d <= metres; d += 0.8) if (room(k.x + cx * d, k.z + cz * d, 1, f.ram) < 1) return true; return false }
   if ((v < 3 && fwd > -0.5 && shut(1.6)) || (fwd < -0.5 && fwd > -7 && (Math.abs(off) > 0.35 || shut(6)))) return { steer: off > 0 ? -15 : 15, gas: -1, drift: false, fire: false, back: false }
   const sharp = Math.abs(off) + Math.abs(bend) * 0.7, gas = sharp > 1.08 && v > 10 ? -1 : sharp > 0.78 && v > 14 ? 0 : 1
   const fire = k.stock > 0 && !k.lit && !k.drift && k.boost <= 0 && k.air <= 0 && Math.abs(off) < 0.15 && Math.abs(bend) < 0.25 && Math.abs(later) < (k.stock === f.hold && k.charge > 0.6 ? 0.7 : 0.35)

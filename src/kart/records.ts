@@ -1,4 +1,5 @@
 import { DEADLINE, MAX_AGO_MS, type Row, type Standing, type Ticket, type Welcome } from '../../shared/rules'
+import { MACHINES } from '../../shared/machines'
 import { RULES } from '../../shared/tape'
 import { ask, keep, newToken, nick, sendKept, signalStart, slot, token, unsent } from '../net'
 
@@ -95,7 +96,7 @@ export class Records {
 
   private show() {
     const rows: Row[] = this.boards[this.mode] ?? []
-    $('board').replaceChildren(...(rows.length ? rows.map((r, i) => { const li = document.createElement('li'); if (r.nick === this.joined) li.className = 'me'; li.append(`${i + 1}위 `, Object.assign(document.createElement('b'), { textContent: r.nick }), Object.assign(document.createElement('span'), { textContent: secs(r.ms ?? 0) })); return li }) : [Object.assign(document.createElement('li'), { textContent: '아직 기록이 없어요. 첫 1등을 노려 봐요!' })]))
+    $('board').replaceChildren(...(rows.length ? rows.map((r, i) => { const li = document.createElement('li'); if (r.nick === this.joined) li.className = 'me'; li.append(`${i + 1}위 `, Object.assign(document.createElement('b'), { textContent: r.nick }), Object.assign(document.createElement('small'), { textContent: MACHINES[r.kind ?? -1]?.name ?? '' }), Object.assign(document.createElement('span'), { textContent: secs(r.ms ?? 0) })); return li }) : [Object.assign(document.createElement('li'), { textContent: '아직 기록이 없어요. 첫 1등을 노려 봐요!' })]))
     const left = DEADLINE - Date.now() - this.skew, d = Math.floor(left / 864e5), h = Math.floor(left / 36e5) % 24
     $('due').textContent = this.phase === 'final' ? (this.waiting ? '대회가 끝났어요. 확인 중인 기록이 있어요.' : '대회가 끝났어요.') : this.closed ? '마감됐어요. 늦게 오는 기록을 0시 9분까지 모아요.' : `1월 3일 23:59 마감(${d ? `${d}일 ` : ''}${h}시간 남음). 가장 빠른 기록 하나로 겨뤄요.`
   }

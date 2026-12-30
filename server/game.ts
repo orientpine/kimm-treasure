@@ -24,7 +24,7 @@ export type Judge = {
   taken?: string
   /** Whether a run was copied from another player's. */
   copied?: (trace: string, others: Kept[]) => boolean
-  check: (t: Issued, trace: string, longest: number) => { ms: number; score: number; found: number } | string
+  check: (t: Issued, trace: string, longest: number) => { ms: number; score: number; found: number; kind?: number } | string
 }
 
 export class Game {

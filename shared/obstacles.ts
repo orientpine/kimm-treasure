@@ -21,18 +21,23 @@ export const columns = ([ax, az, bx, bz]: number[]): Pt[] => {
 export const SEAT_YAW = 0.46
 export const SEATS = [0, 1, 2, 3].map((k): Pt => [-76 + k * 2.6, 116.5 + k * 4.6])
 
+/** Everything square at the gate: metres along from and to, metres right from and to. */
+const SQUARES: [number, number, number, number][] = [
+  ...[-1, 1].flatMap((s): [number, number, number, number][] => [...[s * 9, s * 12.1].map((r): [number, number, number, number] => [-1.6, 1.6, r - 0.1, r + 0.1]), [-0.2, 0.2, Math.min(s * 12.6, s * 22.2), Math.max(s * 12.6, s * 22.2)]]),
+  ...[7.4, 22].map((a): [number, number, number, number] => [a - 0.5, a + 0.5, 8.9, 9.1]), [43, 48.6, 8.9, 9.1],
+]
+/** Between the two halves of each pillar is just too little room for a machine, which would only get wedged in. */
+const GAPS: typeof SQUARES = [-1, 1].map(s => [-1.6, 1.6, Math.min(s * 9, s * 12.1), Math.max(s * 9, s * 12.1)])
+/** Their outlines. Something fast can be squeezed through a row of posts, but not through a line. */
+export const outlines = (): Pt[][] => [...SQUARES, ...GAPS].map(([a0, a1, r0, r1]) => [gateAt(a0, r0), gateAt(a1, r0), gateAt(a1, r1), gateAt(a0, r1)])
+
 /** Round posts, close enough together that nobody slips between two of the same wall. */
 export const posts = (): Pt[] => {
-  const out: Pt[] = [], ring = (a0: number, a1: number, r0: number, r1: number) => {
+  const out: Pt[] = []
+  for (const [a0, a1, r0, r1] of SQUARES) {
     const n = Math.max(1, Math.ceil((a1 - a0) / 1.1)), k = Math.max(1, Math.ceil((r1 - r0) / 1.1))
     for (let i = 0; i <= n; i++) for (let j = 0; j <= k; j++) if (!i || !j || i === n || j === k) out.push(gateAt(a0 + ((a1 - a0) * i) / n, r0 + ((r1 - r0) * j) / k))
   }
-  for (const s of [-1, 1]) {
-    for (const r of [s * 9, s * 12.1]) ring(-1.6, 1.6, r - 0.1, r + 0.1)
-    ring(-0.2, 0.2, Math.min(s * 12.6, s * 22.2), Math.max(s * 12.6, s * 22.2))
-  }
-  for (const a of [7.4, 22]) ring(a - 0.5, a + 0.5, 8.9, 9.1)
-  ring(43, 48.6, 8.9, 9.1)
   for (const [x, z] of BRIDGE) for (let k = -5; k <= 5; k++) out.push([x + 0.605 * k, z + 0.796 * k])
   for (const [x, z] of SEATS) for (const d of [-1.7, 0, 1.7]) out.push([x + d * Math.cos(SEAT_YAW), z - d * Math.sin(SEAT_YAW)])
   return [...out, ...SOLAR.flatMap(columns), ...YARD_POSTS.map(p => yardAt(...p))]

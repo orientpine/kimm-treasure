@@ -11,11 +11,15 @@ export const COLOURS: RGB[] = [[1, 0.6, 0.02], [0.86, 0.09, 0.06], [0.06, 0.32, 
 /** What a machine is doing this frame. go: metres covered since the last one; lift: up in the air; jab: 0 to 1 right after a launch. */
 export type Pose = { go: number; pace: number; steer: number; drift: number; air: boolean; boost: boolean; squash: number; time: number; dt: number
   /** On the dirt road, the grass, or just down from a jump. */
-  rough: boolean }
+  rough: boolean
+  /** Pushed on by the burst after a drift. */
+  leap: boolean }
 /** A machine to drive: nose along +x, about 2 m long, standing on y = 0. body tilts, the rest stays level. */
 export type Machine = { root: THREE.Group; body: THREE.Group; pose: (p: Pose) => void
   /** What it leaves behind: tyre marks and dust unless said; a blue magnetic field; clean air in place of dust. */
-  trail?: 'field' | 'clean' }
+  trail?: 'field' | 'clean'
+  /** Size of its booster flame, where the usual one would hide what is worth seeing. */
+  flame?: number }
 
 /** Marks a shape as used by more than one machine, so that taking one away leaves it be. */
 export const keep = <T extends THREE.BufferGeometry>(g: T) => { g.userData.shared = true; return g }
@@ -205,13 +209,15 @@ const walker = (c: RGB): Machine => {
     knee.position.set(-0.14, -0.38, 0); knee.add(mesh(low)); hip.position.set(x, 0.84, s * 0.4); hip.add(mesh(up), knee); root.add(hip)
     return { hip, knee, phase }
   })
-  let run = 0
+  let run = 0, leap = 0
   return { root, body, pose: p => {
     run += p.go / 1.9
+    // it kicks off with all four and hangs in the air for as long as the burst lasts
+    leap += ((p.leap ? 1 : 0) - leap) * Math.min(1, p.dt * 10); body.position.y += leap * 0.34
     const e = Math.min(1, p.dt * 18), stride = Math.min(1, p.pace * 1.4)
     body.position.y += Math.abs(Math.sin(run * Math.PI)) * 0.05 * stride
     for (const l of legs) {
-      const a = (run + l.phase) * Math.PI * 2, swing = p.air ? 0.7 : Math.sin(a) * 0.62 * stride, bend = p.air ? -0.8 : Math.max(0, Math.cos(a)) * -0.85 * stride
+      const a = (run + l.phase) * Math.PI * 2, up = p.air || p.leap, swing = up ? (l.hip.position.x > 0 ? 1.15 : -0.95) : Math.sin(a) * 0.62 * stride, bend = up ? -0.35 : Math.max(0, Math.cos(a)) * -0.85 * stride
       l.hip.rotation.z += (swing - l.hip.rotation.z) * e; l.knee.rotation.z += (bend - l.knee.rotation.z) * e
       l.hip.rotation.y += (-p.steer * 0.25 + p.drift * 0.2 - l.hip.rotation.y) * e
     }
@@ -287,16 +293,16 @@ const morphing = (c: RGB): Machine => {
   for (const o of [blocks, spokes]) { o.frustumCulled = false; o.castShadow = true; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage) }
   body.add(mesh(m)); root.add(body, middle, blocks, spokes)
   const M = new THREE.Matrix4(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(1, 1, 1), axis = new THREE.Vector3(0, 0, 1), px = new Float32Array(BLOCKS), py = new Float32Array(BLOCKS)
-  let roll = 0, soft = 0
-  return { root, body, pose: p => {
-    roll -= p.go / R; soft += ((p.air ? 0.35 : p.rough ? 1 : p.squash) - soft) * Math.min(1, p.dt * 9)
-    const y = R + 0.02 - soft * 0.07; middle.position.y = y; body.position.y -= soft * 0.05
+  let roll = 0, soft = 0, grown = 0
+  return { root, body, flame: 0.4, pose: p => {
+    roll -= p.go / R; soft += ((p.air ? 0.35 : p.rough ? 1 : p.squash) - soft) * Math.min(1, p.dt * 9); grown += ((p.boost && !p.leap ? 1 : 0) - grown) * Math.min(1, p.dt * 11)
+    const y = R * (1 + grown * 0.16) + 0.02 - soft * 0.07; middle.position.y = y; body.position.y += grown * 0.08 - soft * 0.05
     for (let i = 0; i < BLOCKS; i++) {
-      const a = roll + (i / BLOCKS) * Math.PI * 2, r = R * (1 + soft * (0.1 * Math.sin(a * 4 - p.time * 9) + 0.04 * Math.sin(a * 7 + p.time * 13)))
+      const a = roll + (i / BLOCKS) * Math.PI * 2, r = R * (1 + soft * (0.1 * Math.sin(a * 4 - p.time * 9) + 0.04 * Math.sin(a * 7 + p.time * 13)) + grown * (0.14 + 0.13 * Math.cos((i / BLOCKS) * Math.PI * 12)))
       px[i] = Math.cos(a) * r * (1 + soft * 0.05); py[i] = Math.max(0.045, y + Math.sin(a) * r)
     }
     for (let i = 0; i < BLOCKS; i++) {
-      const n = (i + 1) % BLOCKS, b = (i + BLOCKS - 1) % BLOCKS; turn.setFromAxisAngle(axis, Math.atan2(py[n] - py[b], px[n] - px[b]) + Math.PI); size.set(1, 1, 1)
+      const n = (i + 1) % BLOCKS, b = (i + BLOCKS - 1) % BLOCKS; turn.setFromAxisAngle(axis, Math.atan2(py[n] - py[b], px[n] - px[b]) + Math.PI); size.set(1 + grown * 0.35, 1 + grown * 0.5, 1 + grown * 0.7)
       for (const s of [0, 1]) blocks.setMatrixAt(i * 2 + s, M.compose(at.set(px[i], py[i], s ? Z : -Z), turn, size))
       if (i % 2) continue
       const dx = px[i], dy = py[i] - y; turn.setFromAxisAngle(axis, Math.atan2(dy, dx)); size.set(Math.hypot(dx, dy) - 0.05, 0.018, 0.018)

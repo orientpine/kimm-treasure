@@ -13,11 +13,11 @@ export class Ways {
   private known: Float32Array[] = []
   private cost: Float32Array
 
-  /** soft: how many metres of road a metre of grass is worth. */
-  constructor(readonly cell: number, soft: number) {
+  /** soft: how many metres of road a metre of grass is worth; ram: for a machine that parked cars do not stop. */
+  constructor(readonly cell: number, soft: number, private ram = false) {
     this.nx = Math.ceil(WIDE / cell); this.nz = Math.ceil(TALL / cell)
     this.cost = new Float32Array(this.nx * this.nz)
-    for (let i = 0; i < this.nx; i++) for (let j = 0; j < this.nz; j++) { const [x, z] = this.spot(i * this.nz + j), free = room(x, z, 3); this.cost[i * this.nz + j] = free < 1.25 || campus.buildings.some(b => inPoly(x, z, b.poly)) ? Infinity : (paved(x, z) ? 1 : soft) * (free < 2 ? 1.5 : free < 3 ? 1.1 : 1) }
+    for (let i = 0; i < this.nx; i++) for (let j = 0; j < this.nz; j++) { const [x, z] = this.spot(i * this.nz + j), free = room(x, z, 3, ram); this.cost[i * this.nz + j] = free < 1.25 || campus.buildings.some(b => inPoly(x, z, b.poly)) ? Infinity : (paved(x, z) ? 1 : soft) * (free < 2 ? 1.5 : free < 3 ? 1.1 : 1) }
   }
   /** Per cell: metres of road that getting to a stop is worth. Worked out when first asked for, or ahead of time by asking. */
   far(stop: number) { return (this.known[stop] ??= this.flood(stop)) }
@@ -80,7 +80,7 @@ export class Ways {
     for (let d = most; d > 6; d -= 4) {
       const to = along(path, d), l = Math.hypot(to[0] - x, to[1] - z)
       let clear = true
-      for (let t = 2; t < l && clear; t += 1.2) clear = room(x + ((to[0] - x) * t) / l, z + ((to[1] - z) * t) / l, 0.7) >= 0.7
+      for (let t = 2; t < l && clear; t += 1.2) clear = room(x + ((to[0] - x) * t) / l, z + ((to[1] - z) * t) / l, 0.7, this.ram) >= 0.7
       if (clear) return to
     }
     return along(path, 6)

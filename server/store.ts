@@ -127,7 +127,7 @@ export class Store {
   /** Every board is best-run-per-player; equal results rank by who got there first. */
   private full(mode: string): (Row & { pid: string; run: string | null })[] {
     const order = mode === 'hunt' ? 'score DESC, at ASC' : 'ms ASC, at ASC'
-    return this.db.query<Row & { pid: string; run: string | null }, [string]>(`SELECT p.nick nick, b.score score, b.ms ms, b.at at, b.pid pid, b.ticket run FROM
+    return this.db.query<Row & { pid: string; run: string | null }, [string]>(`SELECT p.nick nick, b.score score, b.ms ms, b.at at, b.pid pid, b.ticket run, (SELECT result->>'kind' FROM tickets WHERE run=b.ticket) kind FROM
       (SELECT *, row_number() OVER (PARTITION BY pid ORDER BY ${order}) n FROM runs WHERE mode=? ${this.valid()}) b JOIN players p USING(pid) WHERE n=1 ORDER BY ${order.replaceAll('score', 'b.score').replaceAll('ms ', 'b.ms ').replaceAll('at ', 'b.at ')}`).all(mode)
   }
 
@@ -145,12 +145,12 @@ export class Store {
   }
 
   boards(): Boards {
-    const strip = (rows: (Row & { pid: string })[]) => rows.slice(0, 20).map(({ nick, score, ms, at }) => (ms === undefined ? { nick, score, at } : { nick, score, ms, at }))
+    const strip = (rows: (Row & { pid: string })[]) => rows.slice(0, 20).map(({ nick, score, ms, at, kind }) => ({ nick, score, ...(ms === undefined ? {} : { ms }), at, ...(typeof kind === 'number' ? { kind } : {}) }))
     return Object.fromEntries([...(this.modes.length > 1 ? [['total', strip(this.total())] as const] : []), ...this.modes.map(m => [m, strip(this.full(m))])])
   }
 
   /** The kept runs of everyone else in this mode, fastest first. A trace is only read when asked for. */
-  others(mode: string, pid: string): Kept[] { return this.db.query<{ run: string }, [string, string]>("SELECT run FROM tickets WHERE mode=? AND pid<>? AND trace IS NOT NULL ORDER BY result->>'ms' LIMIT 1500").all(mode, pid).map(({ run }) => ({ run, trace: () => this.trace(run) ?? '' })) }
+  others(mode: string, pid: string): Kept[] { return this.db.query<{ run: string }, [string, string]>(`SELECT run FROM tickets WHERE mode=? AND pid<>? AND trace IS NOT NULL ${this.key ? `AND map='${this.key}'` : ''} ORDER BY result->>'ms' LIMIT 1500`).all(mode, pid).map(({ run }) => ({ run, trace: () => this.trace(run) ?? '' })) }
 
   /** A record to race against: the best one, or the next one above this player's own. */
   ghost(mode: string, pid: string | null, who: 'top' | 'above') {

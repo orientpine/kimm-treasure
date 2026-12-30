@@ -64,7 +64,8 @@ export const cleanNick = (raw: unknown): { ok: true; nick: string } | { ok: fals
   return { ok: true, nick }
 }
 
-export type Row = { nick: string; score: number; ms?: number; at: number }
+/** kind: the machine it was driven with, where there is a choice. */
+export type Row = { nick: string; score: number; ms?: number; at: number; kind?: number }
 export type Boards = Record<string, Row[]>
 export type Phase = 'open' | 'settling' | 'final'
 /** waiting: runs a person still has to decide on, which may change the order. */

@@ -1,6 +1,6 @@
 import { MAX_RUN_MS } from '../shared/rules'
 import { TICK } from '../shared/kart'
-import { movesOf, msOf, pathOf, readTape, rerun, RULES, sameHand } from '../shared/tape'
+import { movesOf, msOf, pathOf, readRun, rerun, RULES, sameHand } from '../shared/tape'
 import { COURSE } from '../shared/course'
 import type { Judge } from './game'
 import type { Kept, Ticket } from './store'
@@ -18,7 +18,7 @@ export class Laps implements Judge {
   ghost(_mode: string, run: string, trace: string) {
     let p = this.paths.get(run)
     if (this.paths.size > 200) this.paths.clear()
-    if (p === undefined) this.paths.set(run, p = pathOf(readTape(trace, MOST)!))
+    if (p === undefined) this.paths.set(run, p = pathOf(readRun(trace, MOST)!))
     return p
   }
   /** Reading a stored tape is the slow part, and everybody else waits meanwhile, so what was read once is kept. */
@@ -30,13 +30,13 @@ export class Laps implements Judge {
     return found
   }
   check(_t: Ticket, trace: string, longest: number) {
-    const tape = readTape(trace, MOST)
-    if (!tape) return '기록을 읽을 수 없어요. 10분이 넘는 판은 넣지 않아요.'
+    const run = readRun(trace, MOST)
+    if (!run) return '기록을 읽을 수 없어요. 10분이 넘는 판은 넣지 않아요.'
     const late = '시간이 맞지 않아 기록으로 넣지 못했어요.'
     // an honest tape ends at the finish, so one that is too long need not be driven at all
-    if (msOf(tape.length) > longest) return late
-    const ticks = rerun(tape)
+    if (msOf(run.tape.length) > longest) return late
+    const ticks = rerun(run)
     if (!ticks) return '끝까지 달린 기록이 아니에요.'
-    return msOf(ticks) > longest ? late : { ms: msOf(ticks), score: 0, found: 0 }
+    return msOf(ticks) > longest ? late : { ms: msOf(ticks), score: 0, found: 0, kind: run.kind }
   }
 }

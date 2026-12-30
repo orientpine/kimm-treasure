@@ -15,6 +15,7 @@ const splitCopies = (o: THREE.InstancedMesh): THREE.Mesh[] => {
     const im = new THREE.InstancedMesh(o.geometry, o.material, ids.length)
     ids.forEach((id, i) => { o.getMatrixAt(id, m); im.setMatrixAt(i, m); if (o.instanceColor) { o.getColorAt(id, c); im.setColorAt(i, c) } })
     im.computeBoundingSphere()
+    im.userData = { ...o.userData, ids }
     return like(o, im)
   })
 }

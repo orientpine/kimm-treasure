@@ -1,19 +1,22 @@
 import { STOPS } from '../shared/course'
-import { FEEL, IDLE, spawn, speedOf, step, type Input } from '../shared/kart'
+import { IDLE, spawn, speedOf, step, type Input } from '../shared/kart'
 import { pilot } from '../shared/pilot'
 import type { Answer, Ask } from '../shared/rules'
-import { writeTape } from '../shared/tape'
+import { feelOf, MACHINES } from '../shared/machines'
+import { writeRun } from '../shared/tape'
 import { Ways } from '../shared/way'
 
 /** Plays many people at once, from joining to a record on the board: bun tools/crowd.ts <ws url> <people> <origin> [name]. Everybody drives for as long as the run really takes, reads the board meanwhile, and asks for a ghost. Prints what they felt as one line of JSON. */
-const [url, count, origin, name = '떼'] = process.argv.slice(2), ways = new Ways(2, 1 / FEEL.grass)
+const [url, count, origin, name = '떼'] = process.argv.slice(2), known = new Map<number, Ways>()
+const waysOf = (kind: number) => { const f = feelOf(kind), w = known.get(kind) ?? new Ways(2, 1 / f.grass, f.ram); known.set(kind, w); return w }
 /** A run of its own for each, because copies are refused. */
 const lap = (seed: number) => {
+  const kind = seed % MACHINES.length, f = feelOf(kind), ways = waysOf(kind)
   for (let shake = 3; ; shake *= 0.7) {
     const k = spawn(), tape: Input[] = []
     let r = seed * 7919 + 1, sway = 0, slow = 0
-    while (k.lap < STOPS.length && tape.length < 60 * 170) { const i = pilot(ways, FEEL, k); r = (r * 16807) % 2147483647; sway = sway * 0.9 + (r / 2147483647 - 0.5) * shake; slow = speedOf(k) < 1.5 ? slow + 1 : 0; const c = { ...IDLE, ...i, steer: Math.max(-15, Math.min(15, Math.round(i.steer + sway))), back: slow === 90 }; tape.push(c); step(FEEL, k, c) }
-    if (k.lap >= STOPS.length) return { text: writeTape(tape), ms: (tape.length * 1000) / 60 }
+    while (k.lap < STOPS.length && tape.length < 60 * 170) { const i = pilot(ways, f, k); r = (r * 16807) % 2147483647; sway = sway * 0.9 + (r / 2147483647 - 0.5) * shake; slow = speedOf(k) < 1.5 ? slow + 1 : 0; const c = { ...IDLE, ...i, steer: Math.max(-15, Math.min(15, Math.round(i.steer + sway))), back: slow === 90 }; tape.push(c); step(f, k, c) }
+    if (k.lap >= STOPS.length) return { text: writeRun({ kind, tape }), ms: (tape.length * 1000) / 60 }
   }
 }
 const waits: Record<string, number[]> = {}

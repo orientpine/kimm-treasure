@@ -1,9 +1,9 @@
 import { campus, heightAt, inPoly, type Pt } from '../../shared/campus'
-import { FEEL, IDLE, level, spawn, speedOf, TICK, wrap, type Input } from '../../shared/kart'
+import { IDLE, level, spawn, speedOf, TICK, wrap, type Input } from '../../shared/kart'
 import { pilot } from '../../shared/pilot'
 import { Race } from '../../shared/race'
-import { MACHINES } from '../../shared/machines'
-import { msOf, PACE, RULES, readPath, readTape, writeTape, type Spot } from '../../shared/tape'
+import { feelOf, MACHINES } from '../../shared/machines'
+import { msOf, PACE, RULES, readPath, readRun, writeRun, type Spot } from '../../shared/tape'
 import { COURSE, STOPS } from '../../shared/course'
 import { MAX_RUN_MS } from '../../shared/rules'
 import { along, Ways } from '../../shared/way'
@@ -17,8 +17,10 @@ import { Beat } from './beat'
 import { Controls } from './controls'
 import { LOOK } from './look'
 import { Chart } from './chart'
+import { sign, working } from './gifts'
 import { Motor } from './noise'
 import { Perf } from './perf'
+import { Shove } from './shove'
 import { Smear } from './smear'
 import { Records } from './records'
 import { MARK, stops } from './stops'
@@ -27,7 +29,8 @@ import { Marks, Sparkle } from './sparkle'
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const query = new URLSearchParams(location.search), go = $<HTMLButtonElement>('go')
 const HOME = STOPS.length - 1
-const feel = FEEL, look = LOOK
+let feel = feelOf(0)
+const look = LOOK
 /** Some private windows keep nothing; then it is remembered for as long as the page is open. */
 const kept = new Map<string, string>()
 const saved = (k: string, d: string) => { try { return localStorage.getItem('kart-' + k) ?? kept.get(k) ?? d } catch { return kept.get(k) ?? d } }
@@ -41,7 +44,10 @@ const { renderer, scene, cam, governor, attend, ready, sharpen } = await openWor
 })
 const sparkle = new Sparkle(), marks = new Marks()
 document.documentElement.style.setProperty('--mark', MARK)
-const rings = stops(time), ways = new Ways(2, 1 / FEEL.grass)
+const rings = stops(time), shove = new Shove(scene), known = new Map<string, Ways>()
+/** The quickest ways for a machine: grass slows some and parked cars stop most. */
+const waysOf = (kind: number) => { const { grass, ram } = feelOf(kind), key = `${grass} ${ram}`, w = known.get(key) ?? new Ways(2, 1 / grass, ram); known.set(key, w); return w }
+let ways = waysOf(1)
 scene.add(rings.group, sparkle.points, marks.mesh)
 
 const perf = __LAB__ ? new Perf(renderer, () => ({ level: governor.level, hz: governor.hz, idle: Math.round(governor.idle * 10) / 10, half: Number(governor.half) }), query.has('perf')) : null
@@ -64,6 +70,8 @@ const LIGHTS = 180
 let goAt = 0
 let motor: Motor | null = null, kind = Number(saved('ride', '0')) % MACHINES.length
 let race: Race, mine: Avatar
+/** Ticks since a car was pushed aside, counted down, and how long the sign of the gift still shines. */
+let shoved = 0, glow = 0
 let input: Input = IDLE, waiting = 0, running = false, over = false
 let tape: Input[] = [], replay: Input[] | null = null, lost = 0
 const auto = __LAB__ && query.has('auto')
@@ -75,6 +83,7 @@ const records = new Records(COURSE.id, () => { if (!running || over) renew() })
 /** A fresh machine on the start line. */
 const setup = () => {
   mine?.remove(scene); ghost?.avatar.remove(scene); ghost = null
+  shove.reset(); shoved = glow = 0; feel = feelOf(kind); ways = waysOf(kind); $('gift').innerHTML = `${sign(kind)}<span>${MACHINES[kind].gift}</span>`
   race = new Race(nick() || '나', kind); mine = new Avatar(race, scene)
   camA = race.k.a; camY = race.k.y; rear = 0; round = false
 }
@@ -106,8 +115,8 @@ const begin = async () => {
   $('menu').hidden = true; $('hud').hidden = $('quit').hidden = $('back').hidden = false; $('fire').hidden = $('touch').hidden = !quality.phone
   goAt = performance.now() + LIGHTS * TICK * 1000
   // with nobody on the board yet, my own best is still someone to race
-  const g = chosen === 'none' ? null : theirs ?? best, again = g && 'tape' in g ? readTape(g.tape, 60 * 600) ?? [] : [], path = g?.path ? readPath(g.path) : []
-  if (g && again.length + path.length) { const r = new Race(g.nick, (kind + 1) % MACHINES.length); ghost = { race: r, avatar: new Avatar(r, scene, true), tape: again, path } }
+  const g = chosen === 'none' ? null : theirs ?? best, own0 = g && 'tape' in g ? readRun(g.tape, 60 * 600) : null, led = g?.path ? readPath(g.path) : null, again = own0?.tape ?? [], path = led?.spots ?? []
+  if (g && again.length + path.length) { const r = new Race(g.nick, own0?.kind ?? led?.kind ?? 0); ghost = { race: r, avatar: new Avatar(r, scene, true), tape: again, path } }
   $('gap').hidden = !ghost
   // a run no thumb has driven gets no ticket
   ticket = auto || replay ? null : records.start(nick(), COURSE.id, goAt)
@@ -141,7 +150,7 @@ const teach = (p: Practice, to: number) => {
   if (s.hand === 'fire') race.k.stock = Math.max(1, race.k.stock)
   p.beacon = s.hand === '' ? along(ways.path(race.k.x, race.k.z, 0, 80), 55) : null
   rings.show(-1); if (p.beacon) rings.put(p.beacon)
-  el.innerHTML = `<small>${STEPS.map((_, i) => `<i class="${i < to ? 'done' : i === to ? 'now' : ''}"></i>`).join('')}</small><strong>${s.say}</strong><span>${quality.phone ? s.touch : s.keys}</span>`
+  el.innerHTML = `<small>${STEPS.map((_, i) => `<i class="${i < to ? 'done' : i === to ? 'now' : ''}"></i>`).join('')}</small><strong>${s.say}</strong><span>${quality.phone ? s.touch : s.keys}</span>${s.hand ? '' : `<em>${sign(kind)}<span>내 능력 <b>${MACHINES[kind].gift}</b><br>${MACHINES[kind].tells}</span></em>`}`
   document.body.dataset.hand = quality.phone ? s.hand : ''
 }
 const stopTeaching = () => { practice = null; running = false; goAt = 0; document.body.classList.remove('practice'); delete document.body.dataset.hand; $('teach').hidden = $('skip').hidden = true; setup() }
@@ -158,10 +167,10 @@ const finish = () => {
   perf?.send(); over = true; motor?.win(); $('quit').hidden = $('back').hidden = true; party = 150
   const t = race.done, old = Number(saved(own('best'), '0')), record = !old || t < old, sending = ticket !== null, ahead = ghost && !ghost.race.done
   $('big').textContent = ahead ? '이겼다!' : '완주!'
-  if (record) { save(own('best'), String(t)); save(own('tape'), writeTape(tape)) }
+  if (record) { save(own('best'), String(t)); save(own('tape'), writeRun({ kind: race.kind, tape })) }
   // kept and sent at once: whoever closes the page on the finish line still has the record
   const news = Object.assign(document.createElement('span'), { textContent: '기록을 보내는 중이에요…' })
-  if (ticket) records.finish(ticket, COURSE.id, writeTape(tape), msOf(t), o => { news.textContent = typeof o === 'string' ? o || '신호가 약해 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.' : o.held ? '늦게 도착해 운영자가 확인한 뒤 넣어요.' : o.saved ? `순위에 올랐어요. 지금 ${o.rank}위${o.best ? '' : ' (내 최고 기록 기준)'}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.' })
+  if (ticket) records.finish(ticket, COURSE.id, writeRun({ kind: race.kind, tape }), msOf(t), o => { news.textContent = typeof o === 'string' ? o || '신호가 약해 기록을 이 기기에 보관했어요. 연결되면 저절로 보내요.' : o.held ? '늦게 도착해 운영자가 확인한 뒤 넣어요.' : o.saved ? `순위에 올랐어요. 지금 ${o.rank}위${o.best ? '' : ' (내 최고 기록 기준)'}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.' })
   setTimeout(() => {
     if (!over) return
     $('big').textContent = ''; $('menu').hidden = false; $('fire').hidden = $('touch').hidden = $('hud').hidden = true; go.textContent = '다시 달리기'
@@ -194,6 +203,8 @@ const tick = (at: number) => {
   if (k.spark === 2) { motor?.ready(); buzz(18) }
   if (k.spark === 3) { motor?.launch(3); kick = 1; buzz(25) }
   if (k.hit > 3) { motor?.bump(k.hit); shake = Math.max(shake, Math.min(1, k.hit / 14)); buzz(30); burst(k.x, k.y + 0.3, k.z, 9, [1, 0.75, 0.3], 0.12) }
+  if (shoved > 0) shoved--
+  if (feel.ram && shove.touch(k.x, k.z, k.vx, k.vz)) { shoved = 40; motor?.bump(6); shake = Math.max(shake, 0.4); buzz(30); burst(k.x, k.y + 0.5, k.z, 12, [1, 0.75, 0.3], 0.14) }
   if (k.land > 4) { motor?.land(k.land); shake = Math.max(shake, k.land / 26); burst(k.x, k.y + 0.2, k.z, 8, [0.62, 0.57, 0.48], 0.6) }
   if (k.land > 4) mine.squash = Math.min(1, k.land / 12)
   if (k.lap > lap) perf?.mark('stop')
@@ -248,7 +259,7 @@ let rear = 0, camA = 0, kick = 0, shake = 0, camY = 0
 
 const draw = (part: number, dt: number) => {
   mine.draw(part, dt, time.value, feel, running && waiting === 0, cam.position, sparkle, marks)
-  ghost?.avatar.draw(part, dt, time.value, feel, running && waiting === 0, cam.position, sparkle, marks)
+  ghost?.avatar.draw(part, dt, time.value, feelOf(ghost.race.kind), running && waiting === 0, cam.position, sparkle, marks)
   const k = race.k, { x, y, z, a } = mine, v = speedOf(k), pace = v / feel.top, boosting = k.boost > 0, bursting = k.kick > 0 && !boosting, ease = (n: number) => 1 - Math.exp(-dt * n)
   const fx = Math.cos(a), fz = -Math.sin(a), slip = Math.atan2(k.vx * -fz + k.vz * fx, Math.max(1, k.vx * fx + k.vz * fz)), air = k.air > 0.1
 
@@ -283,7 +294,9 @@ const draw = (part: number, dt: number) => {
     for (let i = 0; i < 26 * Math.min(1.3, rush); i++) { const t = Math.random() * Math.PI * 2, r0 = R * (0.62 + Math.random() * 0.25), r1 = r0 + R * (0.12 + Math.random() * 0.3); ink.globalAlpha = 0.1 + Math.random() * 0.22 * Math.min(1, rush); ink.lineWidth = 0.6 + Math.random() * 1.6; ink.beginPath(); ink.moveTo(cx + Math.cos(t) * r0, cy + Math.sin(t) * r0); ink.lineTo(cx + Math.cos(t) * r1, cy + Math.sin(t) * r1); ink.stroke() }
     ink.globalAlpha = 1
   }
+  shove.update(dt)
   if (running) {
+    glow = waiting === 0 && working(race.kind, feel, k, input, shoved > 0) ? 0.45 : glow - dt; $('gift').classList.toggle('on', glow > 0)
     const c = $('charge'), full = k.charge >= 1
     c.className = full ? 'full' : k.drift && k.slid > 0 ? 'fed' : ''; (c.firstElementChild as HTMLElement).style.width = `${k.charge * 100}%`
     if (k.stock !== stocked) { stocked = k.stock; $('fire').classList.toggle('on', stocked > 0); for (const row of [$('stock'), $('fire').querySelector('em')!]) [...row.children].forEach((b, i) => b.classList.toggle('on', i < stocked)) }
@@ -336,7 +349,7 @@ $<HTMLInputElement>('nick').value = saved('nick', ''); $('nick').addEventListene
 $('machines').replaceChildren(...MACHINES.map((m, i) => { const b = Object.assign(document.createElement('button'), { type: 'button', value: String(i) }), face = document.createElement('i'); face.style.backgroundPositionX = `${(i / (MACHINES.length - 1)) * 100}%`; b.append(face, m.name); return b }))
 const about = () => {
   const m = MACHINES[kind], b = $('machines').children[kind] as HTMLElement
-  $('about').replaceChildren(Object.assign(document.createElement('b'), { textContent: m.made ? `기계연 ${m.made}년` : '중장비' }), ` ${m.what}`)
+  $('about').innerHTML = `<span>${sign(kind)}<strong>${m.gift}</strong> ${m.tells}</span><small><b>${m.made ? `기계연 ${m.made}년` : '기계'}</b> ${m.what}</small>`
   $('machines').scrollTo({ left: b.offsetLeft - ($('machines').clientWidth - b.offsetWidth) / 2, behavior: 'smooth' })
 }
 pick('machines', () => String(kind), v => { kind = Number(v); save('ride', v); about(); if (go.disabled) return; running = false; setup() })
@@ -375,4 +388,4 @@ if (__LAB__ && query.has('qa')) Object.assign(window, { kart: { get race() { ret
   /** When tick 0 of this race was due, on the page's clock. */
   get zero() { return last - (owed + race.tick * TICK) * 1000 }, records, get me() { return race.k }, get ticks() { return race.tick }, get over() { return over }, get waiting() { return waiting }, get lesson() { return practice ? practice.step : -1 }, get beacon() { return practice?.beacon ?? null }, governor, get input() { return input }, get tape() { return tape }, play: (t: Input[]) => { replay = t; ticket = null }, sound: () => (motor ??= new Motor()).tap(), begin,
   /** Draws exactly one frame ms later, for films made picture by picture. */
-  film: (ms: number) => { filming = true; renderer.setAnimationLoop(null); frame(last + ms) }, hint: () => pilot(ways, feel, race.k), ways, STOPS, feel, look, cam, renderer, scene, state: () => ({ fps, level: governor.level, info: renderer.info.render }) } })
+  film: (ms: number) => { filming = true; renderer.setAnimationLoop(null); frame(last + ms) }, hint: () => pilot(ways, feel, race.k), get ways() { return ways }, STOPS, cars: campus.cars, get feel() { return feel }, look, cam, renderer, scene, state: () => ({ fps, level: governor.level, info: renderer.info.render }) } })

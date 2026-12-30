@@ -4,7 +4,7 @@ let html = await Bun.file(from).text()
 const swap = (a: string | RegExp, b: string) => { const next = html.replace(a, b); if (next === html) throw new Error(`바꿀 곳이 없어요: ${a}`); html = next }
 swap(/<meta name="robots"[^>]*>\s*/, '')
 swap('기계연 레이스 (시험판)">', '기계연 레이스">')
-swap(/(<meta property="og:description" content=")[^"]*/, '$1캠퍼스 진짜 도로에서 목적점 여섯 곳을 찍고 골인! 1등에게 스타벅스 상품권. 1월 3일 23:59까지.')
+swap(/(<meta property="og:description" content=")[^"]*/, '$1캠퍼스 진짜 도로에서 목적점 여섯 곳을 찍고 골인! 1등부터 3등까지 특별히 작성한 프롬프트 두 개씩. 1월 3일 23:59까지.')
 swap(/https:[^"]*\/og-kart\.jpg/, 'https://orientpine.github.io/kimm-treasure/og-kart.jpg')
 swap(' (시험판)</title>', '</title>')
 swap(/<div id="trial">[^<]*<\/div>\s*/, '')

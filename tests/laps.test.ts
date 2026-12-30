@@ -2,23 +2,26 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { FEEL, spawn, step, type Input } from '../shared/kart'
+import { spawn, step, type Input } from '../shared/kart'
+import { feelOf } from '../shared/machines'
 import { pilot } from '../shared/pilot'
 import { type Answer, type Result, type Ticket, type Welcome } from '../shared/rules'
-import { movesOf, msOf, PACE, pathOf, readPath, readTape, rerun, sameHand, writeTape } from '../shared/tape'
+import { movesOf, msOf, PACE, pathOf, readPath, readRun, rerun, sameHand, writeRun } from '../shared/tape'
 import { STOPS } from '../shared/course'
 import { Ways } from '../shared/way'
 import { Game } from '../server/game'
 import { Laps } from '../server/laps'
 import { Store } from '../server/store'
 
-const ways = new Ways(2, 1 / FEEL.grass)
+const f = feelOf(1)
+
+const ways = new Ways(2, 1 / f.grass)
 /** One run by a hand that shakes by so much. */
 const lap = (shake: number) => {
   const k = spawn(), tape: Input[] = []
   let seed = 11, sway = 0
-  while (k.lap < STOPS.length && tape.length < 12_000) { const i = pilot(ways, FEEL, k); seed = (seed * 16807) % 2147483647; sway = sway * 0.9 + (seed / 2147483647 - 0.5) * shake; i.steer = Math.max(-15, Math.min(15, Math.round(i.steer + sway))) || 0; tape.push(i); step(FEEL, k, i) }
-  return { text: writeTape(tape), ticks: tape.length, tape }
+  while (k.lap < STOPS.length && tape.length < 12_000) { const i = pilot(ways, f, k); seed = (seed * 16807) % 2147483647; sway = sway * 0.9 + (seed / 2147483647 - 0.5) * shake; i.steer = Math.max(-15, Math.min(15, Math.round(i.steer + sway))) || 0; tape.push(i); step(f, k, i) }
+  return { text: writeRun({ kind: 1, tape: tape }), ticks: tape.length, tape }
 }
 const [quick, slow] = [lap(0), lap(5)].sort((a, b) => a.ticks - b.ticks).map(campus => ({ campus }))
 const setup = (deadline = 1e12) => {
@@ -32,8 +35,8 @@ const why = (a: Answer) => (a.t === 'nope' ? a.why : a.t)
 
 test('a tape survives being written down and drives to the same finish', () => {
   const q = quick.campus
-  expect(readTape(q.text, 1e6)).toEqual(q.tape)
-  expect(rerun(q.tape)).toBe(q.ticks)
+  expect(readRun(q.text, 1e6)).toEqual({ kind: 1, tape: q.tape })
+  expect(rerun({ kind: 1, tape: q.tape })).toBe(q.ticks)
   expect(q.text.length).toBeLessThan(40_000)
 })
 
@@ -45,7 +48,7 @@ test('only the time the server drives itself counts', () => {
 test('forged tapes are refused', () => {
   const { join, drive } = setup(), w = join('꼼수왕')
   expect(why(drive(w, 'campus', quick.campus, 1000))).toContain('시간이 맞지')
-  expect(why(drive(w, 'campus', { text: writeTape(quick.campus.tape.slice(0, -40)), ticks: quick.campus.ticks }))).toContain('끝까지')
+  expect(why(drive(w, 'campus', { text: writeRun({ kind: 1, tape: quick.campus.tape.slice(0, -40) }), ticks: quick.campus.ticks }))).toContain('끝까지')
   for (const text of ['', 'zz.', '1.fz', '<b>', 'zzzz.f0,'.repeat(40)]) expect(why(drive(w, 'campus', { text, ticks: 9999 }))).toMatch(/읽을 수 없|비어/)
 })
 
@@ -79,12 +82,12 @@ test('nobody can win with what the ghosts show: no buttons in it, and a copied r
   // nudging a few buttons does not make it one's own
   const edited = quick.campus.tape.map((i, n) => (n % 40 === 0 ? { ...i, steer: Math.max(-15, i.steer - 1) } : i))
   const like = (a: string, b: string) => sameHand(movesOf(a), movesOf(b))
-  expect(like(writeTape(edited), quick.campus.text)).toBe(true)
+  expect(like(writeRun({ kind: 1, tape: edited }), quick.campus.text)).toBe(true)
   // nor does starting a moment later
-  expect(like(writeTape([...quick.campus.tape.slice(0, 5), quick.campus.tape[5], quick.campus.tape[5], ...quick.campus.tape.slice(6)]), quick.campus.text)).toBe(true)
+  expect(like(writeRun({ kind: 1, tape: [...quick.campus.tape.slice(0, 5), quick.campus.tape[5], quick.campus.tape[5], ...quick.campus.tape.slice(6)] }), quick.campus.text)).toBe(true)
   expect(like(slow.campus.text, quick.campus.text)).toBe(false)
   expect(drive(b, 'campus', slow.campus)).toMatchObject({ saved: true })
-  const path = readPath(pathOf(quick.campus.tape))
+  const path = readPath(pathOf({ kind: 1, tape: quick.campus.tape })).spots
   expect(path).toHaveLength(Math.ceil(quick.campus.ticks / PACE))
 })
 
@@ -96,7 +99,7 @@ test('stored runs are read once, not for every new one, so that nobody else wait
 })
 
 test('what is remembered of a run stays small however much it steers', () => {
-  const noisy = (seed: number) => writeTape(Array.from({ length: 20_000 }, (_, n) => ({ ...slow.campus.tape[0], steer: ((n * 7919 + seed * 104_729) % 31) - 15 })))
+  const noisy = (seed: number) => writeRun({ kind: 1, tape: Array.from({ length: 20_000 }, (_, n) => ({ ...slow.campus.tape[0], steer: ((n * 7919 + seed * 104_729) % 31) - 15 })) })
   const prints = movesOf(noisy(1))
   expect(prints.byteLength).toBeLessThanOrEqual(4096)
   expect(sameHand(prints, movesOf(noisy(1)))).toBe(true)
@@ -121,7 +124,7 @@ test('records driven under older rules leave the boards', () => {
 })
 
 test('a tape longer than its ticket is old is turned down without being driven', () => {
-  const tape = writeTape(Array.from({ length: 30_000 }, (_, n) => ({ ...slow.campus.tape[0], steer: n % 7 }))), judge = new Laps()
+  const tape = writeRun({ kind: 1, tape: Array.from({ length: 30_000 }, (_, n) => ({ ...slow.campus.tape[0], steer: n % 7 })) }), judge = new Laps()
   expect(judge.check({ mode: 'campus' } as never, tape, 5000)).toContain('시간이 맞지 않아')
   // with time enough the same tape is driven
   expect(judge.check({ mode: 'campus' } as never, tape, 10_000_000)).toContain('끝까지')

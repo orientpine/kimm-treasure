@@ -68,7 +68,7 @@ export class Avatar {
     this.squash *= 1 - ease(9); this.wobble += dt * (18 + v)
     m.root.position.set(x, y, z); m.root.rotation.set(0, a, 0); m.root.rotateZ(this.dive)
     m.body.rotation.x = -this.lean; m.body.position.y = Math.sin(this.wobble) * 0.006 * Math.min(1, pace) - this.squash * 0.14
-    m.pose({ go: moving ? v * dt : 0, pace, steer, drift: k.drift, air, boost: boost || burst, squash: this.squash, time, dt, rough })
+    m.pose({ go: moving ? v * dt : 0, pace, steer, drift: k.drift, air, boost: boost || burst, squash: this.squash, time, dt, rough, leap: burst })
     if (this.under) this.under.visible = !air
     const far = Math.hypot(x - eye.x, z - eye.z)
     // one that sits right behind the camera would only fill the screen
@@ -91,6 +91,6 @@ export class Avatar {
     if (k.off && k.air <= 0 && v > 5 && !trail && Math.random() < 0.7) sparkle.add(bx, y + 0.2, bz, (Math.random() - 0.5) * 3, 1.5, (Math.random() - 0.5) * 3, [0.45, 0.4, 0.24], 0.6, 0.55, 0.6, 2.4, 3)
     // a blue flame, shorter and slimmer than the orange one of a booster
     if (burst) for (const s of [-0.28, 0.28]) for (let i = 0; i < 2; i++) sparkle.add(bx + ax * s - fx * 0.3, y + 0.7, bz + az * s - fz * 0.3, k.vx * 0.7 + (Math.random() - 0.5), 0.3, k.vz * 0.7 + (Math.random() - 0.5), i ? [0.95, 0.98, 1] : [0.25, 0.6, 1], 0.95, i ? 0.2 : 0.36, 0.17, 0.3)
-    if (boost) for (const s of [-0.28, 0.28]) sparkle.add(bx + ax * s - fx * 0.35, y + 0.75, bz + az * s - fz * 0.35, k.vx * 0.72, 0.4, k.vz * 0.72, trail === 'field' ? [0.3, 0.7, 1] : Math.random() < 0.5 ? [1, 0.72, 0.2] : [1, 0.36, 0.08], 0.95, 0.42, 0.2, 0.3)
+    if (boost) for (const s of [-0.28, 0.28]) sparkle.add(bx + ax * s - fx * 0.35, y + 0.75, bz + az * s - fz * 0.35, k.vx * 0.72, 0.4, k.vz * 0.72, trail === 'field' ? [0.3, 0.7, 1] : Math.random() < 0.5 ? [1, 0.72, 0.2] : [1, 0.36, 0.08], 0.95, 0.42 * (m.flame ?? 1), 0.2, 0.3)
   }
 }

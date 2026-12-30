@@ -54,10 +54,17 @@ export type Feel = {
   /** Part of the top speed lost per unit of climb; a booster does not feel it. */
   climb: number
   boostTop: number; boostAccel: number; hop: number
+  /** Part of what a wall usually costs. */
+  bounce: number
+  /** Part of the gauge that fills in a second of merely driving. */
+  trickle: number
+  /** Parked cars are no obstacle. */
+  ram: boolean
 }
 export const FEEL: Feel = {
   top: 26, accel: 17, brake: 32, coast: 7, reverse: 9, grass: 0.5, turnSlow: 2.4, turnFast: 1.1, pivot: 2.2, settle: 34, regrip: 0.35, guide: 3, ahead: 0.3, bite: 0.6, bend: 13, grip: 12, slide: 2.1, driftTurn: 1.2, driftSteer: 1.3,
   fill: 0.75, hold: 2, recall: 0.9, swing: [0.05, 0.2], scrub: 0.2, boost: 2, burst: [0.5, 0.7], burstFrom: [0.09, 0.3], burstTop: 1.2, climb: 1.2, snuff: 3, boostTop: 1.42, boostAccel: 45, hop: 3.4,
+  bounce: 1, trickle: 0, ram: false,
 }
 
 /** steer is -15 (full left) to 15 (full right), so that a finger and a server agree on it exactly. */
@@ -136,6 +143,7 @@ export const step = (f: Feel, k: Kart, input: Input) => {
   }
   if (input.fire && !k.lit && k.stock > 0 && k.boost <= 0.2) { k.stock--; k.boost = f.boost; fill(f, k, 0); k.spark = 3 }
   k.lit = input.fire
+  if (f.trickle > 0 && ground && fwd > 5) fill(f, k, dt * f.trickle)
 
   // where it has been going of late: a real bend leaves that behind, weaving to and fro does not
   const v0 = len(k.vx, k.vz)
@@ -152,7 +160,7 @@ export const step = (f: Feel, k: Kart, input: Input) => {
   if (f.guide > 0 && ground && fwd > 7) touch(k.x + k.vx * f.ahead, k.z + k.vz * f.ahead, BODY + 0.6, (nx, nz, deep, open) => {
     const into = -(k.vx * nx + k.vz * nz) / v0
     if (!open && into > 0 && into < 0.65) turn -= (cx * nz - cz * nx > 0 ? 1 : -1) * f.guide * Math.min(1, deep)
-  })
+  }, f.ram)
   k.yaw += (turn - k.yaw) * Math.min(1, dt * f.settle)
   k.a = wrap(k.a + k.yaw * dt * (ground ? 1 : 0.55))
   k.loose = k.drift ? 1 : Math.max(0, k.loose - dt / f.regrip)
@@ -182,13 +190,20 @@ export const step = (f: Feel, k: Kart, input: Input) => {
     const v = len(k.vx, k.vz)
     k.vx += nx * into * 1.15; k.vz += nz * into * 1.15
     // a glancing touch costs little, a head-on one more
-    const keep = 1 - clamp((into / (v + 0.01)) * 0.3, 0, 0.3)
+    const keep = 1 - clamp((into / (v + 0.01)) * 0.3, 0, 0.3) * f.bounce
     k.vx *= keep; k.vz *= keep
     if (into > k.hit) k.hit = into
+    if (f.bounce < 1) {
+      // off along the wall, to the side the nose is turned to, with nearly all the speed it came with
+      const s = cross > 0 ? 1 : -1, go = v * (1 - 0.5 * f.bounce)
+      if (len(k.vx, k.vz) < go) { k.vx = nz * s * go; k.vz = -nx * s * go }
+      if (back < 0) k.a = wrap(k.a - s * 0.15)
+      return
+    }
     if (back < 0 && into < v * 0.8) k.a = wrap(k.a - (cross > 0 ? 1 : -1) * 0.05)
     if (into > f.snuff) k.boost = 0
     if (into > 9) { k.drift = 0; k.slid = 0 }
-  })
+  }, f.ram)
   if (ground && fwd > 6 && paved(k.x, k.z) && room(k.x, k.z, 3.2) >= 3.2) { k.safeX = k.x; k.safeZ = k.z; k.safeA = k.a }
 
   const s = STOPS[k.lap]
