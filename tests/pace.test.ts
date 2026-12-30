@@ -35,6 +35,21 @@ test('a screen that shows 30 a second whatever is drawn keeps its sharp picture'
   expect([g.hz, g.level, g.half, ratio()]).toEqual([30, 0, false, 1.5])
 })
 
+test('a look at the screen without drawing tells a phone that saves its battery from one that cannot keep up', () => {
+  const see = (gap: number) => { const m = make(); m.g.probe(); let n = 0, now = 1000; while (m.g.watching((now += gap), false)) n++; return { ...m, n } }
+  const saving = see(33.3)
+  expect([saving.g.hz, saving.n]).toEqual([30, 15])
+  saving.run(30, 30, 30, 30, 30, 30)
+  expect(saving.g.level).toBe(0)
+  const struggling = see(16.7)
+  struggling.run(...Array(8).fill(30))
+  expect([struggling.g.hz, struggling.g.level]).toEqual([60, 4])
+  // a race that starts meanwhile is never kept waiting
+  const g = make().g
+  g.probe(); g.watching(1000, false)
+  expect([g.watching(1016, true), g.watching(1033, true)]).toEqual([false, false])
+})
+
 test('the treasure page, which cannot leave pictures out, is only helped below 30', () => {
   const { g, run } = make(false)
   run(...Array(6).fill(45))

@@ -6,7 +6,7 @@ import { posts } from './obstacles'
 import sheet from './paved.json'
 
 /** Raise when kart.ts or land.ts treats the same input differently: older pages must not mix with a newer server. */
-const PHYSICS = 11
+const PHYSICS = 12
 /** Names the exact rules of driving. A tape only means something together with them. */
 export const RULES = digest(PHYSICS + JSON.stringify([FEEL, START, STOPS, campus, sheet.runs, posts().map(p => p.map(v => Math.round(v * 1000)))]))
 

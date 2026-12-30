@@ -20,3 +20,9 @@ test('an arrow key turns a little when tapped and fully when held', () => {
   expect(press(1, 0)).toBeLessThan(11)
   expect(press(-1, 1)).toBe(-15)
 })
+
+test('a thumb that has slid far forward still steers and still drives', () => {
+  expect(stick(0.9, 6)).toEqual({ steer: 15, gas: 1 })
+  expect(stick(0.1, 6)).toEqual({ steer: 0, gas: 1 })
+  expect(stick(-0.6, 4).steer).toBe(stick(-0.6, 0.8).steer)
+})

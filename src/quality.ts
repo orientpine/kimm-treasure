@@ -18,17 +18,12 @@ export const settings = {
 }[quality.tier]
 
 const reached = slot('level2')
-/** How often this screen can show a new picture: a phone saving its battery shows 30 a second whatever is asked of it. */
-export const cadence = () => new Promise<number>(done => {
-  const gaps: number[] = []
-  let last = 0
-  const look = (now: number) => { if (last) gaps.push(now - last); last = now; if (gaps.length < 30) requestAnimationFrame(look); else done(gaps.sort((a, b) => a - b)[6] > 27 ? 30 : 60) }
-  requestAnimationFrame(look)
-})
-
 /** Keeps the pictures coming evenly: fewer pixels first, then less grass, and when all of that is not enough every second picture is left out, because a steady 30 looks calmer than a wavering 45. */
 export class Governor {
   level = 0; hz = 60; half = false
+  /** Ms between two pictures of this screen when nothing at all is drawn; 0 until it has been looked at. */
+  idle = 0
+  private gaps: number[] | null = null; private at = 0
   private slow = 0; private before: number[] = []
   private steps: (() => void)[]; private full: () => void
 
@@ -42,7 +37,22 @@ export class Governor {
     const known = asked ? 0 : Math.max(0, Math.min(Number(reached.get()) || 0, this.steps.length) - 1)
     while (this.level < known) this.steps[this.level++]()
     if (!even) this.hz = 30
-    else void cadence().then(hz => { this.hz = hz })
+  }
+
+  /** Asks for a look at the screen itself: a phone saving its battery shows 30 a second whatever is asked of it, and looks just like one that cannot keep up. */
+  probe() { if (this.even) { this.gaps = []; this.at = 0 } }
+  /** Fed at every turn of the screen. True while nothing may be drawn, which takes a quarter of a second behind the menu and never happens in a race. */
+  watching(now: number, racing: boolean) {
+    if (!this.gaps) return false
+    if (racing) { this.gaps = null; return false }
+    if (this.at) this.gaps.push(now - this.at)
+    this.at = now
+    if (this.gaps.length < 15) return true
+    this.idle = this.gaps.sort((a, b) => a - b)[7]
+    this.gaps = null
+    const hz = this.idle > 27 ? 30 : 60
+    if (hz !== this.hz) { this.hz = hz; this.half = false; this.slow = 0; this.before = [] }
+    return false
   }
 
   /** Fed once a second; true when the canvas has to be resized. */
@@ -54,7 +64,7 @@ export class Governor {
     this.before.push(fps)
     // two steps down and not a frame gained, right at 30: the screen itself is the limit, so the pixels come back
     const b = this.before
-    if (this.hz > 30 && b.length > 2 && b.every(v => v > 27 && v < 32)) { this.hz = 30; this.level = 0; this.before = []; reached.set('0'); this.full(); return true }
+    if (!this.idle && this.hz > 30 && b.length > 2 && b.every(v => v > 27 && v < 32)) { this.hz = 30; this.level = 0; this.before = []; reached.set('0'); this.full(); return true }
     if (this.level < this.steps.length) { this.steps[this.level++](); reached.set(String(this.level)); return true }
     if (this.even && this.hz > 30) this.half = true
     return false

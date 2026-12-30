@@ -6,7 +6,8 @@ const q = (v: number) => Math.max(-15, Math.min(15, Math.round(v * 15)))
 export const stick = (x: number, y: number) => {
   const l = Math.sqrt(x * x + y * y)
   if (l < 0.14) return { steer: 0, gas: 0 }
-  const t = x / Math.max(1, l), u = y / Math.max(1, l), s = Math.min(1, Math.max(0, (Math.abs(t) - STICK.slack) / (STICK.full - STICK.slack)))
+  // each way on its own: a thumb that has slid far forward still steers as much as one at the rim
+  const t = Math.max(-1, Math.min(1, x)), u = Math.max(-1, Math.min(1, y)), s = Math.min(1, Math.max(0, (Math.abs(t) - STICK.slack) / (STICK.full - STICK.slack)))
   return { steer: q(Math.sign(t) * (s * (1 - STICK.soft) + s * s * STICK.soft)), gas: u < -0.42 ? -1 : u > -0.25 ? 1 : 0 }
 }
 /** Steering for an arrow key held for so many seconds: a tap turns a little, holding it turns more and more. */

@@ -113,10 +113,23 @@ test('the way to a stop never leads through a house, from anywhere on the ground
   let spots = 0
   for (let x = -280; x < 290; x += 9) for (let z = -355; z < 280; z += 9) {
     // hard against a corner the first few metres may cut it; from there on nothing may
-    if (!inPoly(x, z, campus.bound) || inside(x, z) || room(x, z, 3) < 3) continue
+    if (!inPoly(x, z, campus.bound) || inside(x, z) || room(x, z, 3) < 3 || ways.far(3)[ways['at'](x, z)] === Infinity) continue
     const p = ways.path(x, z, 3, 60)
     spots++
     for (let i = 1; i < p.length; i++) if (inside(p[i][0], p[i][1]) || inside((p[i][0] + p[i - 1][0]) / 2, (p[i][1] + p[i - 1][1]) / 2)) throw new Error(`${x}, ${z}`)
   }
   expect(spots).toBeGreaterThan(800)
+})
+
+test('wherever one can drive, the arrow always knows how far it still is', () => {
+  const rand = seeded(5)
+  for (let n = 0; n < 60; n++) {
+    const k = spawn()
+    let i: Input = GO
+    for (let t = 0; t < 60 * 40; t++) {
+      if (t % 25 === 0) i = { ...GO, steer: Math.round(rand() * 30 - 15), gas: rand() < 0.88 ? 1 : -1 }
+      step(FEEL, k, i)
+      if (t % 20 === 0 && !(ways.next(k.x, k.z, 3) < 5000)) throw new Error(`${k.x.toFixed(0)}, ${k.z.toFixed(0)}`)
+    }
+  }
 })

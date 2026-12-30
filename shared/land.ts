@@ -11,18 +11,18 @@ export const paved = (x: number, z: number) => { const i = Math.floor(x - sheet.
 type Wall = { ax: number; az: number; bx: number; bz: number; open: boolean }
 type Post = { x: number; z: number; r: number }
 const CELL = 4, X0 = -320, Z0 = -400, NX = 160, NZ = 190, REACH = 4.5
-const walls: Wall[][] = Array.from({ length: NX * NZ }, () => []), trunks: Post[][] = Array.from({ length: NX * NZ }, () => [])
+const walls: Wall[][] = Array.from({ length: NX * NZ }, () => []), poles: Post[][] = Array.from({ length: NX * NZ }, () => [])
 const near = (w: Wall, x: number, z: number): Pt => { const dx = w.bx - w.ax, dz = w.bz - w.az, l = dx * dx + dz * dz, t = l ? Math.max(0, Math.min(1, ((x - w.ax) * dx + (z - w.az) * dz) / l)) : 0; return [w.ax + dx * t, w.az + dz * t] }
 const span = (a: number, b: number, o: number, n: number) => [Math.max(0, Math.floor((Math.min(a, b) - REACH - o) / CELL)), Math.min(n - 1, Math.floor((Math.max(a, b) + REACH - o) / CELL))]
 const wall = (a: Pt, b: Pt, open = false) => {
   const w = { ax: a[0], az: a[1], bx: b[0], bz: b[1], open }, [i0, i1] = span(a[0], b[0], X0, NX), [j0, j1] = span(a[1], b[1], Z0, NZ), most = REACH + CELL * 0.71
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const x = X0 + (i + 0.5) * CELL, z = Z0 + (j + 0.5) * CELL, [nx, nz] = near(w, x, z); if ((nx - x) * (nx - x) + (nz - z) * (nz - z) < most * most) walls[i * NZ + j].push(w) }
 }
-const post = (x: number, z: number, r: number) => { const [i0, i1] = span(x, x, X0, NX), [j0, j1] = span(z, z, Z0, NZ); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) trunks[i * NZ + j].push({ x, z, r }) }
+const post = (x: number, z: number, r: number) => { const [i0, i1] = span(x, x, X0, NX), [j0, j1] = span(z, z, Z0, NZ); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) poles[i * NZ + j].push({ x, z, r }) }
 
 for (const b of [...campus.buildings, ...campus.neighbours]) b.poly.forEach((a, i) => wall(a, b.poly[(i + 1) % b.poly.length]))
 for (const [s0, s1, t0, t1] of Object.values(campus.yard.parts)) { const c = [yardAt(s0, t0), yardAt(s1, t0), yardAt(s1, t1), yardAt(s0, t1)]; c.forEach((a, i) => wall(a, c[(i + 1) % 4])) }
-for (const [x, z, kind, size] of campus.trees) post(x, z, (kind === 1 ? 0.3 : 0.24) * size)
+// trees are only there to look at: a trunk is thin, easily missed, and hitting one felt like bad luck
 // rounded, because the angles behind them may differ in the last digit from browser to browser
 for (const [x, z] of posts()) post(Math.round(x * 1000) / 1000, Math.round(z * 1000) / 1000, 0.5)
 // a parked car is three circles in a row
@@ -41,7 +41,7 @@ export const touch = (x: number, z: number, r: number, hit: (nx: number, nz: num
   const i = Math.floor((x - X0) / CELL), j = Math.floor((z - Z0) / CELL)
   if (i < 0 || j < 0 || i >= NX || j >= NZ) return
   for (const w of walls[i * NZ + j]) { const [px, pz] = near(w, x, z), nx = x - px, nz = z - pz, d2 = nx * nx + nz * nz; if (d2 < r * r && d2 > 1e-9) { const d = Math.sqrt(d2); hit(nx / d, nz / d, r - d, w.open) } }
-  for (const p of trunks[i * NZ + j]) { const nx = x - p.x, nz = z - p.z, R = r + p.r, d2 = nx * nx + nz * nz; if (d2 < R * R && d2 > 1e-9) { const d = Math.sqrt(d2); hit(nx / d, nz / d, R - d, false) } }
+  for (const p of poles[i * NZ + j]) { const nx = x - p.x, nz = z - p.z, R = r + p.r, d2 = nx * nx + nz * nz; if (d2 < R * R && d2 > 1e-9) { const d = Math.sqrt(d2); hit(nx / d, nz / d, R - d, false) } }
 }
 /** How much room there is round a spot, up to most metres. */
 export const room = (x: number, z: number, most: number) => { let least = most; touch(x, z, most, (_x, _z, deep) => { least = Math.min(least, most - deep) }); return least }

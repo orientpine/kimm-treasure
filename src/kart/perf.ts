@@ -11,7 +11,7 @@ export class Perf {
   private work = 0; private frames = 0; private span = 0; private calls = 0; private triangles = 0
   private marks = new Set<string>(); private box: HTMLElement | null = null; private recent: number[] = []
 
-  constructor(private renderer: WebGLRenderer, private state: () => { level: number; hz: number; half: number }, visible: boolean) {
+  constructor(private renderer: WebGLRenderer, private state: () => { level: number; hz: number; idle: number; half: number }, visible: boolean) {
     if (visible) { this.box = document.body.appendChild(document.createElement('pre')); this.box.id = 'perf' }
   }
   /** Something that may cost a frame has just happened. */

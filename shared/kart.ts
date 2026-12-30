@@ -31,7 +31,7 @@ export type Feel = {
   turnSlow: number; turnFast: number
   /** Forward speed at which it turns fully; how fast, per s, the nose takes up a new turn; seconds until the wheels hold again after a drift. */
   pivot: number; settle: number; regrip: number
-  /** Turn, in rad/s, that eases the nose past a wall or a trunk it will brush within ahead seconds; nothing helps against driving straight into one. */
+  /** Turn, in rad/s, that eases the nose past a wall it will brush within ahead seconds; nothing helps against driving straight into one. */
   guide: number; ahead: number
   /** Speed a hard turn costs above bend speed, as a part per s at full lock: whoever turns in too fast gets round instead of into the wall. Drifting is free of it. */
   bite: number; bend: number
@@ -110,7 +110,7 @@ export const fill = (f: Feel, k: Kart, by: number) => {
   if (k.charge >= 1 && k.stock < f.hold) { k.stock++; k.charge = 0; k.spark = 2 }
 }
 
-/** Half the width of a machine, near enough to round for walls and trunks. */
+/** Half the width of a machine, near enough to round for walls and poles. */
 const BODY = 1
 /** Seconds of standing still that being put back on the road costs. */
 const PUT_BACK = 1

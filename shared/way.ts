@@ -27,8 +27,13 @@ export class Ways {
   private open(x: number, z: number, far: Float32Array) {
     const c = this.at(x, z)
     if (far[c] < Infinity) return c
+    // hard against a wall or the edge of the grounds the cells close by may all be taken
     let best = c, least = Infinity
-    for (const [i, j] of MOVES) { const n = this.at(x + i * this.cell, z + j * this.cell); if (far[n] < least) { least = far[n]; best = n } }
+    for (let r = 1; r <= 8 && least === Infinity; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
+      if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue
+      const n = this.at(x + i * this.cell, z + j * this.cell), d = far[n] + Math.hypot(i, j) * this.cell
+      if (d < least) { least = d; best = n }
+    }
     return best
   }
 

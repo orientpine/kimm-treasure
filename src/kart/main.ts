@@ -13,6 +13,7 @@ import { soundOn, toggleSound } from '../sound'
 import { clearance, time } from '../trees'
 import { openWorld } from '../world'
 import { Avatar } from './avatar'
+import { Beat } from './beat'
 import { Controls } from './controls'
 import { LOOK } from './look'
 import { Chart } from './chart'
@@ -40,7 +41,7 @@ document.documentElement.style.setProperty('--mark', MARK)
 const rings = stops(time), ways = new Ways(2, 1 / FEEL.grass)
 scene.add(rings.group, sparkle.points, marks.mesh)
 
-const perf = __LAB__ ? new Perf(renderer, () => ({ level: governor.level, hz: governor.hz, half: Number(governor.half) }), query.has('perf')) : null
+const perf = __LAB__ ? new Perf(renderer, () => ({ level: governor.level, hz: governor.hz, idle: Math.round(governor.idle * 10) / 10, half: Number(governor.half) }), query.has('perf')) : null
 if (__LAB__) setInterval(() => { if (running && waiting === 0) perf?.send() }, 20_000)
 const streaks = $<HTMLCanvasElement>('streaks'), ink = streaks.getContext('2d')!, chart = new Chart($<HTMLCanvasElement>('chart'))
 const resize = () => {
@@ -142,7 +143,7 @@ const practise = (then: () => void) => {
   $('menu').hidden = true; $('hud').hidden = $('back').hidden = $('teach').hidden = $('skip').hidden = false; $('fire').hidden = $('touch').hidden = !quality.phone
   document.body.classList.add('practice'); after = then; teach(0)
 }
-const quit = () => { perf?.send(); if (lesson >= 0) stopTeaching(); goAt = 0; running = false; over = false; ticket = null; motor?.quiet(); $('big').textContent = ''; $('teach').hidden = $('hud').hidden = $('touch').hidden = $('quit').hidden = $('back').hidden = $('fire').hidden = true; $('menu').hidden = false; $('again').hidden = !saved('knows3', ''); $('note').className = ''; setup() }
+const quit = () => { perf?.send(); if (lesson >= 0) stopTeaching(); goAt = 0; running = false; over = false; ticket = null; motor?.quiet(); $('big').textContent = ''; $('teach').hidden = $('hud').hidden = $('touch').hidden = $('quit').hidden = $('back').hidden = $('fire').hidden = true; $('menu').hidden = false; $('again').hidden = !saved('knows3', ''); $('note').className = ''; setup(); governor.probe() }
 
 const finish = () => {
   perf?.send(); over = true; motor?.win(); $('quit').hidden = $('back').hidden = true; party = 150
@@ -258,7 +259,7 @@ const draw = (part: number, dt: number) => {
   cam.rotateZ(mine.leaning * -look.lean * 4)
   const fov = look.fov + tall * 16 + look.fovTop * Math.min(1.2, pace) ** 2 + look.fovBoost * Math.max(kick, boosting ? 0.6 : bursting ? 0.35 : 0)
   cam.fov += (fov - cam.fov) * ease(6); cam.updateProjectionMatrix()
-  clearance.value = back + 1.5
+  clearance.value = back + 4.5
   sparkle.update(dt)
 
   const rush = running && look.lines > 0 ? Math.max(0, (boosting ? 0.95 : bursting ? 0.6 : 0) + (pace - 0.78) * 1.9) * look.lines : 0
@@ -286,7 +287,10 @@ const draw = (part: number, dt: number) => {
 }
 
 let filming = false, last = performance.now(), owed = 0, frames = 0, fpsAt = last, fps = 60
-const frame = (now: number) => {
+const beat = new Beat()
+const frame = (told: number) => {
+  if (governor.watching(told, running)) return
+  const now = filming ? told : beat.at(told, governor.idle)
   // every second picture, or every fourth on a fast screen
   if (governor.half && !filming && now - last < 29) return
   const gap = now - last, from = performance.now(), dt = Math.min(0.1, gap / 1000)
@@ -346,11 +350,12 @@ frame(performance.now())
 renderer.setAnimationLoop(frame)
 $('ride').hidden = true; go.hidden = go.disabled = false; go.textContent = '달리기'; go.onclick = begin; $('again').hidden = !saved('knows3', '')
 document.documentElement.dataset.ready = '1'
+setTimeout(() => governor.probe(), 1200)
 void records.poll(); const sent = nick(); if (sent) void records.join(sent, true).then(() => { if (records.name && nick() === sent && document.activeElement !== $('nick')) { $<HTMLInputElement>('nick').value = records.name; save('nick', records.name) } })
 setInterval(() => { if (!document.hidden && !$('menu').hidden) void records.poll() }, 15_000 + Math.random() * 5000)
 void sharpen(() => !running || over)
 if (__LAB__ && query.has('qa')) Object.assign(window, { kart: { get race() { return race }, get mine() { return mine }, high: heightAt, get ghost() { return ghost }, get ticket() { return ticket },
   /** When tick 0 of this race was due, on the page's clock. */
-  get zero() { return last - (owed + race.tick * TICK) * 1000 }, records, get me() { return race.k }, get ticks() { return race.tick }, get over() { return over }, get waiting() { return waiting }, get lesson() { return lesson }, get beacon() { return beacon }, get input() { return input }, get tape() { return tape }, play: (t: Input[]) => { replay = t; ticket = null }, sound: () => (motor ??= new Motor()).tap(), begin,
+  get zero() { return last - (owed + race.tick * TICK) * 1000 }, records, get me() { return race.k }, get ticks() { return race.tick }, get over() { return over }, get waiting() { return waiting }, get lesson() { return lesson }, get beacon() { return beacon }, governor, get input() { return input }, get tape() { return tape }, play: (t: Input[]) => { replay = t; ticket = null }, sound: () => (motor ??= new Motor()).tap(), begin,
   /** Draws exactly one frame ms later, for films made picture by picture. */
   film: (ms: number) => { filming = true; renderer.setAnimationLoop(null); frame(last + ms) }, hint: () => pilot(ways, feel, race.k), ways, STOPS, feel, look, cam, renderer, scene, state: () => ({ fps, level: governor.level, info: renderer.info.render }) } })

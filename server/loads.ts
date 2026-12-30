@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, statSync } from 'node:fs'
 import type { Load } from '../shared/rules'
 
-const NAMES = ['wide', 'tall', 'dpr', 'ratio', 'level', 'hz', 'half', 'frames', 'ms', 'work', 'calls', 'triangles', 'textures', 'shapes'] as const
+const NAMES = ['wide', 'tall', 'dpr', 'ratio', 'level', 'hz', 'idle', 'half', 'frames', 'ms', 'work', 'calls', 'triangles', 'textures', 'shapes'] as const
 const MOST = 4_000_000
 const list = (v: unknown, most: number) => (Array.isArray(v) ? v.slice(0, most) : [])
 const number = (v: unknown) => (Number.isFinite(v) ? Number(v) : 0)

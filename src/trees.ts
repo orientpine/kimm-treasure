@@ -62,6 +62,8 @@ const crown = (k: number, near: boolean) => {
 }
 
 export const time = { value: 0 }
+/** Fewer and fewer dots the closer it is to the lens, none within half of the clearance. */
+const THIN = 'float far = length(vViewPosition); if (far < uClear && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(uClear * .5, uClear, far)) discard;'
 /** Metres from the lens inside which crowns dissolve, so a tree behind the runner never blocks the view. */
 export const clearance = { value: 0 }
 
@@ -77,7 +79,7 @@ export const leafy = (mat: THREE.MeshLambertMaterial, sway: string, dissolve = f
         vec3 iw = vec3(0.);
       #endif
       ${sway}`)
-    if (dissolve) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uClear;').replace('#include <map_fragment>', '#include <map_fragment>\nfloat far = length(vViewPosition); if (far < uClear && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(uClear * .62, uClear, far)) discard;')
+    if (dissolve) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uClear;').replace('#include <map_fragment>', `#include <map_fragment>\n${THIN}`)
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
       .replace('#include <alphatest_fragment>', `diffuseColor.a *= 1. + clamp(.35 * log2(max(length(dFdx(vMapUv * 2048.)), length(dFdy(vMapUv * 2048.)))), 0., 1.4);\n#include <alphatest_fragment>`)
@@ -114,6 +116,8 @@ export const forest = (tex: Textures, foliage: THREE.Texture) => {
   foliage.anisotropy = 4
   const leaf = leafy(new THREE.MeshLambertMaterial({ map: foliage, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true }),
     'transformed += normal * .05 * sin(uT * 1.9 + iw.x * .7 + position.y * 1.3) + vec3(.05, 0., .03) * sin(uT * .9 + iw.x * .3 + iw.z * .2) * position.y * .12;', true)
+  // the machine drives through trees, so whatever is close to the lens thins out, trunk and all
+  bark.onBeforeCompile = sh => { sh.uniforms.uClear = clearance; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uClear;').replace('#include <map_fragment>', `#include <map_fragment>\n${THIN}`) }
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: foliage, alphaTest: 0.4, side: THREE.DoubleSide })
   const group = new THREE.Group(), focus = { value: new THREE.Vector2(1e6, 1e6) }, reach = { value: 0 }
   const flat = new THREE.MeshLambertMaterial({ alphaTest: 0.36 })

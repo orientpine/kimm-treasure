@@ -3,6 +3,9 @@ import { press, stick } from './stick'
 
 /** Finger travel, in px, from the middle of the stick to its edge. */
 const REACH = 50
+/** Room, in px, that the drawn stick keeps to the edges of the screen, and below the buttons at the top. */
+const EDGE = 72, TOP = 226
+const within = (v: number, a: number, b: number) => Math.max(a, Math.min(Math.max(a, b), v))
 
 /** When it happened, on the clock the frames use; an odd clock falls back to now. */
 const moment = (e: Event) => { const now = performance.now(); return e.timeStamp > now - 500 && e.timeStamp <= now ? e.timeStamp : now }
@@ -38,7 +41,7 @@ export class Controls {
         // a thumb is wider than it thinks
         const b = this.button.getBoundingClientRect(), far = b.width ? Math.hypot(t.clientX - b.x - b.width / 2, t.clientY - b.y - b.height / 2) / b.width : 9
         if (far < 0.72) { this.busy.add(t.identifier); this.taps.push(moment(e)); this.button.classList.add('down') }
-        else if (t.clientX < innerWidth * 0.5) { if (!this.steer) { this.steer = { id: t.identifier, x: t.clientX, y: t.clientY }; this.turn = this.lift = 0; this.wheel.style.left = `${t.clientX}px`; this.wheel.style.top = `${t.clientY}px`; this.wheel.classList.add('held') } }
+        else if (t.clientX < innerWidth * 0.5) { if (!this.steer) { this.steer = { id: t.identifier, x: t.clientX, y: t.clientY }; this.turn = this.lift = 0; this.wheel.style.left = `${within(t.clientX, EDGE, innerWidth - EDGE)}px`; this.wheel.style.top = `${within(t.clientY, TOP, innerHeight - EDGE)}px`; this.wheel.classList.add('held') } }
         else this.drift.add(t.identifier)
       }
       this.note(e)
@@ -46,10 +49,9 @@ export class Controls {
     area.addEventListener('touchmove', e => {
       e.preventDefault()
       for (const t of e.changedTouches) if (t.identifier === this.steer?.id) {
-        const dx = t.clientX - this.steer.x, dy = t.clientY - this.steer.y, l = Math.hypot(dx, dy) / REACH
-        // the middle follows a thumb that went too far, so turning back answers at once
-        if (l > 1.15) { this.steer.x = t.clientX - (dx / l) * 1.15; this.steer.y = t.clientY - (dy / l) * 1.15; this.wheel.style.left = `${this.steer.x}px`; this.wheel.style.top = `${this.steer.y}px` }
-        this.turn = dx / REACH / Math.max(1, l); this.lift = -dy / REACH / Math.max(1, l)
+        const dx = t.clientX - this.steer.x, dy = t.clientY - this.steer.y
+        // the middle stays where the thumb came down, however far it goes: one that follows ends up at the edge of the screen
+        this.turn = dx / REACH; this.lift = -dy / REACH
       }
       this.note(e)
     }, { passive: false })
@@ -57,7 +59,8 @@ export class Controls {
     area.addEventListener('touchend', up); area.addEventListener('touchcancel', up)
   }
   private note(e: Event) {
-    (this.wheel.firstElementChild as HTMLElement).style.transform = `translate(${this.turn * 40}px, ${-this.lift * 40}px)`
+    const out = Math.max(1, Math.hypot(this.turn, this.lift));
+    (this.wheel.firstElementChild as HTMLElement).style.transform = `translate(${(this.turn / out) * 40}px, ${(-this.lift / out) * 40}px)`
     this.pad.classList.toggle('on', this.drift.size > 0)
     const k = (...c: string[]) => Number(c.some(x => this.keys.has(x))), side = k('ArrowRight', 'KeyD') - k('ArrowLeft', 'KeyA'), up = k('ArrowUp', 'KeyW') - k('ArrowDown', 'KeyS')
     const thumb = stick(this.turn, this.lift), at = moment(e)

@@ -77,7 +77,7 @@ export type Standing = { map: string; waiting: number; boards: Boards; phase: Ph
 /** A frame that came late: how late, how much of it was the page's own work, where it was, and which costly things had just happened. */
 export type Hitch = { ms: number; work: number; x: number; z: number; tick: number; what: string }
 /** How evenly pictures came on one device. The trial keeps these to find out where phones struggle; there is nothing in them about who it was. */
-export type Load = Record<'wide' | 'tall' | 'dpr' | 'ratio' | 'level' | 'hz' | 'half' | 'frames' | 'ms' | 'work' | 'calls' | 'triangles' | 'textures' | 'shapes', number> & { bins: number[]; late: Hitch[] }
+export type Load = Record<'wide' | 'tall' | 'dpr' | 'ratio' | 'level' | 'hz' | 'idle' | 'half' | 'frames' | 'ms' | 'work' | 'calls' | 'triangles' | 'textures' | 'shapes', number> & { bins: number[]; late: Hitch[] }
 export type Ask =
   | { t: 'join'; nick: string; token?: string; again?: boolean }
   | { t: 'link'; code: string; token: string }
