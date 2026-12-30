@@ -27,7 +27,7 @@ const look = (id: string) => {
     const p = tape[n - 1]
     if (i.fire && !p?.fire && k.stock > 0 && p0.fire) lit++
     step(c, FEEL, k, i)
-    if (k.lap > lap) { lap = k.lap; console.log(at(n + 1), `${lap}바퀴`) }
+    if (k.lap > lap) { lap = k.lap; console.log(at(n + 1), `${c.legs[lap - 1].to} 지남`) }
     if (k.hit > 3) hits++
     if (k.spark === 3) boosts++
     if (k.drift) drift++

@@ -3,9 +3,9 @@ import { digest } from './rules'
 import { tracks, type Track } from './tracks'
 
 /** Raise when kart.ts moves differently for the same input: older pages must not mix with a newer server. */
-const PHYSICS = 4
+const PHYSICS = 5
 /** Names the exact rules of driving. A tape only means something together with them. */
-export const RULES = digest(PHYSICS + JSON.stringify(FEEL) + JSON.stringify(tracks.map(t => [t.laps, t.ramps, t.line])))
+export const RULES = digest(PHYSICS + JSON.stringify(FEEL) + JSON.stringify(tracks.map(t => [t.legs, t.ramps, t.line])))
 
 /** What was pressed, tick by tick, as run lengths: count, then steering and buttons in two signs. */
 export const writeTape = (tape: Input[]) => {

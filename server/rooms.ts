@@ -19,6 +19,8 @@ const QUIET = 60
 const TRAPS = 12
 /** Metres before the line at which a claim to have finished is believed; the server's view of a kart lags a little. */
 const NEARLY = 80
+/** Metres behind the line at which a kart has finished even if its word of it got lost. */
+const PAST = 10
 /** Metres a second, from the start, that not even a kart boosting all the way keeps up (it manages 37.5), and a little room on top. */
 const REACH = 40, ROOM = 40
 const MS = TICK * 1000
@@ -69,7 +71,7 @@ export class Room {
       for (const r of race.racers) if (!human(r.id)) drive(race, r, human)
       const did = race.advance().filter(e => e.t !== 'got')
       // someone whose word of finishing got lost has still finished
-      for (const r of race.racers) if (!r.done && human(r.id) && r.k.lap >= race.track.laps && r.k.gone > race.track.length * race.track.laps + NEARLY) { r.done = race.tick; did.push({ t: 'done', who: r.id, tick: race.tick }) }
+      for (const r of race.racers) if (!r.done && human(r.id) && r.k.lap >= race.track.laps && r.k.gone > race.track.length + PAST) { r.done = race.tick; did.push({ t: 'done', who: r.id, tick: race.tick }) }
       if (did.length) this.tell({ t: 'did', list: did })
       if (race.tick % SEND_EVERY === 0) {
         const all = race.racers.map(r => (race.tick - r.told > QUIET ? null : this.seats.find(s => s.id === r.id)?.last) ?? pack(r.id, race.tick, r.k, r.input)), b = new Uint8Array(all.length * SIZE)
@@ -104,7 +106,7 @@ export class Room {
     }
     if (e.t === 'hit') return e.who === id && whole(e.trap, SEATS * 1000) && whole(e.by, SEATS) ? { t: 'hit', who: id, trap: e.trap, by: e.by, saved: e.saved === true } : null
     // a finish is dated by its arrival, give or take a slow line
-    if (e.t === 'done') return e.who === id && !race.find(id)!.done && race.find(id)!.k.gone > race.track.length * race.track.laps - NEARLY ? { t: 'done', who: id, tick: Math.max(race.tick - 90, Math.min(race.tick, Number.isFinite(e.tick) ? e.tick : race.tick)) } : null
+    if (e.t === 'done') return e.who === id && !race.find(id)!.done && race.find(id)!.k.gone > race.track.length - NEARLY ? { t: 'done', who: id, tick: Math.max(race.tick - 90, Math.min(race.tick, Number.isFinite(e.tick) ? e.tick : race.tick)) } : null
     if (e.t !== 'laid' || typeof e.trap !== 'object' || !e.trap) return null
     const { kind, at, x, z, born, id: trap } = e.trap, me = race.find(id)!.k, mine = race.traps.filter(t => t.by === id).length
     if ((kind !== 'dirt' && kind !== 'cone') || mine >= TRAPS || !whole(at, race.track.line.length) || !whole(trap, SEATS * 1000) || Math.floor(trap / 1000) !== id || !whole(born, race.tick + 90) || born < race.tick - 240) return null

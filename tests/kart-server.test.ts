@@ -19,7 +19,7 @@ const line = (path: string, from: string, say: object, as = ''): Line => {
   ws.onopen = () => ws.send(JSON.stringify(say))
   return { ws, first: new Promise(done => { ws.onmessage = e => done(String(e.data)) }), closed: new Promise(done => { ws.onclose = e => done({ code: e.code, reason: e.reason }) }) }
 }
-const enter = (from: string, n = 0) => line('/race', from, { t: 'join', course: 'long', nick: `손님${n}`, kind: 0 })
+const enter = (from: string, n = 0) => line('/race', from, { t: 'join', course: 'campus', nick: `손님${n}`, kind: 0 })
 
 test('the page is served, kept out of search engines, and nothing beside it', async () => {
   const page = await fetch(`http://${at}/`)
@@ -35,7 +35,7 @@ test('the page is served, kept out of search engines, and nothing beside it', as
 test('another site cannot open a line', async () => {
   expect((await enterFrom('https://evil.example').closed).code).not.toBe(1000)
 })
-const enterFrom = (as: string) => line('/race', '5.5.5.5', { t: 'join', course: 'long', nick: '손님', kind: 0 }, as)
+const enterFrom = (as: string) => line('/race', '5.5.5.5', { t: 'join', course: 'campus', nick: '손님', kind: 0 }, as)
 
 test('one address holds twelve race lines, still gets its questions answered, and a freed place can be taken again', async () => {
   const all = Array.from({ length: 12 }, (_, i) => enter('9.9.9.9', i))

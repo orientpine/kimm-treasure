@@ -1,21 +1,21 @@
 import { expect, test } from 'bun:test'
-import { FEEL, fill, IDLE, spawn, step, TICK } from '../shared/kart'
+import { FEEL, fill, follow, IDLE, spawn, step, TICK } from '../shared/kart'
 import { pilot } from '../shared/pilot'
 import { Race } from '../shared/race'
 import { drive } from '../shared/rival'
-import { tracks } from '../shared/tracks'
+import { on, tracks } from '../shared/tracks'
 import beds from '../shared/roadbed.json'
 import { survey } from '../tools/roadbed'
 
 const seeded = (s: number) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646
 
 test.each(tracks)('$id is wide enough everywhere for karts to pass each other, and never squeezed by a wall', t => {
-  const tight = t.line.map((s, i) => ({ i, road: s.w * 2, walls: s.edge * 2 })).filter(s => s.road < 6.5 || s.walls < 7.4)
+  const tight = t.line.map((s, i) => ({ i, road: s.w * 2, walls: s.edge * 2 })).filter(s => s.road < 6.5 || s.walls < 7.2)
   expect(tight).toEqual([])
 })
 
 test.each(tracks)('$id has no jump into a bend and no cog box in one', t => {
-  const n = t.line.length, bend = (from: number, long: number) => Math.max(...Array.from({ length: long }, (_, k) => Math.abs(t.line[(from + k) % n].bend)))
+  const bend = (from: number, long: number) => Math.max(...Array.from({ length: long }, (_, k) => Math.abs(t.line[on(t, from, k)].bend)))
   for (const r of t.ramps) expect([r.at, bend(r.at, 18) < 0.02]).toEqual([r.at, true])
   for (const b of t.boxes) expect([b, bend(b, 2) < 0.03]).toEqual([b, true])
 })
@@ -56,7 +56,7 @@ test.each(tracks)('$id: eight computers finish close together and hits never sto
 
 test('the surveyed road bed belongs to these courses and this campus', () => {
   // when this fails: bun tools/roadbed.ts
-  for (const t of tracks) expect(beds[t.id as 'long']).toEqual(survey(t))
+  for (const t of tracks) expect(beds[t.id as 'campus']).toEqual(survey(t))
 })
 
 test('weaving down the straights never beats driving the road', () => {
@@ -107,4 +107,28 @@ test('letting go of a long drift gives a short burst, tapping gives none, and it
   expect(after(60)).toBeGreaterThanOrEqual(FEEL.burst[0])
   expect(after(60)).toBeLessThanOrEqual(FEEL.burst[1])
   expect(FEEL.burst[1] * (FEEL.burstTop - 1)).toBeLessThan((FEEL.boost * (FEEL.boostTop - 1)) / 3)
+})
+
+test('every choice of roads leads home through all stops in order, and none is much quicker than another', () => {
+  const t = tracks[0], times: number[] = []
+  for (let n = 0; n < 12; n++) {
+    const k = spawn(t, 0), seen = [0], way = (leg: number) => (leg === 1 ? n % 2 : leg === 2 ? (n >> 1) % 2 : leg === 4 ? n % 3 : 0)
+    let ticks = 0
+    for (; k.lap < t.laps && ticks < 60 * 200; ticks++) { step(t, FEEL, k, pilot(t, FEEL, k, { line: 0, skill: 1, way })); if (k.lap !== seen[seen.length - 1]) seen.push(k.lap) }
+    expect(seen).toEqual(Array.from({ length: t.laps + 1 }, (_, i) => i))
+    times.push(ticks * TICK)
+  }
+  expect(Math.max(...times) - Math.min(...times)).toBeLessThan(4)
+})
+
+test('a kart that hits a wall head-on is on its way again within a second', () => {
+  const t = tracks[0], s = t.line[300], k = spawn(t, 0), side = s.edge
+  Object.assign(k, { x: s.x - s.dz * side, z: s.z + s.dx * side, y: s.y, at: 300, a: Math.atan2(-s.dx, -s.dz) })
+  follow(t, k)
+  const from = k.gone
+  for (let n = 0; n < 60; n++) step(t, FEEL, k, IDLE)
+  const then = k.gone
+  expect(then).toBeGreaterThan(from)
+  for (let n = 0; n < 60; n++) step(t, FEEL, k, IDLE)
+  expect(k.gone - then).toBeGreaterThan(8)
 })

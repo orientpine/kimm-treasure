@@ -6,7 +6,7 @@ import { ITEMS, Race, type Happening, type Item, type Racer } from '../../shared
 import { MACHINES } from '../../shared/machines'
 import { drive, RIVALS } from '../../shared/rival'
 import { msOf, PACE, RULES, readPath, readTape, writeTape, type Spot } from '../../shared/tape'
-import { clearRoad, tracks } from '../../shared/tracks'
+import { clearRoad, on, tracks } from '../../shared/tracks'
 import { aboveKeyboard } from '../keyboard'
 import { base } from '../net'
 import { quality } from '../quality'
@@ -39,7 +39,8 @@ const { renderer, scene, cam, governor, tex, attend, ready, sharpen } = await op
   extra: async () => null,
 })
 const sparkle = new Sparkle(), marks = new Marks()
-scene.add(road(course, tex), sparkle.points, marks.mesh)
+const roads = road(course, tex)
+scene.add(roads.group, sparkle.points, marks.mesh)
 
 const streaks = $<HTMLCanvasElement>('streaks'), ink = streaks.getContext('2d')!, chart = new Chart($<HTMLCanvasElement>('chart'), course)
 const resize = () => {
@@ -57,7 +58,7 @@ let ME = 0, link: Link | null = null, goAt = 0
 let motor: Motor | null = null, mode: 'party' | 'solo' = saved('mode', 'party') === 'solo' ? 'solo' : 'party', kind = Number(saved('ride', '0')) % MACHINES.length
 let race: Race, me: Racer, avatars: Avatar[] = [], mine: Avatar, things: Things
 let input: Input = IDLE, waiting = 0, running = false, over = false
-let tape: Input[] = [], replay: Input[] | null = null, lapAt = 0, best = Infinity, shown = 0
+let tape: Input[] = [], replay: Input[] | null = null, shown = 0, lost = 0
 const auto = __LAB__ && query.has('auto')
 /** Time trials: the run's ticket, and the ghost driven beside it from its own tape in a race of its own. */
 let ticket: string | null = null, ghost: { race: Race; avatar: Avatar; tape: Input[]; path: Spot[] } | null = null, chosen = saved('ghost', 'top')
@@ -140,7 +141,7 @@ const alone = async () => {
 }
 const race0 = (list?: Entry[], seed?: number) => {
   if (!list) goAt = 0
-  setup(list, seed); ticket = null; tape = []; waiting = LIGHTS; running = true; over = false; lapAt = 0; best = Infinity; shown = 0; replayAt = 0
+  setup(list, seed); ticket = null; tape = []; waiting = LIGHTS; running = true; over = false; shown = 0; lost = 0; replayAt = 0
   $('menu').hidden = true; $('hud').hidden = $('quit').hidden = false; $('fire').hidden = !quality.phone; learn = quality.phone && !saved('knows', '') ? 0 : 9; $('touch').hidden = !quality.phone; $('place').hidden = $('item').hidden = mode === 'solo'; $('item').innerHTML = ''; $('results').hidden = true
   owed = 0; sent = 0
   if (quality.phone && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {})
@@ -173,7 +174,7 @@ const finish = () => {
   setTimeout(() => {
     if (!over) return
     $('big').textContent = ''; $('menu').hidden = false; $('item').hidden = $('fire').hidden = $('touch').hidden = true; $('hud').hidden = true; go.textContent = '다시 달리기'
-    $('how').innerHTML = `기록 <b>${clock(t)}</b> · 가장 빠른 바퀴 <b>${clock(best)}</b>${mode === 'party' ? `<br>별 ${gain ? `<b>+${gain}</b> ` : ''}모두 ${stars}개 · <b>${titleOf(stars)}</b> · ${nextTitle(stars)}` : ''}${mode === 'solo' ? (record ? ' · <b>내 최고 기록!</b>' : ` · 내 최고 ${clock(old)}`) : ''}`
+    $('how').innerHTML = `기록 <b>${clock(t)}</b>${mode === 'party' ? `<br>별 ${gain ? `<b>+${gain}</b> ` : ''}모두 ${stars}개 · <b>${titleOf(stars)}</b> · ${nextTitle(stars)}` : ''}${mode === 'solo' ? (record ? ' · <b>내 최고 기록!</b>' : ` · 내 최고 ${clock(old)}`) : ''}`
     if (sending) $('how').append(document.createElement('br'), news)
     results()
   }, 2600)
@@ -227,10 +228,10 @@ const tick = (at: number) => {
   if (k.hit > 3) { motor?.bump(k.hit); shake = Math.max(shake, Math.min(1, k.hit / 14)); buzz(30); burst(k.x, k.y + 0.3, k.z, 9, [1, 0.75, 0.3], 0.12) }
   if (k.land > 4) { motor?.land(k.land); shake = Math.max(shake, k.land / 26); burst(k.x, k.y + 0.2, k.z, 8, [0.62, 0.57, 0.48], 0.6) }
   for (const a of avatars) if (a.racer.k.land > 4) a.squash = Math.min(1, a.racer.k.land / 12)
-  if (k.lap > lap && k.lap > 0 && !me.done) {
-    const t = race.tick - lapAt; lapAt = race.tick; best = Math.min(best, t)
-    motor?.lap(); say(k.lap === course.laps - 1 ? `마지막 바퀴! ${clock(t)}` : clock(t), 1600)
-  } else if (me.done === race.tick) best = Math.min(best, race.tick - lapAt)
+  if (k.lap > lap && !me.done) { motor?.lap(); buzz(20); say(`${course.legs[lap].to} 통과!${k.lap === course.laps - 1 ? ' 이제 골인까지!' : ''}`, 1500) }
+  const s = course.line[k.at]
+  lost = k.vx * s.dx + k.vz * s.dz < -2 ? lost + 1 : 0
+  if (lost > 40 && lost % 60 === 41) say('거꾸로 가고 있어요!', 1000)
   for (const e of events) heard(e)
   if (link?.racing) { const mine = events.filter(e => e.t !== 'got'); if (mine.length) link.did(mine) }
   else if (over && race.tick % 60 === 0) results()
@@ -250,7 +251,17 @@ const follow = (g: NonNullable<typeof ghost>) => {
 }
 const PAPER = [[1, 0.8, 0.1], [0.95, 0.25, 0.2], [0.2, 0.55, 1], [0.3, 0.8, 0.4], [1, 1, 1]] as const
 let party = 0
-let stocked = -1
+let stocked = -1, heading = ''
+/** Points along the road to the next stop, with its name and how far it still is. */
+const guide = (x: number, z: number) => {
+  const k = me.k, leg = Math.min(k.lap, course.laps - 1), way = course.ways[course.owner[k.at]], to = course.line[on(course, k.at, 14)], left = way.leg === leg ? (way.to - k.at) * way.step : 0
+  roads.show(leg)
+  const turn = Math.atan2(to.x - x, -(to.z - z)) - Math.atan2(Math.cos(camA), Math.sin(camA))
+  $('needle').style.transform = `rotate(${turn}rad)`
+  const text = leg === course.laps - 1 ? `골인: ${course.legs[leg].to}` : `다음: ${course.legs[leg].to}`
+  if (text !== heading) { heading = text; $('goal').textContent = text }
+  $('far').textContent = `${Math.max(0, Math.round(left / 10) * 10)}m`
+}
 let camA = 0, kick = 0, shake = 0, camY = 0
 
 const draw = (part: number, dt: number) => {
@@ -289,7 +300,8 @@ const draw = (part: number, dt: number) => {
     const c = $('charge'), full = k.charge >= 1
     c.className = full ? 'full' : k.drift && k.slid > 0 ? 'fed' : ''; (c.firstElementChild as HTMLElement).style.width = `${k.charge * 100}%`
     if (k.stock !== stocked) { stocked = k.stock; $('fire').classList.toggle('on', stocked > 0); for (const row of [$('stock'), $('fire').querySelector('em')!]) [...row.children].forEach((b, i) => b.classList.toggle('on', i < stocked)) }
-    $('clock').textContent = clock(me.done || race.tick); $('lap').textContent = `${Math.max(1, Math.min(course.laps, k.lap + 1))} / ${course.laps} 바퀴`
+    $('clock').textContent = clock(me.done || race.tick); $('lap').textContent = `${Math.min(course.laps, k.lap)} / ${course.laps} 곳`
+    guide(x, z)
     $('speed').firstElementChild!.textContent = String(Math.round(v * 3.6))
     if (mode === 'party') { const p = race.place(ME); if (p !== shown) { shown = p; $('place').innerHTML = `<b>${p}</b>위`; $('place').dataset.p = String(p) } }
     chart.draw(race, ME)

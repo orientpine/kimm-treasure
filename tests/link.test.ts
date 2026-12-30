@@ -18,7 +18,7 @@ const racing = async () => {
   said = []; lines = []; dead = false
   const calls: string[] = [], wake: Record<string, () => void> = {}, once = (name: string) => new Promise<void>(done => { wake[name] = done })
   const ears = Object.fromEntries(['lobby', 'start', 'put', 'did', 'left', 'over', 'shaky', 'back', 'lost'].map(n => [n, () => { calls.push(n); wake[n]?.() }])) as unknown as Ears
-  const start = once('start'), link = new Link(`ws://127.0.0.1:${server.port}/race`, { t: 'join', course: 'long', nick: '나', kind: 0 }, ears)
+  const start = once('start'), link = new Link(`ws://127.0.0.1:${server.port}/race`, { t: 'join', course: 'campus', nick: '나', kind: 0 }, ears)
   await until(() => said.some(m => m.t === 'join'))
   lines[0].send(JSON.stringify({ t: 'start', you: 0, key: 'my-key', seed: 1, go: 0, now: 0, list: [] }))
   await start

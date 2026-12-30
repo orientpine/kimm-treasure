@@ -10,7 +10,7 @@ import { GATHER_MS, KEEP_MS, LIGHTS_MS, Rooms } from '../server/rooms'
 const setup = () => {
   let now = 1000, n = 0
   const rooms = new Rooms(() => now, () => ((n = (n * 16807 + 11) % 2147483647) / 2147483647))
-  const player = (nick: string, course = 'long') => {
+  const player = (nick: string, course = 'campus') => {
     const heard: Hear[] = [], bytes: Uint8Array[] = [], me = { heard, bytes, closed: false, seat: rooms.seat(m => { if (typeof m === 'string') heard.push(JSON.parse(m)); else bytes.push(m) }, () => { me.closed = true }) }
     rooms.message(me.seat, JSON.stringify({ t: 'join', course, nick, kind: 1 }))
     return me
@@ -114,7 +114,7 @@ test('nonsense from a phone neither stops the server nor reaches the others', ()
   for (const e of [null, 3, { t: 'used', who: me, item: 'constructor' }, { t: 'took', who: me, box: 999 }, { t: 'hit', who: me, trap: -1, by: 'x' }]) rooms.message(b.seat, JSON.stringify({ t: 'did', list: [e] }))
   const trick = { toString: 1, valueOf: 1 }
   for (const e of [{ t: 'used', who: me, item: trick }, { t: 'done', who: me, tick: trick }, { t: 'took', who: me, box: trick }, { t: 'hit', who: me, trap: trick, by: trick }, { t: 'laid', trap: { ...trap, born: trick, at: trick, x: trick } }]) rooms.message(b.seat, JSON.stringify({ t: 'did', list: [e] }))
-  for (const m of [{ t: 'join', nick: '아무개', course: trick, kind: 0 }, { t: 'join', nick: '옛화면', course: 'short', kind: 0 }, { t: 'join', nick: trick, course: 'long', kind: trick }, { t: 'back', key: trick, why: 'x' }, { t: 'back', key: 'x', why: trick }, { t: 'ping', at: trick }]) expect(rooms.message(rooms.seat(() => {}, () => {}), JSON.stringify(m))).toBe(false)
+  for (const m of [{ t: 'join', nick: '아무개', course: trick, kind: 0 }, { t: 'join', nick: '옛화면', course: 'short', kind: 0 }, { t: 'join', nick: trick, course: 'campus', kind: trick }, { t: 'back', key: trick, why: 'x' }, { t: 'back', key: 'x', why: trick }, { t: 'ping', at: trick }]) expect(rooms.message(rooms.seat(() => {}, () => {}), JSON.stringify(m))).toBe(false)
   for (const raw of ['null', '3', '"x"', '{']) expect(rooms.message(rooms.seat(() => {}, () => {}), raw)).toBe(false)
   skip(1000)
   expect(a.heard).toHaveLength(before)
@@ -130,13 +130,14 @@ test('nobody finishes without driving, and a lost word of finishing does not kee
   rooms.message(a.seat, JSON.stringify({ t: 'did', list: [{ t: 'done', who: you, tick: race.tick }] }))
   expect(race.find(you)!.done).toBe(0)
   const k = spawn(t, 0)
-  k.lap = t.laps; k.at = 60; k.x = t.line[60].x; k.z = t.line[60].z
+  const home = t.legs[t.laps].ways[0].from + 5
+  Object.assign(k, { lap: t.laps, at: home, x: t.line[home].x, z: t.line[home].z, y: t.line[home].y })
   // one forged packet does not carry anyone to the end
   rooms.message(a.seat, pack(you, race.tick, k, IDLE))
   skip(200)
   expect(race.find(you)!.done).toBe(0)
   // later on the same word is believable
-  skip(((t.length * t.laps) / 38) * 1000 - (race.tick / 60) * 1000)
+  skip((t.length / 38) * 1000 - (race.tick / 60) * 1000)
   rooms.message(a.seat, pack(you, race.tick, k, IDLE))
   skip(200)
   expect(race.find(you)!.done).toBeGreaterThan(0)
@@ -182,13 +183,14 @@ test('an item can only be used after a box was taken nearby', () => {
 
 test('a finish counts once, whether the server or the phone says it first', () => {
   const t = tracks[0], mine = () => { const race = new Race(t, 1, false), me = race.join(0, '나', 0, 0); return { race, me } }
+  const at0 = t.legs[t.laps].ways[0].from + 5, home = { at: at0, x: t.line[at0].x, y: t.line[at0].y, z: t.line[at0].z }
   const early = mine()
   early.race.told({ t: 'done', who: 0, tick: 4000 })
   expect(early.me.done).toBe(4000)
-  early.me.k.lap = t.laps
+  Object.assign(early.me.k, home)
   expect(early.race.advance().filter(e => e.t === 'done')).toHaveLength(0)
   const late = mine()
-  late.me.k.lap = t.laps
+  Object.assign(late.me.k, home)
   expect(late.race.advance().filter(e => e.t === 'done')).toHaveLength(1)
   const at = late.me.done
   late.race.told({ t: 'done', who: 0, tick: 4000 })

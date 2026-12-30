@@ -1,7 +1,4 @@
-import type { Slice, Track } from './tracks'
-
-/** Metres between two samples of a track's centre line. */
-export const STEP = 2
+import { on, STEP, type Slice, type Track } from './tracks'
 
 /**
  * How a kart moves. The same inputs give the same race on every phone and on the server, bit for bit, so a solo record is checked by driving it again.
@@ -72,7 +69,7 @@ export type Kart = {
   /** Seconds left of a booster and of the small push. lit: the button is still down from the last time. */
   boost: number; kick: number; lit: boolean; air: number; stun: number; trick: boolean
   /** Nearest slice of the track, laps done, and metres gone since the start line. */
-  at: number; lap: number; gone: number
+  at: number; lap: number; jam: number; gone: number
   /** What happened in the last step, for sound and pictures only. */
   hit: number; off: boolean; land: number
   /** 1: small push, 2: a booster is ready, 3: one was lit. */
@@ -80,8 +77,8 @@ export type Kart = {
 }
 
 export const spawn = (t: Track, slot: number): Kart => {
-  const n = t.line.length, i = (n - 3 - Math.floor(slot / 2) * 3 + n) % n, s = t.line[i], o = slot % 2 ? 2.6 : -2.6, x = s.x - s.dz * o, z = s.z + s.dx * o
-  return { x, y: s.y, z, vx: 0, vy: 0, vz: 0, a: heading(s), drift: 0, charge: 0, slid: 0, stock: 0, held: false, armed: true, boost: 0, kick: 0, lit: false, air: 0, stun: 0, trick: false, at: i, lap: -1, gone: (i - n) * (t.length / n), hit: 0, off: false, land: 0, spark: 0 }
+  const i = 9 - Math.floor(slot / 2) * 2, s = t.line[i], off = (slot % 2 ? 1 : -1) * s.w * 0.42, x = s.x - s.dz * off, z = s.z + s.dx * off
+  return { x, y: s.y, z, vx: 0, vy: 0, vz: 0, a: heading(s), drift: 0, charge: 0, slid: 0, stock: 0, held: false, armed: true, boost: 0, kick: 0, lit: false, air: 0, stun: 0, trick: false, at: i, lap: 0, jam: 0, gone: i * t.ways[0].step, hit: 0, off: false, land: 0, spark: 0 }
 }
 /** Angle whose cos and sin point along the slice, found by halving so that it needs no atan2. */
 const heading = (s: Slice) => {
@@ -92,28 +89,25 @@ const heading = (s: Slice) => {
 
 /** Height of the road bed under a kart, with any jump ramp built on it. */
 export const floor = (t: Track, at: number, x: number, z: number) => {
-  const n = t.line.length, c = t.line[at], u = ((x - c.x) * c.dx + (z - c.z) * c.dz) / (t.length / n), e = t.line[(at + (u < 0 ? n - 1 : 1)) % n], v = Math.min(1, u < 0 ? -u : u)
+  const c = t.line[at], u = ((x - c.x) * c.dx + (z - c.z) * c.dz) / t.ways[t.owner[at]].step, e = t.line[on(t, at, u < 0 ? -1 : 1)], v = Math.min(1, u < 0 ? -u : u)
   let h = c.y + (e.y - c.y) * v
   for (const r of t.ramps) {
     const s = t.line[r.at], along = (x - s.x) * s.dx + (z - s.z) * s.dz, side = (x - s.x) * -s.dz + (z - s.z) * s.dx
-    if (Math.abs(at - r.at) < 12 && along >= 0 && along <= r.long && Math.abs(side) < s.w) h += (along / r.long) * r.high
+    if (t.owner[at] === t.owner[r.at] && Math.abs(at - r.at) < 12 && along >= 0 && along <= r.long && Math.abs(side) < s.w) h += (along / r.long) * r.high
   }
   return h
 }
 
-/** Finds the slice a kart is on and how far it has come. */
+/** Finds the slice a kart is on, on whichever way it has taken, and how far it has come. */
 export const follow = (t: Track, k: Kart) => {
-  const n = t.line.length
   let best = k.at, d = Infinity
-  for (let j = -3; j <= 5; j++) {
-    const i = (k.at + j + n) % n, s = t.line[i], e = (s.x - k.x) * (s.x - k.x) + (s.z - k.z) * (s.z - k.z)
-    if (e < d) { d = e; best = i }
-  }
-  if (best < n / 4 && k.at > (n * 3) / 4) k.lap++
-  if (best > (n * 3) / 4 && k.at < n / 4) k.lap--
+  const look = (i: number) => { const s = t.line[i], e = (s.x - k.x) * (s.x - k.x) + (s.z - k.z) * (s.z - k.z); if (e < d) { d = e; best = i } }
+  for (let j = -3; j <= 8; j++) look(on(t, k.at, j))
+  for (const o of t.twins[k.at]) for (let j = -2; j <= 3; j++) if (t.owner[o + j] === t.owner[o]) look(o + j)
   k.at = best
-  const s = t.line[best]
-  k.gone = k.lap * t.length + best * (t.length / n) + (k.x - s.x) * s.dx + (k.z - s.z) * s.dz
+  const s = t.line[best], w = t.ways[t.owner[best]], leg = t.legs[w.leg], n = w.to - w.from + 1
+  k.lap = w.leg
+  k.gone = leg.start + ((best - w.from + ((k.x - s.x) * s.dx + (k.z - s.z) * s.dz) / w.step) / n) * leg.length
   return s
 }
 
@@ -128,9 +122,8 @@ export const fill = (f: Feel, k: Kart, by: number) => {
 
 /** 1 where the road curves the way the kart is drifting, from a radius of about 100 m down; 0 on a straight or against the bend. */
 const bent = (t: Track, k: Kart) => {
-  const n = t.line.length
   let b = 0
-  for (let j = -2; j <= 4; j++) b += t.line[(k.at + j + n) % n].bend
+  for (let j = -2; j <= 4; j++) b += t.line[on(t, k.at, j)].bend
   return clamp((-b * k.drift) / 7 / 0.01, 0, 1)
 }
 
@@ -169,12 +162,12 @@ export const step = (t: Track, f: Feel, k: Kart, input: Input) => {
   if (fwd > f.top) { const over = f.top / fwd; turn *= over * over * over }
   if (stunned) turn *= 0.2
   if (!k.drift && ground && f.guide) {
-    const r = t.line[(k.at + 3) % t.line.length], cross = cos(k.a) * r.dz + sin(k.a) * r.dx, loose = 1 - Math.abs(steer)
+    const r = t.line[on(t, k.at, 3)], cross = cos(k.a) * r.dz + sin(k.a) * r.dx, loose = 1 - Math.abs(steer)
     turn -= clamp(cross * 3, -1, 1) * f.guide * loose * clamp(fwd / 10, 0, 1)
   }
   k.a = wrap(k.a + turn * dt * (ground ? 1 : 0.55))
 
-  const boosting = k.boost > 0 && !stunned, pushed = k.kick > 0 && !stunned && !boosting, n = t.line.length, rise = (t.line[(k.at + 2) % n].y - t.line[k.at].y) / (STEP * 2)
+  const boosting = k.boost > 0 && !stunned, pushed = k.kick > 0 && !stunned && !boosting, rise = (t.line[on(t, k.at, 2)].y - t.line[k.at].y) / (STEP * 2)
   const top = (boosting ? f.top * f.boostTop : pushed ? f.top * f.burstTop : f.top * (1 - f.climb * clamp(rise, 0, 0.15))) * (k.off ? f.grass : 1) * (1 - f.scrub * (1 - bend))
   if (ground || boosting) {
     const push = stunned ? 0 : input.brake ? -28 : boosting ? f.boostAccel : pushed ? f.boostAccel * 0.8 : f.accel * (1 - clamp(fwd / f.top, 0, 1) * 0.55)
@@ -208,6 +201,10 @@ export const step = (t: Track, f: Feel, k: Kart, input: Input) => {
       if (into > 9) { k.drift = 0; k.slid = 0 }
     }
   }
+
+  // pressed against something for most of a second: back to the middle of the road, facing the right way
+  k.jam = speedOf(k) < 2.5 && ground && !stunned && !input.brake ? k.jam + 1 : 0
+  if (k.jam > 45) { const c = t.line[k.at]; k.x = c.x; k.z = c.z; k.y = c.y; k.a = heading(c); k.vx = c.dx * 8; k.vz = c.dz * 8; k.jam = 0; k.drift = 0; follow(t, k) }
 
   const h = floor(t, k.at, k.x, k.z)
   if (ground) {
