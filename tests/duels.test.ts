@@ -206,3 +206,13 @@ test('a phone that was away when the race ended is told that nobody races any mo
   if (again.no()) expect(again.no()).toContain('닫혔어요')
   else { expect(again.room().go).toBe(0); expect(again.last('plan')).toBeUndefined() }
 })
+
+test('rooms that were opened and left do not keep anybody from opening one; rooms in use are never taken', () => {
+  const { phone, duels, pass } = setup(), open = () => { const p = phone(); p.say({ t: 'open', nick: '가온', kind: 0 }); return p }
+  const kept = open()
+  for (let i = 0; i < 60; i++) { duels.leave(open().line); pass(50) }
+  expect(open().room().list).toHaveLength(1)
+  expect(duels.rooms.has(kept.room().code)).toBe(true)
+  const all = Array.from({ length: 60 }, open)
+  expect(all.at(-1)!.no()).toContain('다 찼어요')
+})

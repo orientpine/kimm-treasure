@@ -90,6 +90,8 @@ export class Duels {
         if (!r) return this.no(l, '그 방이 없어요. 코드를 다시 확인해 주세요.')
         if (r.seats.length >= SEATS) return this.no(l, `방이 찼어요. ${SEATS}명까지 들어갈 수 있어요.`)
       } else {
+        // whoever opens rooms and walks away must not shut everybody else out: the one left alone the longest makes place
+        if (this.rooms.size >= MAX_ROOMS) { const [old] = [...this.rooms.values()].filter(o => !o.seats.some(q => q.line)).sort((a, b) => a.busy - b.busy); if (old) this.rooms.delete(old.code) }
         if (this.rooms.size >= MAX_ROOMS) return this.no(l, '지금은 방이 다 찼어요. 조금 뒤에 다시 해 주세요.')
         let code = ''
         do code = Array.from({ length: 4 }, () => LETTERS[Math.floor(this.luck() * LETTERS.length)]).join(''); while (this.rooms.has(code))
