@@ -4,10 +4,11 @@ import { quality } from './quality'
 /** Between two swaps, so that a phone never uploads several large pictures in one frame. */
 const PAUSE_MS = 250
 const pause = (ms: number) => new Promise(r => setTimeout(r, ms))
-const picture = async (url: string) => {
-  const img = new Image()
+const fetched = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.blob() }
+const picture = async (file: Blob) => {
+  const img = new Image(), url = URL.createObjectURL(file)
   img.src = url
-  await img.decode()
+  await img.decode().finally(() => URL.revokeObjectURL(url))
   // the sky alone would take 40 MB of a phone's memory
   if (!quality.phone || img.width <= 2048) return img
   const c = document.createElement('canvas')
@@ -44,8 +45,10 @@ export class Pictures {
     for (let wait = 5000; left.length; wait *= 2) {
       const failed: string[] = []
       for (const name of left) {
-        await quiet() // unpacking a picture stalls a phone as well
-        const img = await picture(`tex/${name}.webp`).catch(() => null)
+        const file = await fetched(`tex/${name}.webp`).catch(() => null)
+        // unpacking a picture stalls a phone as well as sending it
+        await quiet()
+        const img = file && (await picture(file).catch(() => null))
         if (!img) { failed.push(name); continue }
         await quiet()
         const uses = this.uses.get(name)!, shown = uses.filter(t => renderer.properties.has(t))
