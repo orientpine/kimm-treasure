@@ -201,8 +201,8 @@ export const lawn = (density: (x: number, z: number) => number) => {
     m.quad([[-dx, 0, -dz], [dx, 0, dz], [dx, 0.3, dz], [-dx, 0.3, -dz]], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], [1, 1, 1])
   }
   const n = Math.max(1, TUFTS), R = Math.sqrt(n / 4.2 / Math.PI) * 1.05, side = Math.ceil(R * 2) + 1, per = Math.max(1, Math.round(n / (side * side))), middle = { value: new THREE.Vector2() }
-  // each tuft has a distance of its own at which it starts to rise, and takes its time: with one distance for all, a whole edge of grass shot up in front of whoever drives fast
-  const mat = leafy(new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.35, side: THREE.DoubleSide }), `float ends = ${R.toFixed(2)} * (.45 + .55 * fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453)); transformed *= clamp((ends - distance(instanceMatrix[3].xz, uMiddle)) / ${(R * 0.45).toFixed(2)}, 0., 1.); transformed.xz += vec2(.05, .03) * uv.y * sin(uT * 2.2 + iw.x * 1.3 + iw.z);`), sway = mat.onBeforeCompile
+  // in the outer 11 m each tuft has a distance of its own at which it starts to rise: with one distance for all, a whole edge of grass shot up in front of whoever drives fast
+  const mat = leafy(new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.35, side: THREE.DoubleSide }), `float ends = ${R.toFixed(2)} - 5.7 * fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453); transformed *= clamp((ends - distance(instanceMatrix[3].xz, uMiddle)) / 5.5, 0., 1.); transformed.xz += vec2(.05, .03) * uv.y * sin(uT * 2.2 + iw.x * 1.3 + iw.z);`), sway = mat.onBeforeCompile
   mat.onBeforeCompile = (sh, r) => { sway.call(mat, sh, r); sh.uniforms.uMiddle = middle; sh.vertexShader = 'uniform vec2 uMiddle;\n' + sh.vertexShader }
   const mesh = new THREE.InstancedMesh(m.geometry(), mat, side * side * per)
   mesh.frustumCulled = false
