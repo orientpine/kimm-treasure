@@ -28,6 +28,7 @@ const car = (m: Mesher, c: RGB) => {
 export class Blocks {
   readonly group = new THREE.Group()
   private cars = new Map<number, THREE.Mesh>()
+  private off = new Map<number, { o: THREE.Mesh; x: number; z: number; a: number }>()
   private flying: { o: THREE.Mesh; x: number; z: number; dx: number; dz: number; spin: number; a: number; t: number }[] = []
   show(blocks: Block[]) {
     this.clear()
@@ -40,15 +41,23 @@ export class Blocks {
       if (b.kind === 'car') this.cars.set(FIRST + i, o)
     })
   }
-  clear() { for (const o of this.group.children) (o as THREE.Mesh).geometry.dispose(); this.group.clear(); this.cars.clear(); this.flying = [] }
+  clear() { for (const o of this.group.children) (o as THREE.Mesh).geometry.dispose(); this.group.clear(); this.cars.clear(); this.off.clear(); this.flying = [] }
   /** Sends a laid car aside, away from whoever pushed it. */
   push(id: number, x: number, z: number, quietly = false) {
     const o = this.cars.get(id)
     if (!o) return
-    this.cars.delete(id)
+    this.cars.delete(id); this.off.set(id, { o, x: o.position.x, z: o.position.z, a: o.rotation.y })
     if (quietly) { o.visible = false; return }
     const dx = o.position.x - x, dz = o.position.z - z, l = Math.hypot(dx, dz) || 1
     this.flying.push({ o, x: o.position.x, z: o.position.z, dx: (dx / l) * 4.5, dz: (dz / l) * 4.5, spin: Math.random() < 0.5 ? 1.4 : -1.4, a: o.rotation.y, t: 0 })
+  }
+  /** Puts it back where it stood. */
+  back(id: number) {
+    const was = this.off.get(id)
+    if (!was) return
+    const { o, x, z, a } = was
+    this.off.delete(id); this.cars.set(id, o); this.flying = this.flying.filter(f => f.o !== o)
+    o.visible = true; o.position.set(x, heightAt(x, z), z); o.rotation.y = a
   }
   update(dt: number) {
     for (const f of this.flying) { f.t = Math.min(1, f.t + dt / 0.8); const out = 1 - (1 - f.t) ** 3, x = f.x + f.dx * out, z = f.z + f.dz * out; f.o.position.set(x, heightAt(x, z) + Math.sin(f.t * Math.PI) * 0.6, z); f.o.rotation.y = f.a + f.spin * out }
