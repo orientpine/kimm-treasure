@@ -398,7 +398,9 @@ const startDuel = (d: Duel, m: Extract<Hear, { t: 'plan' }>) => {
   // back on a line that broke: the race here never stopped
   if (d.mirror && d.go === m.go) { const news = m.plan.gone.filter(id => !d.mirror!.arena.track.laid!.gone.has(id)); d.mirror.gone(m.plan.gone); aside(news); return }
   lapped = -1
-  const me = m.riders.find(r => r.id === d.you), name = (id: number) => d.list.find(p => p.id === id)?.nick ?? ''
+  const me = m.riders.find(r => r.id === d.you), name = (id: number) => d.list.find(p => p.id === id)?.nick ?? '',
+    // the number a friend has in the room stands over their machine as well
+    seated = (id: number) => `${d.list.findIndex(p => p.id === id) + 1} ${name(id)}`
   if (!me) return
   motor?.wake()
   if (practice) stopTeaching()
@@ -409,7 +411,7 @@ const startDuel = (d: Duel, m: Extract<Hear, { t: 'plan' }>) => {
   for (const id of m.plan.gone) if (id >= FIRST) blocks.push(id, 0, 0, true)
   mine.remove(scene); race = new Race(name(d.you), me.kind); mine = new Avatar(race, scene); feel = feelOf(me.kind)
   ways = new Ways(2, 1 / feel.grass, feel.ram, course)
-  rivals = m.riders.filter(r => r !== me).map(r => { const q = new Race(name(r.id), r.kind); return { id: r.id, race: q, avatar: new Avatar(q, scene, false, true) } })
+  rivals = m.riders.filter(r => r !== me).map(r => { const q = new Race(seated(r.id), r.kind); return { id: r.id, race: q, avatar: new Avatar(q, scene, false, true) } })
   if (!history.state?.race) history.pushState({ race: true }, '')
   ticket = null; tape = []; waiting = LIGHTS; running = true; over = false; lost = 0; owed = 0; goAt = d.line.local(m.go)
   place(d, d.mirror, 0); camA = race.k.a; camY = race.k.y
