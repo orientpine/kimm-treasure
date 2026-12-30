@@ -21,10 +21,11 @@ const darkness = () => {
 }
 
 const label = (text: string) => {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 56
-  const g = c.getContext('2d')!; g.font = `800 32px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 7; g.lineJoin = 'round'
-  g.strokeStyle = 'rgba(8,16,32,.75)'; g.strokeText(text, 128, 29); g.fillStyle = '#fff'; g.fillText(text, 128, 29)
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthWrite: false })); s.scale.set(2.7, 0.59, 1)
+  const c = document.createElement('canvas'), g = c.getContext('2d')!, font = `800 32px ${FONT}`; g.font = font
+  const w = Math.max(256, Math.ceil(g.measureText(text).width) + 16); c.width = w; c.height = 56
+  g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 7; g.lineJoin = 'round'
+  g.strokeStyle = 'rgba(8,16,32,.75)'; g.strokeText(text, w / 2, 29); g.fillStyle = '#fff'; g.fillText(text, w / 2, 29)
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthWrite: false })); s.scale.set(2.7 * w / 256, 0.59, 1)
   return s
 }
 
