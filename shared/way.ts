@@ -7,6 +7,9 @@ const X0 = -300, Z0 = -372, WIDE = 600, TALL = 624
 const MOVES: Pt[] = []
 for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if ((i || j) && !(i % 2 === 0 && j % 2 === 0)) MOVES.push([i, j])
 
+/** Per size of cell, which cells lie inside a building: slow to find and the same for every machine. */
+const indoors = new Map<number, Uint8Array>()
+
 /** Quickest ways to each stop from anywhere, for the arrow on the screen and for driving by computer. It decides nothing about a race. */
 export class Ways {
   readonly nx: number; readonly nz: number
@@ -17,7 +20,22 @@ export class Ways {
   constructor(readonly cell: number, soft: number, private ram = false) {
     this.nx = Math.ceil(WIDE / cell); this.nz = Math.ceil(TALL / cell)
     this.cost = new Float32Array(this.nx * this.nz)
-    for (let i = 0; i < this.nx; i++) for (let j = 0; j < this.nz; j++) { const [x, z] = this.spot(i * this.nz + j), free = room(x, z, 3, ram); this.cost[i * this.nz + j] = free < 1.25 || campus.buildings.some(b => inPoly(x, z, b.poly)) ? Infinity : (paved(x, z) ? 1 : soft) * (free < 2 ? 1.5 : free < 3 ? 1.1 : 1) }
+    const inside = this.inside()
+    for (let i = 0; i < this.nx; i++) for (let j = 0; j < this.nz; j++) { const [x, z] = this.spot(i * this.nz + j), free = room(x, z, 3, ram); this.cost[i * this.nz + j] = free < 1.25 || inside[i * this.nz + j] ? Infinity : (paved(x, z) ? 1 : soft) * (free < 2 ? 1.5 : free < 3 ? 1.1 : 1) }
+  }
+  private inside() {
+    const known = indoors.get(this.cell)
+    if (known) return known
+    const out = new Uint8Array(this.nx * this.nz)
+    for (const { poly } of campus.buildings) {
+      const xs = poly.map(p => p[0]), zs = poly.map(p => p[1])
+      // a cell further out on each side, so that rounding cannot leave one out
+      const i0 = Math.max(0, Math.floor((Math.min(...xs) - X0) / this.cell) - 1), i1 = Math.min(this.nx - 1, Math.ceil((Math.max(...xs) - X0) / this.cell) + 1)
+      const j0 = Math.max(0, Math.floor((Math.min(...zs) - Z0) / this.cell) - 1), j1 = Math.min(this.nz - 1, Math.ceil((Math.max(...zs) - Z0) / this.cell) + 1)
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = i * this.nz + j; if (!out[c] && inPoly(...this.spot(c), poly)) out[c] = 1 }
+    }
+    indoors.set(this.cell, out)
+    return out
   }
   /** Per cell: metres of road that getting to a stop is worth. Worked out when first asked for, or ahead of time by asking. */
   far(stop: number) { return (this.known[stop] ??= this.flood(stop)) }
