@@ -50,6 +50,7 @@ export class Game {
     switch (m?.t) {
       case 'boards': return { t: 'boards', ...this.standing() }
       case 'join': return this.join(m)
+      case 'link': return this.link(m)
       case 'start': return this.start(m)
       case 'go': if (typeof m.run === 'string' && Number.isFinite(m.ago) && m.ago <= MAX_AGO_MS && !this.closed) this.store.go(m.run, this.now() - Math.max(0, m.ago), this.now()); return { t: 'ok' }
       case 'finish': return this.finish(m)
@@ -62,9 +63,15 @@ export class Game {
     const name = cleanNick(m.nick)
     if (!name.ok) return nope(name.why)
     const who = this.store.enter(name.nick, typeof m.token === 'string' ? m.token : '', this.now())
-    if (!who) return nope('이미 누가 쓰는 닉네임이에요.')
+    if (!who) return nope('이미 누가 쓰는 닉네임이에요. 내 것이면 아래 이어 쓰기에 확인 코드를 넣어 주세요.')
     this.boards = this.store.boards()
     return { t: 'welcome', nick: name.nick, token: who.token, code: who.code, best: this.store.best(who.pid), next: this.closed ? [] : this.judge.modes.map(mode => this.issue(who.pid, mode)), ...this.standing() }
+  }
+
+  private link(m: Extract<Ask, { t: 'link' }>): Answer {
+    if (typeof m.code !== 'string' || m.code.length > 20 || typeof m.token !== 'string' || !/^[\w-]{24}$/.test(m.token)) return nope('확인 코드 8글자를 적어 주세요.')
+    const p = this.store.link(m.code, m.token)
+    return p ? this.join({ t: 'join', nick: p.nick, token: m.token }) : nope('그 확인 코드를 쓰는 사람이 없어요.')
   }
 
   private issue(pid: string, mode: string): Ticket {

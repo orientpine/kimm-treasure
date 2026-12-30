@@ -1,27 +1,29 @@
 import { FEEL, spawn, step, TICK, type Input } from './kart'
 import { digest } from './rules'
-import { tracks, type Track } from './tracks'
+import { campus } from './campus'
+import { START, STOPS } from './course'
+import sheet from './paved.json'
 
 /** Raise when kart.ts moves differently for the same input: older pages must not mix with a newer server. */
-const PHYSICS = 1
+const PHYSICS = 8
 /** Names the exact rules of driving. A tape only means something together with them. */
-export const RULES = digest(PHYSICS + JSON.stringify(FEEL) + JSON.stringify(tracks.map(t => [t.laps, t.ramps, t.line])))
+export const RULES = digest(PHYSICS + JSON.stringify([FEEL, START, STOPS, campus, sheet.runs]))
 
 /** What was pressed, tick by tick, as run lengths: count, then steering and buttons in two signs. */
 export const writeTape = (tape: Input[]) => {
   let out = '', last = '', n = 0
-  for (const i of tape) { const k = (i.steer + 15).toString(36) + (Number(i.drift) | (Number(i.brake) << 1)); if (k === last) n++; else { if (n) out += n.toString(36) + '.' + last + ','; last = k; n = 1 } }
+  for (const i of tape) { const k = (i.steer + 15).toString(36) + (Number(i.drift) | (Number(i.fire) << 1) | (Number(i.back) << 2) | ((i.gas + 1) << 3)).toString(36); if (k === last) n++; else { if (n) out += n.toString(36) + '.' + last + ','; last = k; n = 1 } }
   return n ? out + n.toString(36) + '.' + last : out
 }
 /** Null when it is not a tape or longer than most ticks. */
 export const readTape = (text: string, most: number): Input[] | null => {
   const out: Input[] = []
   for (const part of text.split(',')) {
-    const m = /^([0-9a-z]{1,4})\.([0-9a-u])([0-3])$/.exec(part)
+    const m = /^([0-9a-z]{1,4})\.([0-9a-u])([0-9a-n])$/.exec(part)
     if (!m) return null
-    const n = parseInt(m[1], 36), steer = parseInt(m[2], 36) - 15, b = Number(m[3])
+    const n = parseInt(m[1], 36), steer = parseInt(m[2], 36) - 15, b = parseInt(m[3], 36)
     if (!n || out.length + n > most) return null
-    for (let i = 0; i < n; i++) out.push({ steer, drift: !!(b & 1), brake: !!(b & 2), use: false })
+    for (let i = 0; i < n; i++) out.push({ steer, gas: (b >> 3) - 1, drift: !!(b & 1), fire: !!(b & 2), back: !!(b & 4) })
   }
   return out
 }
@@ -30,9 +32,9 @@ export const msOf = (ticks: number) => Math.round(ticks * TICK * 1000)
 /** Ticks between two points of a ghost's path. */
 export const PACE = 6
 /** Where a run went, for drawing it as a ghost. What was pressed cannot be read back from this. */
-export const pathOf = (t: Track, tape: Input[]) => {
-  const k = spawn(t, 0), out: string[] = []
-  tape.forEach((i, n) => { if (n % PACE === 0) out.push([k.x * 20, k.y * 20, k.z * 20, k.a * 100, k.drift + 1 + (k.boost > 0 ? 3 : 0)].map(v => Math.round(v).toString(36)).join(' ')); step(t, FEEL, k, i) })
+export const pathOf = (tape: Input[]) => {
+  const k = spawn(), out: string[] = []
+  tape.forEach((i, n) => { if (n % PACE === 0) out.push([k.x * 20, k.y * 20, k.z * 20, k.a * 100, k.drift + 1 + (k.boost > 0 ? 3 : 0)].map(v => Math.round(v).toString(36)).join(' ')); step(FEEL, k, i) })
   return out.join(',')
 }
 export type Spot = { x: number; y: number; z: number; a: number; drift: number; boost: boolean }
@@ -46,7 +48,7 @@ export const movesOf = (text: string) => {
   for (let i = 2; i < p.length; i++) { let h = 2166136261; for (const c of `${p[i - 2]} ${p[i - 1]} ${p[i]}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 15; all.add(Math.imul(h, 2246822519) >>> 0) }
   return Uint32Array.from(all).sort().slice(0, PRINTS)
 }
-/** Two people never share many of these; a copy shares most, wherever it was nudged or shifted. */
+/** Two people share up to a quarter of these on the same road; a copy shares most, wherever it was nudged or shifted. */
 export const sameHand = (a: Uint32Array, b: Uint32Array) => {
   // beyond the last print of a cut-off run nothing is known about it
   const end = Math.min(a.length < PRINTS ? Infinity : a[a.length - 1], b.length < PRINTS ? Infinity : b[b.length - 1])
@@ -55,12 +57,12 @@ export const sameHand = (a: Uint32Array, b: Uint32Array) => {
   while (i < a.length && a[i] <= end) i++
   while (j < b.length && b[j] <= end) j++
   const few = Math.min(i, j)
-  return few > 8 && same > few * 0.3
+  return few > 8 && same > few * 0.45
 }
 
 /** Drives a tape again. Ticks to the finish, or null when it never gets there. */
-export const rerun = (t: Track, tape: Input[]) => {
-  const k = spawn(t, 0)
-  for (let i = 0; i < tape.length; i++) { step(t, FEEL, k, tape[i]); if (k.lap >= t.laps) return i + 1 }
+export const rerun = (tape: Input[]) => {
+  const k = spawn()
+  for (let i = 0; i < tape.length; i++) { step(FEEL, k, tape[i]); if (k.lap >= STOPS.length) return i + 1 }
   return null
 }

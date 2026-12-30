@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { heightAt } from '../shared/campus'
-import { onCourse } from '../shared/course-clear'
 import { buildCampus } from './buildings'
 import { grassMask, paint, terrain, type Textures } from './ground'
 import { props } from './props'
@@ -74,7 +73,7 @@ export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) =
   scene.add(new THREE.HemisphereLight(0xcfdcec, 0x857d63, 1.25))
   scene.backgroundRotation.y = scene.environmentRotation.y = SKY_TURN
 
-  const trees = forest(tex, foliage), grass = lawn((mow => (x: number, z: number) => (onCourse.at(x, z) ? 0 : mow(x, z)))(grassMask(mask.image))), things = props(tex)
+  const trees = forest(tex, foliage), grass = lawn(grassMask(mask.image)), things = props(tex)
   scene.add(terrain(tex, mask), paint(), buildCampus(tex, hdr, SKY_TURN), trees.group, grass.mesh, things.group)
 
   /** Moves the shadow and the nearby greenery along with whoever is being watched; yaw is where the camera looks. */

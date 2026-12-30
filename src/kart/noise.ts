@@ -31,7 +31,7 @@ export class Motor {
     set(this.lid.frequency, 380 + pace * 900 + (boosting ? 900 : 0)); set(this.humGain.gain, on * (0.055 + pace * 0.03))
     set(this.skid.gain, on * (drifting && !flying ? 0.1 : 0), 0.04); set(this.wind.gain, on * pace * pace * 0.05); set(this.roar.gain, on * (boosting ? 0.3 : 0), 0.05)
   }
-  /** A light beat made of three waves; quicker in the last lap. bar counts eighth notes. */
+  /** A light beat made of three waves; quicker on the way to the finish. bar counts eighth notes. */
   private beat = 0; private next = 0
   play(hurry: boolean) {
     const t = this.ctx.currentTime, eighth = hurry ? 0.19 : 0.22
@@ -55,6 +55,10 @@ export class Motor {
   }
   count(go: boolean) { this.blip(go ? 990 : 495, go ? 990 : 495, go ? 0.55 : 0.18, 0.12, 'square') }
   charge(l: number) { this.blip(520 + l * 180, 780 + l * 260, 0.12, 0.09, 'square') }
+  /** The gauge has turned into a booster. */
+  ready() { [740, 988, 1480].forEach((f, i) => this.blip(f, f * 1.01, 0.13, 0.09, 'triangle', i * 0.06)) }
+  /** The short burst after a drift. */
+  puff() { this.blip(240, 860, 0.2, 0.12, 'sawtooth'); this.blip(1500, 600, 0.1, 0.05, 'square') }
   launch(l: number) { this.blip(180, 900 + l * 300, 0.35, 0.14, 'sawtooth') }
   hop() { this.blip(210, 330, 0.09, 0.08, 'triangle') }
   bump(v: number) { this.blip(130, 45, 0.18, Math.min(0.4, 0.08 + v * 0.02), 'triangle') }

@@ -1,7 +1,7 @@
 import { MAX_RUN_MS } from '../shared/rules'
 import { TICK } from '../shared/kart'
 import { movesOf, msOf, pathOf, readTape, rerun, RULES, sameHand } from '../shared/tape'
-import { track, tracks } from '../shared/tracks'
+import { COURSE } from '../shared/course'
 import type { Judge } from './game'
 import type { Kept, Ticket } from './store'
 
@@ -9,29 +9,33 @@ const MOST = MAX_RUN_MS / 1000 / TICK
 
 /** Time trials: judged by driving the same course again with the same buttons. */
 export class Laps implements Judge {
-  readonly modes = tracks.map(t => t.id)
+  readonly modes = [COURSE.id]
   readonly map = RULES
   readonly key = RULES
   hidden() { return {} }
   private paths = new Map<string, string>()
-  ghost(mode: string, run: string, trace: string) {
+  ghost(_mode: string, run: string, trace: string) {
     let p = this.paths.get(run)
     if (this.paths.size > 200) this.paths.clear()
-    if (p === undefined) this.paths.set(run, p = pathOf(track(mode), readTape(trace, MOST)!))
+    if (p === undefined) this.paths.set(run, p = pathOf(readTape(trace, MOST)!))
     return p
   }
   /** Reading a stored tape is the slow part, and live races share this process, so what was read once is kept. */
   private read = new Map<string, Uint32Array>()
   copied(trace: string, others: Kept[]) {
     const mine = movesOf(trace)
-    if (this.read.size > 4000) this.read.clear()
-    return others.some(o => { let m = this.read.get(o.run); if (!m) this.read.set(o.run, m = movesOf(o.trace())); return sameHand(mine, m) })
+    const found = others.some(o => { let m = this.read.get(o.run); if (!m) this.read.set(o.run, m = movesOf(o.trace())); return sameHand(mine, m) })
+    for (const old of this.read.keys()) { if (this.read.size <= 4000) break; this.read.delete(old) }
+    return found
   }
-  check(t: Ticket, trace: string, longest: number) {
+  check(_t: Ticket, trace: string, longest: number) {
     const tape = readTape(trace, MOST)
     if (!tape) return '기록을 읽을 수 없어요.'
-    const ticks = rerun(track(t.mode), tape)
+    const late = '시간이 맞지 않아 기록으로 넣지 못했어요.'
+    // an honest tape ends at the finish, so one that is too long need not be driven at all
+    if (msOf(tape.length) > longest) return late
+    const ticks = rerun(tape)
     if (!ticks) return '끝까지 달린 기록이 아니에요.'
-    return msOf(ticks) > longest ? '시간이 맞지 않아 기록으로 넣지 못했어요.' : { ms: msOf(ticks), score: 0, found: 0 }
+    return msOf(ticks) > longest ? late : { ms: msOf(ticks), score: 0, found: 0 }
   }
 }

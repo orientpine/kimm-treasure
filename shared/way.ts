@@ -1,0 +1,87 @@
+import type { Pt } from './campus'
+import { STOPS } from './course'
+import { paved, room } from './land'
+
+const X0 = -300, Z0 = -372, WIDE = 600, TALL = 624
+/** Steps to the cells round one, up to a knight's move, so that ways are not all at 45 degrees. */
+const MOVES: Pt[] = []
+for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if ((i || j) && !(i % 2 === 0 && j % 2 === 0)) MOVES.push([i, j])
+
+/** Quickest ways to each stop from anywhere, for the arrow on the screen and for driving by computer. It decides nothing about a race. */
+export class Ways {
+  readonly nx: number; readonly nz: number
+  private known: Float32Array[] = []
+  private cost: Float32Array
+
+  /** soft: how many metres of road a metre of grass is worth. */
+  constructor(readonly cell: number, soft: number) {
+    this.nx = Math.ceil(WIDE / cell); this.nz = Math.ceil(TALL / cell)
+    this.cost = new Float32Array(this.nx * this.nz)
+    for (let i = 0; i < this.nx; i++) for (let j = 0; j < this.nz; j++) { const [x, z] = this.spot(i * this.nz + j), free = room(x, z, 3); this.cost[i * this.nz + j] = free < 1.25 ? Infinity : (paved(x, z) ? 1 : soft) * (free < 2 ? 1.5 : free < 3 ? 1.1 : 1) }
+  }
+  /** Per cell: metres of road that getting to a stop is worth. Worked out when first asked for, or ahead of time by asking. */
+  far(stop: number) { return (this.known[stop] ??= this.flood(stop)) }
+  private spot(c: number): Pt { return [X0 + (Math.floor(c / this.nz) + 0.5) * this.cell, Z0 + ((c % this.nz) + 0.5) * this.cell] }
+  private at(x: number, z: number) { const i = Math.max(0, Math.min(this.nx - 1, Math.floor((x - X0) / this.cell))), j = Math.max(0, Math.min(this.nz - 1, Math.floor((z - Z0) / this.cell))); return i * this.nz + j }
+  /** The open cell a spot belongs to, or one beside it when that one is taken. */
+  private open(x: number, z: number, far: Float32Array) {
+    const c = this.at(x, z)
+    if (far[c] < Infinity) return c
+    let best = c, least = Infinity
+    for (const [i, j] of MOVES) { const n = this.at(x + i * this.cell, z + j * this.cell); if (far[n] < least) { least = far[n]; best = n } }
+    return best
+  }
+
+  private flood(stop: number) {
+    const far = new Float32Array(this.nx * this.nz).fill(Infinity), { at, r } = STOPS[stop], heap: [number, number][] = []
+    const push = (d: number, c: number) => { let i = heap.push([d, c]) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= d) break; heap[i] = heap[p]; i = p } heap[i] = [d, c] }
+    const pop = () => { const top = heap[0], last = heap.pop()!; if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= last[0]) break; heap[i] = heap[c]; i = c } heap[i] = last } return top }
+    for (let c = 0; c < far.length; c++) { const [x, z] = this.spot(c), d = Math.hypot(x - at[0], z - at[1]); if (d < r - 2 && this.cost[c] < Infinity) { far[c] = d * 0.01; push(far[c], c) } }
+    while (heap.length) {
+      const [d, c] = pop(), i = Math.floor(c / this.nz), j = c % this.nz
+      if (d > far[c]) continue
+      for (const [di, dj] of MOVES) {
+        const x = i + di, z = j + dj, n = x * this.nz + z
+        if (x < 0 || z < 0 || x >= this.nx || z >= this.nz || this.cost[n] === Infinity) continue
+        // a knight's move must not slip through a wall between its two cells
+        if (Math.abs(di) + Math.abs(dj) === 3 && this.cost[(i + Math.trunc(di / 2)) * this.nz + j + Math.trunc(dj / 2)] === Infinity) continue
+        // rounded as it is stored, or the same way would seem shorter each time it is found
+        const e = Math.fround(d + Math.hypot(di, dj) * this.cell * (this.cost[c] + this.cost[n]) * 0.5)
+        if (e < far[n]) { far[n] = e; push(e, n) }
+      }
+    }
+    return far
+  }
+
+  /** What is still to come, in metres of road, for someone on the way to a stop. */
+  left(x: number, z: number, stop: number) {
+    if (stop >= STOPS.length) return 0
+    let sum = this.far(stop)[this.open(x, z, this.far(stop))]
+    for (let i = stop + 1; i < STOPS.length; i++) sum += this.far(i)[this.at(...STOPS[i - 1].at)]
+    return sum
+  }
+  /** Metres of road to the next stop. */
+  next(x: number, z: number, stop: number) { return stop < STOPS.length ? this.far(stop)[this.open(x, z, this.far(stop))] : 0 }
+
+  /** Spots along the quickest way from here, on through the stops, for about that many metres. */
+  path(x: number, z: number, stop: number, metres: number): Pt[] {
+    const out: Pt[] = [[x, z]]
+    if (stop >= STOPS.length) return out
+    let c = this.open(x, z, this.far(stop)), gone = 0
+    while (gone < metres) {
+      const far = this.far(stop), i = Math.floor(c / this.nz), j = c % this.nz
+      if (far[c] < 0.2) { if (++stop >= STOPS.length) break; continue }
+      let best = c, least = Infinity
+      for (const [di, dj] of MOVES) { const p = i + di, q = j + dj, n = p * this.nz + q; if (p < 0 || q < 0 || p >= this.nx || q >= this.nz || far[n] === Infinity) continue; if (Math.abs(di) + Math.abs(dj) === 3 && this.cost[(i + Math.trunc(di / 2)) * this.nz + j + Math.trunc(dj / 2)] === Infinity) continue; const v = far[n] + Math.hypot(di, dj) * this.cell * (this.cost[c] + this.cost[n]) * 0.5; if (v < least) { least = v; best = n } }
+      if (best === c || least === Infinity) break
+      const p = this.spot(best), l = out[out.length - 1]
+      gone += Math.hypot(p[0] - l[0], p[1] - l[1]); out.push(p); c = best
+    }
+    return out
+  }
+}
+/** The spot that lies so many metres along a path, between its points. */
+export const along = (p: Pt[], metres: number): Pt => {
+  for (let i = 1; i < p.length; i++) { const l = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (metres <= l) { const f = metres / l; return [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * f, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * f] } metres -= l }
+  return p[p.length - 1]
+}
