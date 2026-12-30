@@ -1,0 +1,44 @@
+import { afterAll, beforeEach, expect, test } from 'bun:test'
+import type { WebGLRenderer } from 'three'
+import { cleanLoad } from '../server/loads'
+
+const box = new Map<string, string>(), names = ['matchMedia', 'devicePixelRatio', 'requestAnimationFrame', 'document', 'location', 'localStorage'] as const, was = names.map(n => Object.getOwnPropertyDescriptor(globalThis, n))
+Object.assign(globalThis, { matchMedia: () => ({ matches: true }), devicePixelRatio: 3, requestAnimationFrame: () => 0, document: { hidden: false }, location: { hostname: '127.0.0.1', origin: '', search: '' }, localStorage: { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => box.set(k, v) } })
+const { Governor } = await import('../src/quality')
+afterAll(() => names.forEach((n, i) => (was[i] ? Object.defineProperty(globalThis, n, was[i]) : Reflect.deleteProperty(globalThis, n))))
+beforeEach(() => box.clear())
+const make = () => { let ratio = 0; const g = new Governor({ setPixelRatio: (r: number) => { ratio = r } } as unknown as WebGLRenderer); return { g, ratio: () => ratio, run: (...fps: number[]) => fps.forEach(f => g.second(f)) } }
+
+test('a phone that keeps up is left alone, and one slow second changes nothing', () => {
+  const { g, ratio, run } = make()
+  run(60, 59, 44, 60, 60, 58)
+  expect([g.level, g.half, ratio()]).toEqual([0, false, 1.5])
+})
+
+test('a phone that wavers gets fewer pixels, and only when nothing helps a steady 30', () => {
+  const { g, ratio, run } = make()
+  run(45, 45)
+  expect([g.level, g.half]).toEqual([1, false])
+  expect(ratio()).toBeLessThan(1.4)
+  run(...Array(8).fill(44))
+  expect([g.level, g.half]).toEqual([5, false])
+  run(44, 44)
+  expect(g.half).toBe(true)
+  // now 30 is what it aims for, and it is content
+  run(30, 30, 30, 30)
+  expect(g.level).toBe(5)
+})
+
+test('a screen that shows 30 a second whatever is drawn keeps its sharp picture', () => {
+  const { g, ratio, run } = make()
+  run(...Array(12).fill(30))
+  expect([g.hz, g.level, g.half, ratio()]).toEqual([30, 0, false, 1.5])
+})
+
+test('only the numbers asked for are kept of a report', () => {
+  const l = cleanLoad({ ms: 16.7, frames: 'many', nick: '누구', bins: [1, 2, 'x'], late: [{ ms: 40, what: 'move+stop' }, { ms: 50, what: '<b>누구</b>' }, null] })
+  expect(l).toMatchObject({ ms: 16.7, frames: 0, bins: [1, 2, 0] })
+  expect(l.late.map(h => h.what)).toEqual(['move+stop', '', ''])
+  expect(JSON.stringify(l)).not.toContain('누구')
+  expect(cleanLoad('x').late).toEqual([])
+})

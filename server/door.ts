@@ -16,7 +16,8 @@ export type Asker = { from: string; asked: number; quiet?: Timer }
 /** Lets people ask the game one question per connection, and nobody too many. */
 export class Door {
   private buckets = new Map<string, { left: number; at: number }>()
-  constructor(private game: Game) {
+  /** heard: takes reports about how smoothly the trial runs; without it they are let go. */
+  constructor(private game: Game, private heard?: (load: unknown) => void) {
     setInterval(() => { for (const [k, b] of this.buckets) if (Date.now() - b.at > 400_000) this.buckets.delete(k) }, 60_000)
   }
   allow(who: string, burst = BURST, perSecond = PER_SECOND) {
@@ -37,6 +38,7 @@ export class Door {
     if (++ws.data.asked > 1) return ws.close(1008, 'one question')
     let ask: Ask
     try { ask = JSON.parse(String(raw)) } catch { return ws.close(1007, 'json') }
+    if (ask?.t === 'perf') { if (this.allow(`perf ${ws.data.from}`, 60, 0.5)) this.heard?.(ask.load); ws.send('{"t":"ok"}'); return ws.close(1000) }
     let answer: Answer
     // one strange question must not cost everyone else the server
     try { answer = (ask?.t === 'join' || ask?.t === 'link') && !this.mayJoin(ws.data.from) ? { t: 'nope', why: '들어오는 사람이 너무 많아요. 1분 뒤 다시 눌러 주세요.' } : this.game.answer(ask) } catch (e) { console.error('question failed', String((e as Error)?.stack ?? e).slice(0, 600)); return ws.close(1011, 'error') }

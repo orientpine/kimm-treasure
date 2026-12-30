@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
-import { heightAt } from '../shared/campus'
+import { campus, heightAt } from '../shared/campus'
 import { buildCampus } from './buildings'
 import { grassMask, paint, terrain, type Textures } from './ground'
 import { props } from './props'
 import { Governor, quality, settings } from './quality'
 import { Pictures } from './textures'
+import { cut } from './tiles'
 import { forest, lawn } from './trees'
 
 export const SUN = new THREE.Vector3(-0.52, 0.72, 0.46).normalize()
@@ -38,7 +39,7 @@ export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) =
   const sc = sun.shadow.camera
   sc.left = sc.bottom = -settings.reach; sc.right = sc.top = settings.reach; sc.near = 1; sc.far = 420
   sun.shadow.bias = -0.0004
-  sun.shadow.normalBias = 0.06
+  sun.shadow.normalBias = settings.still ? 0.2 : 0.06
   scene.add(sun, sun.target)
 
   const manager = new THREE.LoadingManager(), governor = new Governor(renderer), loader = new THREE.TextureLoader(manager)
@@ -74,22 +75,54 @@ export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) =
   scene.backgroundRotation.y = scene.environmentRotation.y = SKY_TURN
 
   const trees = forest(tex, foliage), grass = lawn(grassMask(mask.image)), things = props(tex)
-  scene.add(terrain(tex, mask), paint(), buildCampus(tex, hdr, SKY_TURN), trees.group, grass.mesh, things.group)
+  const fixed = new THREE.Group()
+  fixed.add(terrain(tex, mask), paint(), buildCampus(tex, hdr, SKY_TURN), things.group)
+  const tiles = cut(fixed)
+  scene.add(fixed, trees.group, grass.mesh)
 
-  /** Moves the shadow and the nearby greenery along with whoever is being watched; yaw is where the camera looks. */
+  /** Moves the shadow and the nearby greenery along with whoever is being watched; yaw is where the camera looks. True when that took more than a glance. */
+  let seenX = Infinity, seenZ = Infinity
   const attend = (x: number, z: number, yaw: number) => {
+    const moved = Math.hypot(x - seenX, z - seenZ) > 8
+    if (moved) { seenX = x; seenZ = z; for (const t of tiles) t.mesh.visible = Math.hypot(t.x - x, t.z - z) - t.r < t.far }
     trees.update(x, z)
     grass.update(cam.position.x - Math.sin(yaw) * 6, cam.position.z - Math.cos(yaw) * 6)
+    if (settings.still) return moved
     const texel = (settings.reach * 2) / settings.shadow, ahead = settings.reach * 0.35
     const sx = Math.round((x - Math.sin(yaw) * ahead) / texel) * texel, sz = Math.round((z - Math.cos(yaw) * ahead) / texel) * texel
     sun.target.position.set(sx, heightAt(sx, sz), sz)
     sun.position.copy(SUN).multiplyScalar(200).add(sun.target.position)
+    return moved
   }
   /** Shaders are built before the page opens; a lost graphics context must not leave the player waiting for it. */
   const ready = async () => {
     sun.position.copy(SUN)
+    if (settings.still) frame()
     await Promise.race([renderer.compileAsync(scene, cam), new Promise(r => setTimeout(r, 4000))])
     await pictures.ready().catch(failed)
+    trees.picture(renderer)
+    // everything is drawn once into a single pixel, so that nothing has to travel to the graphics card in the middle of a race
+    const hidden: THREE.Object3D[] = [], culled: THREE.Object3D[] = [], all = settings.still ? trees.casters() : null
+    if (all) scene.add(all)
+    scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true } if (o.frustumCulled) { culled.push(o); o.frustumCulled = false } })
+    if (settings.still) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true }
+    renderer.setScissorTest(true); renderer.setScissor(0, 0, 1, 1)
+    renderer.render(scene, cam)
+    renderer.setScissorTest(false)
+    for (const o of hidden) o.visible = false
+    for (const o of culled) o.frustumCulled = true
+    if (all) { scene.remove(all); all.traverse(o => { if (o instanceof THREE.InstancedMesh) o.dispose() }) }
+  }
+  /** Points the one shadow picture at the whole campus, as tightly as its outline allows. */
+  const frame = () => {
+    const xs = campus.bound.map(p => p[0]), zs = campus.bound.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs)
+    sun.target.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2)
+    sun.position.copy(SUN).multiplyScalar(700).add(sun.target.position)
+    sc.position.copy(sun.position); sc.lookAt(sun.target.position); sc.updateMatrixWorld()
+    const inv = sc.matrixWorld.clone().invert(), v = new THREE.Vector3(), box = new THREE.Box3()
+    for (const [x, z] of campus.bound) for (const h of [-5, 45]) box.expandByPoint(v.set(x, h, z).applyMatrix4(inv))
+    sc.left = box.min.x; sc.right = box.max.x; sc.bottom = box.min.y; sc.top = box.max.y; sc.near = 1; sc.far = 1500
+    sc.updateProjectionMatrix()
   }
   return { renderer, scene, cam, governor, tex, piers: things.piers, extra, attend, ready, sharpen: (calm: () => boolean) => pictures.sharpen(['asphalt_c', 'tile_c', 'foliage', 'grass_c', 'sky'], calm) }
 }

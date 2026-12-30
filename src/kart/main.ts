@@ -17,6 +17,7 @@ import { Controls } from './controls'
 import { LOOK } from './look'
 import { Chart } from './chart'
 import { Motor } from './noise'
+import { Perf } from './perf'
 import { Records } from './records'
 import { MARK, stops } from './stops'
 import { Marks, Sparkle } from './sparkle'
@@ -38,6 +39,8 @@ document.documentElement.style.setProperty('--mark', MARK)
 const rings = stops(time), ways = new Ways(2, 1 / FEEL.grass)
 scene.add(rings.group, sparkle.points, marks.mesh)
 
+const perf = __LAB__ ? new Perf(renderer, () => ({ level: governor.level, hz: governor.hz, half: Number(governor.half) }), query.has('perf')) : null
+if (__LAB__) setInterval(() => { if (running && waiting === 0) perf?.send() }, 20_000)
 const streaks = $<HTMLCanvasElement>('streaks'), ink = streaks.getContext('2d')!, chart = new Chart($<HTMLCanvasElement>('chart'))
 const resize = () => {
   renderer.setSize(innerWidth, innerHeight, false)
@@ -137,10 +140,10 @@ const practise = (then: () => void) => {
   $('menu').hidden = true; $('hud').hidden = $('back').hidden = $('teach').hidden = $('skip').hidden = false; $('fire').hidden = $('touch').hidden = !quality.phone
   document.body.classList.add('practice'); after = then; teach(0)
 }
-const quit = () => { if (lesson >= 0) stopTeaching(); goAt = 0; running = false; over = false; ticket = null; motor?.quiet(); $('big').textContent = ''; $('teach').hidden = $('hud').hidden = $('touch').hidden = $('quit').hidden = $('back').hidden = $('fire').hidden = true; $('menu').hidden = false; $('again').hidden = !saved('knows3', ''); $('note').className = ''; setup() }
+const quit = () => { perf?.send(); if (lesson >= 0) stopTeaching(); goAt = 0; running = false; over = false; ticket = null; motor?.quiet(); $('big').textContent = ''; $('teach').hidden = $('hud').hidden = $('touch').hidden = $('quit').hidden = $('back').hidden = $('fire').hidden = true; $('menu').hidden = false; $('again').hidden = !saved('knows3', ''); $('note').className = ''; setup() }
 
 const finish = () => {
-  over = true; motor?.win(); $('quit').hidden = $('back').hidden = true; party = 150
+  perf?.send(); over = true; motor?.win(); $('quit').hidden = $('back').hidden = true; party = 150
   const t = race.done, old = Number(saved(own('best'), '0')), record = !old || t < old, sending = ticket !== null, ahead = ghost && !ghost.race.done
   $('big').textContent = ahead ? '이겼다!' : '완주!'
   if (record) { save(own('best'), String(t)); save(own('tape'), writeTape(tape)) }
@@ -181,6 +184,8 @@ const tick = (at: number) => {
   if (k.hit > 3) { motor?.bump(k.hit); shake = Math.max(shake, Math.min(1, k.hit / 14)); buzz(30); burst(k.x, k.y + 0.3, k.z, 9, [1, 0.75, 0.3], 0.12) }
   if (k.land > 4) { motor?.land(k.land); shake = Math.max(shake, k.land / 26); burst(k.x, k.y + 0.2, k.z, 8, [0.62, 0.57, 0.48], 0.6) }
   if (k.land > 4) mine.squash = Math.min(1, k.land / 12)
+  if (k.lap > lap) perf?.mark('stop')
+  if (k.spark) perf?.mark('boost')
   if (k.lap > lap && !race.done && lesson < 0) { motor?.lap(); buzz(20); say(`${STOPS[lap].name} 통과!${k.lap === HOME ? ' 이제 정문으로!' : ''}`, 1500) }
   if (k.edge && race.tick % 90 === 0) say('캠퍼스 밖이에요. 안으로 돌아가요', 1200)
   // gas on and going nowhere: say how to get out
@@ -207,7 +212,7 @@ const follow = (g: NonNullable<typeof ghost>) => {
 }
 const PAPER = [[1, 0.8, 0.1], [0.95, 0.25, 0.2], [0.2, 0.55, 1], [0.3, 0.8, 0.4], [1, 1, 1]] as const
 let party = 0
-let stocked = -1, heading = ''
+let stocked = -1, heading = '', drawn = 0, sped = -1, lapped = -1
 /** Points the quickest way to the next stop, with its name and how far it still is. */
 const guide = (x: number, z: number) => {
   const next = race.k.lap, s = STOPS[Math.min(next, HOME)], to = ways.aim(x, z, next, 26), left = ways.next(x, z, next)
@@ -255,8 +260,9 @@ const draw = (part: number, dt: number) => {
   sparkle.update(dt)
 
   const rush = running && look.lines > 0 ? Math.max(0, (boosting ? 0.95 : bursting ? 0.6 : 0) + (pace - 0.78) * 1.9) * look.lines : 0
-  ink.clearRect(0, 0, streaks.width, streaks.height)
+  if (streaks.hidden !== rush <= 0.05) { streaks.hidden = rush <= 0.05; perf?.mark('lines') }
   if (rush > 0.05) {
+    ink.clearRect(0, 0, streaks.width, streaks.height)
     const w = streaks.width, h = streaks.height, cx = w / 2, cy = h * 0.44, R = Math.hypot(w, h) / 2
     ink.strokeStyle = '#fff'
     for (let i = 0; i < 26 * Math.min(1.3, rush); i++) { const t = Math.random() * Math.PI * 2, r0 = R * (0.62 + Math.random() * 0.25), r1 = r0 + R * (0.12 + Math.random() * 0.3); ink.globalAlpha = 0.1 + Math.random() * 0.22 * Math.min(1, rush); ink.lineWidth = 0.6 + Math.random() * 1.6; ink.beginPath(); ink.moveTo(cx + Math.cos(t) * r0, cy + Math.sin(t) * r0); ink.lineTo(cx + Math.cos(t) * r1, cy + Math.sin(t) * r1); ink.stroke() }
@@ -266,22 +272,24 @@ const draw = (part: number, dt: number) => {
     const c = $('charge'), full = k.charge >= 1
     c.className = full ? 'full' : k.drift && k.slid > 0 ? 'fed' : ''; (c.firstElementChild as HTMLElement).style.width = `${k.charge * 100}%`
     if (k.stock !== stocked) { stocked = k.stock; $('fire').classList.toggle('on', stocked > 0); for (const row of [$('stock'), $('fire').querySelector('em')!]) [...row.children].forEach((b, i) => b.classList.toggle('on', i < stocked)) }
-    $('clock').textContent = clock(race.done || race.tick); $('lap').textContent = `${Math.min(STOPS.length, k.lap)} / ${STOPS.length} 곳`
+    $('clock').textContent = clock(race.done || race.tick); if (k.lap !== lapped) { lapped = k.lap; $('lap').textContent = `${Math.min(STOPS.length, k.lap)} / ${STOPS.length} 곳` }
     guide(x, z)
-    $('speed').firstElementChild!.textContent = String(Math.round(v * 3.6))
+    if (Math.round(v * 3.6) !== sped) { sped = Math.round(v * 3.6); $('speed').firstElementChild!.textContent = String(sped) }
     if (ghost && !race.done) { const d = Math.round(ways.left(ghost.race.k.x, ghost.race.k.z, ghost.race.k.lap) - ways.left(k.x, k.z, k.lap)); $('gap').textContent = `${ghost.race.nick}보다\n${Math.abs(d)}m ${d < 0 ? '뒤' : '앞'}`; $('gap').classList.toggle('ahead', d >= 0) }
-    chart.draw(race, ghost && ghost.race)
+    if (++drawn % 3 === 0) chart.draw(race, ghost && ghost.race)
     motor?.run(Math.min(1.5, pace), k.drift !== 0, boosting || bursting, air)
     if (waiting === 0 && !over && !document.hidden) motor?.play(k.lap === HOME)
   }
-  attend(x, z, camA - Math.PI / 2)
+  if (attend(x, z, camA - Math.PI / 2)) perf?.mark('move')
 }
 
 let filming = false, last = performance.now(), owed = 0, frames = 0, fpsAt = last, fps = 60
 const frame = (now: number) => {
-  const dt = Math.min(0.1, (now - last) / 1000)
+  // every second picture, or every fourth on a fast screen
+  if (governor.half && !filming && now - last < 29) return
+  const gap = now - last, from = performance.now(), dt = Math.min(0.1, gap / 1000)
   last = now; time.value = now / 1000; frames++
-  if (now - fpsAt > 1000) { fps = (frames * 1000) / (now - fpsAt); frames = 0; fpsAt = now; if (governor.second(fps)) resize() }
+  if (now - fpsAt > 1000) { fps = (frames * 1000) / (now - fpsAt); frames = 0; fpsAt = now; if (governor.second(fps)) { resize(); perf?.mark('ratio') } }
   if (running) {
     owed += dt
     if (goAt && !filming) {
@@ -293,6 +301,7 @@ const frame = (now: number) => {
   }
   draw(running ? owed / TICK : 1, dt)
   renderer.render(scene, cam)
+  if (perf && running && waiting === 0 && !over && !filming) perf.frame(gap, performance.now() - from, race.k.x, race.k.z, race.tick)
 }
 
 const pick = (box: string, now: () => string, act: (v: string) => void) => {
@@ -328,7 +337,9 @@ $('skip').addEventListener('touchstart', e => { e.preventDefault(); skip() }, { 
 $('again').onclick = () => { if (go.disabled) return; save('knows3', ''); void begin() }
 $('quit').addEventListener('touchstart', e => { e.preventDefault(); quit() }, { passive: false }); $('quit').onclick = quit
 setup(); draw(1, 0.016)
+const early = new Avatar(new Race('', 1), scene, true)
 await ready()
+early.remove(scene)
 frame(performance.now())
 renderer.setAnimationLoop(frame)
 $('ride').hidden = true; go.hidden = go.disabled = false; go.textContent = '달리기'; go.onclick = begin; $('again').hidden = !saved('knows3', '')

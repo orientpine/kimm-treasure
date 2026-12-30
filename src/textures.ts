@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { quality } from './quality'
 
 /** Between two swaps, so that a phone never uploads several large pictures in one frame. */
 const PAUSE_MS = 250
@@ -7,7 +8,12 @@ const picture = async (url: string) => {
   const img = new Image()
   img.src = url
   await img.decode()
-  return img
+  // the sky alone would take 40 MB of a phone's memory
+  if (!quality.phone || img.width <= 2048) return img
+  const c = document.createElement('canvas')
+  c.width = 2048; c.height = Math.round((img.height * 2048) / img.width)
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+  return c
 }
 
 /** Every texture starts as a small stand-in and turns into the full picture later, so the campus opens after a fraction of the download. */

@@ -57,6 +57,7 @@ details { font-size: 13.5px; line-height: 1.5; color: var(--soft); word-break: k
 #why { color: #c0272d; font-size: 14px; } #why:empty { display: none; }
 #go { min-height: 54px; border-radius: 12px; background: #0d3f94; color: #fff; font-size: 19px; font-weight: 800; } #go:disabled { background: #a7b2c6; }
 .fine { color: var(--soft); font-size: 12px; word-break: keep-all; line-height: 1.45; }
+#perf { position: fixed; z-index: 9; left: 8px; bottom: 8px; margin: 0; padding: 6px 8px; border-radius: 8px; background: rgb(0 0 0 / .6); color: #9f9; font: 11px/1.35 monospace; pointer-events: none; }
 #lap, #clock, #speed { line-height: 1; } #gap { line-height: 1.2; }
 @media (max-width: 380px) { #goal { font-size: 16px; } #far { font-size: 16px; } #needle { width: 28px; height: 28px; } #next { gap: 6px; padding: 5px 10px 5px 7px; left: 46%; } }
 @media (max-width: 500px) { #gap { top: calc(160px + env(safe-area-inset-top)); } #note { top: calc(248px + env(safe-area-inset-top)); font-size: 20px; } #speed { top: calc(202px + env(safe-area-inset-top)); } .thumbs #tank { right: calc(30px + env(safe-area-inset-right)); bottom: calc(250px + env(safe-area-inset-bottom)); } #fire { right: calc(35px + env(safe-area-inset-right)); bottom: calc(154px + env(safe-area-inset-bottom)); } }

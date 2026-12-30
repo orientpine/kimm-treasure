@@ -3,6 +3,7 @@ import { level, speedOf, wrap, type Feel, type Kart } from '../../shared/kart'
 import type { Race } from '../../shared/race'
 import { FONT } from '../gate'
 import { build, keep, type Machine } from './machines'
+import { settings } from '../quality'
 import type { Marks, Sparkle } from './sparkle'
 
 const SPARK = [[0.6, 0.6, 0.62], [0.25, 0.7, 1], [1, 0.6, 0.1], [1, 0.25, 0.65]] as const
@@ -41,6 +42,8 @@ export class Avatar {
     this.machine = build(racer.kind, racer.kind % 4)
     if (pale) this.machine.root.traverse(o => { if (o instanceof THREE.Mesh) { o.material = mist; o.castShadow = false } })
     else this.machine.root.add(this.under = new THREE.Mesh(contact, darkness()))
+    // the one shadow picture of the campus has nothing that moves in it; the dark patch underneath has to do
+    if (settings.still) this.machine.root.traverse(o => { o.castShadow = false })
     this.was = { ...racer.k }
     this.tag = pale ? label(racer.nick) : null
     if (this.tag) scene.add(this.tag)

@@ -5,6 +5,7 @@ import { DEADLINE, GRACE_MS } from '../shared/rules'
 import { Door, MAX_BYTES, type Asker } from './door'
 import { Game } from './game'
 import { Laps } from './laps'
+import { keepLoad } from './loads'
 import { Store } from './store'
 
 /** The machine race on its own: another process, another folder, nothing shared with the treasure game or its records. */
@@ -21,7 +22,7 @@ const CONTEST = existsSync(join(DATA, 'contest'))
 const laps = new Laps(), store = new Store(join(DATA, 'kart.sqlite'), laps.modes, laps.key)
 // stored runs are read here, before anyone is waiting
 for (const mode of laps.modes) laps.copied('', store.others(mode, ''))
-const deadline = Number(process.env.DEADLINE_MS ?? DEADLINE), door = new Door(new Game(store, laps, deadline))
+const deadline = Number(process.env.DEADLINE_MS ?? DEADLINE), door = new Door(new Game(store, laps, deadline), CONTEST ? undefined : load => keepLoad(join(DATA, 'perf.jsonl'), load))
 
 type Page = { body: Uint8Array<ArrayBuffer>; packed: Uint8Array<ArrayBuffer> | null; type: string; keep: boolean }
 /** Every file is read once at the start; an address that is not in this table does not exist. */

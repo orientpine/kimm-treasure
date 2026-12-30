@@ -10,41 +10,50 @@ export const quality = {
   phone,
   tier: (asked === 'low' || asked === 'mid' || asked === 'high' ? asked : phone ? 'mid' : 'high') as Tier,
 }
+/** still: shadows are taken once for the whole campus, because a phone spends a third of every frame drawing them again. */
 export const settings = {
-  low: { ratio: 1, shadow: 1024, reach: 45, nearTrees: 35, grass: 0 },
-  mid: { ratio: 1.6, shadow: 1536, reach: 60, nearTrees: 50, grass: 2600 },
-  high: { ratio: 2, shadow: 3072, reach: 95, nearTrees: 90, grass: 9000 },
+  low: { ratio: 1, shadow: 2048, reach: 45, nearTrees: 20, grass: 0, still: true },
+  mid: { ratio: 1.5, shadow: 3072, reach: 60, nearTrees: 28, grass: 2400, still: true },
+  high: { ratio: 2, shadow: 3072, reach: 95, nearTrees: 80, grass: 9000, still: false },
 }[quality.tier]
 
-const reached = slot('level', () => sessionStorage)
+const reached = slot('level2')
+/** How often this screen can show a new picture: a phone saving its battery shows 30 a second whatever is asked of it. */
+export const cadence = () => new Promise<number>(done => {
+  const gaps: number[] = []
+  let last = 0
+  const look = (now: number) => { if (last) gaps.push(now - last); last = now; if (gaps.length < 30) requestAnimationFrame(look); else done(gaps.sort((a, b) => a - b)[6] > 27 ? 30 : 60) }
+  requestAnimationFrame(look)
+})
 
-/** Below 30 fps for three seconds in a row the picture gets cheaper, one step at a time, and stays that way for this visit. */
+/** Keeps the pictures coming evenly: fewer pixels first, then less grass, and when all of that is not enough every second picture is left out, because a steady 30 looks calmer than a wavering 45. */
 export class Governor {
-  level = 0
-  private slow = 0
-  private steps: (() => void)[]
+  level = 0; hz = 60; half = false
+  private slow = 0; private before: number[] = []
+  private steps: (() => void)[]; private full: () => void
 
   constructor(renderer: WebGLRenderer) {
     const ratio = Math.min(devicePixelRatio, settings.ratio), scale = (k: number) => () => renderer.setPixelRatio(Math.max(0.6, ratio * k))
-    scale(1)()
-    this.steps = [
-      scale(0.8),
-      () => { settings.grass = 0; settings.nearTrees *= 0.6 },
-      scale(0.64),
-      () => { renderer.shadowMap.enabled = false },
-      scale(0.5),
-    ]
-    const known = asked ? 0 : Number(reached.get())
-    while (this.level < Math.min(known, this.steps.length)) this.steps[this.level++]()
+    this.full = scale(1)
+    this.full()
+    this.steps = [scale(0.87), scale(0.75), () => { settings.grass = 0; settings.nearTrees *= 0.75 }, scale(0.64), scale(0.54)]
+    const known = asked ? 0 : Math.min(Number(reached.get()) || 0, this.steps.length)
+    while (this.level < known) this.steps[this.level++]()
+    void cadence().then(hz => { this.hz = hz })
   }
 
   /** Fed once a second; true when the canvas has to be resized. */
   second(fps: number) {
-    this.slow = fps < 30 && !document.hidden ? this.slow + 1 : 0
-    if (this.slow < 3 || this.level >= this.steps.length) return false
+    const goal = this.half ? 30 : this.hz
+    this.slow = fps < goal * 0.93 && !document.hidden ? this.slow + 1 : 0
+    if (this.slow < 2 || asked) return false
     this.slow = 0
-    this.steps[this.level++]()
-    reached.set(String(this.level))
-    return true
+    this.before.push(fps)
+    // two steps down and not a frame gained, right at 30: the screen itself is the limit, so the pixels come back
+    const b = this.before
+    if (this.hz > 30 && b.length > 2 && b.every(v => v > 27 && v < 32)) { this.hz = 30; this.level = 0; this.before = []; reached.set('0'); this.full(); return true }
+    if (this.level < this.steps.length) { this.steps[this.level++](); reached.set(String(this.level)); return true }
+    if (this.hz > 30) this.half = true
+    return false
   }
 }

@@ -86,6 +86,28 @@ export const leafy = (mat: THREE.MeshLambertMaterial, sway: string, dissolve = f
   return mat
 }
 
+/** Half the width and the height, in metres, that the picture of each kind shows. */
+const FRAME = [[5.6, 14], [5.6, 12], [5, 17]] as const
+
+/** Photographs each kind of tree once from the side, so that a distant one costs two triangles instead of a heap of leaf cards. Kept as square roots, because eight bits are too few for dark greens. */
+const portraits = (renderer: THREE.WebGLRenderer, crowns: THREE.BufferGeometry[], trunks: THREE.BufferGeometry[], foliage: THREE.Texture, bark: THREE.Texture) => {
+  const W = 256, H = 512, shot = new THREE.WebGLRenderTarget(W * 3, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 4 })
+  const plain = (o: THREE.MeshBasicMaterialParameters) => { const m = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, ...o }); m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <colorspace_fragment>', 'gl_FragColor.rgb = sqrt(gl_FragColor.rgb);') }; return m }
+  const leaves = plain({ map: foliage, alphaTest: 0.42, side: THREE.DoubleSide }), wood = plain({ map: bark })
+  const stage = new THREE.Scene(), was = { target: renderer.getRenderTarget(), colour: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), auto: renderer.autoClear, shadow: renderer.shadowMap.enabled }
+  renderer.setRenderTarget(shot); renderer.setClearColor(0x3a4a1c, 0); renderer.clear(); renderer.autoClear = false
+  crowns.forEach((g, k) => {
+    const [half, tall] = FRAME[k], eye = new THREE.OrthographicCamera(-half, half, tall, -0.6, 0.1, 60)
+    eye.position.set(0, 0, 30); eye.updateMatrixWorld()
+    stage.clear(); stage.add(new THREE.Mesh(trunks[k], wood), new THREE.Mesh(g, leaves))
+    shot.viewport.set(W * k, 0, W, H); shot.scissor.set(W * k, 0, W, H); shot.scissorTest = true
+    renderer.setRenderTarget(shot); renderer.render(stage, eye)
+  })
+  renderer.setRenderTarget(was.target); renderer.setClearColor(was.colour, was.alpha); renderer.autoClear = was.auto
+  leaves.dispose(); wood.dispose()
+  return shot.texture
+}
+
 export const forest = (tex: Textures, foliage: THREE.Texture) => {
   const bark = new THREE.MeshStandardMaterial({ map: tex('bark_c', 1.2), normalMap: tex('bark_n', 1.2, false), vertexColors: true, roughness: 0.95 })
   foliage.colorSpace = THREE.SRGBColorSpace
@@ -93,40 +115,64 @@ export const forest = (tex: Textures, foliage: THREE.Texture) => {
   const leaf = leafy(new THREE.MeshLambertMaterial({ map: foliage, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true }),
     'transformed += normal * .05 * sin(uT * 1.9 + iw.x * .7 + position.y * 1.3) + vec3(.05, 0., .03) * sin(uT * .9 + iw.x * .3 + iw.z * .2) * position.y * .12;', true)
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: foliage, alphaTest: 0.4, side: THREE.DoubleSide })
-  const group = new THREE.Group()
+  const group = new THREE.Group(), focus = { value: new THREE.Vector2(1e6, 1e6) }, reach = { value: 0 }
+  const flat = new THREE.MeshLambertMaterial({ alphaTest: 0.36 })
+  flat.onBeforeCompile = sh => {
+    sh.uniforms.uFocus = focus; sh.uniforms.uReach = reach
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uFocus; uniform float uReach;')
+      .replace('#include <beginnormal_vertex>', 'vec3 stand = instanceMatrix[3].xyz; vec2 look = normalize(cameraPosition.xz - stand.xz); vec3 side = vec3(look.y, 0., -look.x);\nvec3 objectNormal = normalize(side * normal.x + vec3(0., normal.y, 0.) + vec3(look.x, 0., look.y) * normal.z);')
+      // up close the real tree stands there instead
+      .replace('#include <begin_vertex>', 'vec3 transformed = (vec3(0., position.y, 0.) + side * position.x) * step(uReach, distance(stand.xz, uFocus));')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'vec4 shot = texture2D(map, vMapUv); diffuseColor *= vec4(shot.rgb * shot.rgb, shot.a);')
+      .replace('#include <alphatest_fragment>', 'diffuseColor.a *= 1. + clamp(.3 * log2(max(length(dFdx(vMapUv * vec2(768., 512.))), length(dFdy(vMapUv * vec2(768., 512.))))), 0., 1.2);\n#include <alphatest_fragment>')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(.15, .18, .07);')
+  }
+  const crowns = SHAPES.map((_, k) => crown(k, true)), trunks = SHAPES.map((_, k) => trunk(k, true))
   const kinds = SHAPES.map((_, k) => {
     const all = campus.trees.filter(t => t[2] === k).map(([x, z, , s], i) => {
-      const tint = 0.82 + ((i * 37) % 23) / 55
-      return { x, z, m: new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z) - 0.1, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), i * 2.4), new THREE.Vector3(s, s * (0.9 + ((i * 13) % 10) / 40), s)), c: new THREE.Color(tint * (0.88 + ((i * 11) % 7) / 40), tint * 0.86, tint * 0.86) }
+      const tint = 0.82 + ((i * 37) % 23) / 55, y = heightAt(x, z) - 0.1, tall = s * (0.9 + ((i * 13) % 10) / 40)
+      return { x, z, m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), i * 2.4), new THREE.Vector3(s, tall, s)), still: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(s, tall, s)), c: new THREE.Color(tint * (0.88 + ((i * 11) % 7) / 40), tint * 0.86, tint * 0.86) }
     })
     const make = (geo: THREE.BufferGeometry, mat: THREE.Material, n: number, shadow: boolean) => {
       const im = new THREE.InstancedMesh(geo, mat, Math.max(1, n))
+      im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(im.count * 3).fill(1), 3)
       im.frustumCulled = false
       im.castShadow = shadow
       im.receiveShadow = true
+      // leaves have holes, and holes are cheap only where something solid already stands in front
+      im.renderOrder = 1
       if (shadow && mat === leaf) im.customDepthMaterial = depth
       group.add(im)
       return im
     }
-    const cap = Math.min(all.length, 420)
-    return { all, near: [make(trunk(k, true), bark, cap, true), make(crown(k, true), leaf, cap, true)], far: [make(trunk(k, false), bark, all.length, false), make(crown(k, false), leaf, all.length, false)], cap }
+    const cap = Math.min(all.length, 420), [half, tall] = FRAME[k], card = new THREE.PlaneGeometry(half * 2, tall + 0.6).translate(0, (tall - 0.6) / 2, 0)
+    const n = card.attributes.normal, uv = card.attributes.uv
+    for (let i = 0; i < 4; i++) { n.setXYZ(i, Math.sign(card.attributes.position.getX(i)) * 0.8, i < 2 ? 0.9 : -0.1, 0.75); uv.setX(i, (k + uv.getX(i)) / 3) }
+    const far = make(card, flat, all.length, false)
+    far.receiveShadow = false
+    all.forEach((t, i) => { far.setMatrixAt(i, t.still); far.setColorAt(i, t.c) })
+    return { all, near: [make(trunks[k], bark, cap, !settings.still), make(crowns[k], leaf, cap, !settings.still)], cap }
   })
   let lx = Infinity, lz = Infinity
   const update = (x: number, z: number) => {
-    if (Math.hypot(x - lx, z - lz) < 6) return
+    if (Math.hypot(x - lx, z - lz) < 5) return
     lx = x; lz = z
+    focus.value.set(x, z); reach.value = settings.nearTrees
     for (const k of kinds) {
-      let a = 0, b = 0
-      for (const t of k.all) {
-        const near = a < k.cap && Math.hypot(t.x - x, t.z - z) < settings.nearTrees
-        for (const im of near ? k.near : k.far) { im.setMatrixAt(near ? a : b, t.m); im.setColorAt(near ? a : b, t.c) }
-        if (near) a++; else b++
-      }
-      k.near.forEach(im => { im.count = a }); k.far.forEach(im => { im.count = b })
-      for (const im of [...k.near, ...k.far]) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true }
+      let a = 0
+      for (const t of k.all) if (Math.hypot(t.x - x, t.z - z) < settings.nearTrees && a < k.cap) { for (const im of k.near) { im.setMatrixAt(a, t.m); im.setColorAt(a, t.c) } a++ }
+      for (const im of k.near) for (const at of [im.instanceMatrix, im.instanceColor!] as THREE.InstancedBufferAttribute[]) { im.count = a; at.clearUpdateRanges(); at.addUpdateRange(0, a * at.itemSize); at.needsUpdate = true }
     }
   }
-  return { group, update }
+  /** Every tree at full size, for the one picture of all shadows. */
+  const casters = () => {
+    const all = new THREE.Group()
+    kinds.forEach((k, i) => { for (const [geo, mat] of [[trunk(i, false), bark], [crowns[i], leaf]] as const) { const im = new THREE.InstancedMesh(geo, mat, k.all.length); im.frustumCulled = false; im.castShadow = true; if (mat === leaf) im.customDepthMaterial = depth; k.all.forEach((t, j) => im.setMatrixAt(j, t.m)); all.add(im) } })
+    return all
+  }
+  /** Once the leaves have arrived. */
+  const picture = (renderer: THREE.WebGLRenderer) => { flat.map = portraits(renderer, crowns, trunks, foliage, bark.map!); flat.needsUpdate = true }
+  return { group, update, casters, picture }
 }
 
 /** Tufts of real blades that travel with the player over anything the mask calls lawn. */
@@ -146,28 +192,37 @@ export const lawn = (density: (x: number, z: number) => number) => {
     const a = (k / 3) * Math.PI, dx = Math.cos(a) * 0.42, dz = Math.sin(a) * 0.42
     m.quad([[-dx, 0, -dz], [dx, 0, dz], [dx, 0.3, dz], [-dx, 0.3, -dz]], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], [1, 1, 1])
   }
-  const n = settings.grass, mesh = new THREE.InstancedMesh(m.geometry(), leafy(new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.35, side: THREE.DoubleSide }), 'transformed.xz += vec2(.05, .03) * uv.y * sin(uT * 2.2 + iw.x * 1.3 + iw.z);'), Math.max(1, n))
+  const n = Math.max(1, settings.grass), R = Math.sqrt(n / 4.2 / Math.PI) * 1.05, side = Math.ceil(R * 2) + 1, per = Math.max(1, Math.round(n / (side * side))), middle = { value: new THREE.Vector2() }
+  const mat = leafy(new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.35, side: THREE.DoubleSide }), `transformed.y *= clamp((${R.toFixed(2)} - distance(iw.xz, uMiddle)) * .2, 0., 1.); transformed.xz += vec2(.05, .03) * uv.y * sin(uT * 2.2 + iw.x * 1.3 + iw.z);`), sway = mat.onBeforeCompile
+  mat.onBeforeCompile = (sh, r) => { sway.call(mat, sh, r); sh.uniforms.uMiddle = middle; sh.vertexShader = 'uniform vec2 uMiddle;\n' + sh.vertexShader }
+  const mesh = new THREE.InstancedMesh(m.geometry(), mat, side * side * per)
   mesh.frustumCulled = false
   mesh.receiveShadow = true
-  const R = Math.sqrt(n / 4.2 / Math.PI) * 1.05, side = Math.ceil(R * 2), per = n / (side * side), mat = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), sc = new THREE.Vector3()
-  let lx = Infinity, lz = Infinity
+  mesh.renderOrder = 2
+  const at = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), sc = new THREE.Vector3()
   const cell = (x: number, z: number, i: number) => { const s = Math.sin(x * 127.1 + z * 311.7 + i * 74.7) * 43758.5453; return s - Math.floor(s) }
+  const wrapped = (v: number) => ((v % side) + side) % side
+  /** Which square metre each group of tufts stands on. Moving on replants only the squares that came into reach. */
+  const planted = new Int32Array(side * side * 2).fill(0x7fffffff)
   const update = (x: number, z: number) => {
-    if (!settings.grass) { mesh.visible = false; return }
-    if (Math.hypot(x - lx, z - lz) < 1.5) return
-    lx = x; lz = z
-    let k = 0
-    const cx = Math.floor(x), cz = Math.floor(z), h = side >> 1
-    for (let i = -h; i <= h; i++) for (let j = -h; j <= h; j++) for (let s = 0; s < Math.ceil(per); s++) {
-      if (k >= n) break
-      const gx = cx + i + cell(cx + i, cz + j, s), gz = cz + j + cell(cx + i, cz + j, s + 9), d = Math.hypot(gx - x, gz - z)
-      if (d > R || cell(cx + i, cz + j, s + 21) > density(gx, gz)) continue
-      const f = Math.min(1, (R - d) / 5) * (0.65 + 0.7 * cell(cx + i, cz + j, s + 3))
-      mat.compose(p.set(gx, heightAt(gx, gz) - 0.02, gz), q.setFromAxisAngle(Y, cell(cx + i, cz + j, s + 5) * 6), sc.set(1, f, 1))
-      mesh.setMatrixAt(k++, mat)
+    mesh.visible = settings.grass > 0
+    if (!mesh.visible) return
+    middle.value.set(x, z)
+    const cx = Math.floor(x) - (side >> 1), cz = Math.floor(z) - (side >> 1), buffer = mesh.instanceMatrix
+    let fresh = false
+    for (let i = 0; i < side; i++) for (let j = 0; j < side; j++) {
+      const gx0 = cx + i, gz0 = cz + j, slot = wrapped(gx0) * side + wrapped(gz0)
+      if (planted[slot * 2] === gx0 && planted[slot * 2 + 1] === gz0) continue
+      planted[slot * 2] = gx0; planted[slot * 2 + 1] = gz0
+      if (!fresh) { fresh = true; buffer.clearUpdateRanges() }
+      for (let s = 0; s < per; s++) {
+        const gx = gx0 + cell(gx0, gz0, s), gz = gz0 + cell(gx0, gz0, s + 9), grows = cell(gx0, gz0, s + 21) <= density(gx, gz)
+        at.compose(p.set(gx, grows ? heightAt(gx, gz) - 0.02 : -99, gz), q.setFromAxisAngle(Y, cell(gx0, gz0, s + 5) * 6), sc.setScalar(grows ? 1 : 0).setY(grows ? 0.65 + 0.7 * cell(gx0, gz0, s + 3) : 0))
+        mesh.setMatrixAt(slot * per + s, at)
+      }
+      buffer.addUpdateRange(slot * per * 16, per * 16)
     }
-    mesh.count = k
-    mesh.instanceMatrix.needsUpdate = true
+    if (fresh) buffer.needsUpdate = true
   }
   return { mesh, update }
 }

@@ -74,6 +74,10 @@ export type Standing = { map: string; waiting: number; boards: Boards; phase: Ph
  * Every exchange is one question and one answer on a connection that closes right away.
  * Tickets are handed out ahead of time, so starting a run needs no connection and finishing it needs one.
  */
+/** A frame that came late: how late, how much of it was the page's own work, where it was, and which costly things had just happened. */
+export type Hitch = { ms: number; work: number; x: number; z: number; tick: number; what: string }
+/** How evenly pictures came on one device. The trial keeps these to find out where phones struggle; there is nothing in them about who it was. */
+export type Load = Record<'wide' | 'tall' | 'dpr' | 'ratio' | 'level' | 'hz' | 'half' | 'frames' | 'ms' | 'work' | 'calls' | 'triangles' | 'textures' | 'shapes', number> & { bins: number[]; late: Hitch[] }
 export type Ask =
   | { t: 'join'; nick: string; token?: string; again?: boolean }
   | { t: 'link'; code: string; token: string }
@@ -81,6 +85,7 @@ export type Ask =
   | { t: 'start'; token: string; mode: Mode }
   | { t: 'go'; run: string; ago: number }
   | { t: 'finish'; token: string; run: string; trace: string }
+  | { t: 'perf'; load: Load }
   | { t: 'ghost'; token?: string; mode: Mode; who: 'top' | 'above' }
 /** code is empty on a device that was linked by code: it has just typed it. */
 export type Welcome = Standing & { t: 'welcome'; nick: string; token: string; code: string; best: Record<string, number>; next: Ticket[] }
