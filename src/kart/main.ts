@@ -141,7 +141,14 @@ const choose = (...ways: [string, () => void][]) => {
 let agreed = ''
 const call = (name: string) => { $<HTMLInputElement>('nick').value = name; save('nick', name) }
 /** This phone's own best goes with the person: put away under the code of the one who leaves, taken out for the one who comes. */
-const swapBest = (leaves: string, comes: string) => { for (const w of ['best', 'tape']) { if (leaves) save(`${own(w)}-${leaves}`, saved(own(w), '')); save(own(w), comes ? saved(`${own(w)}-${comes}`, '') : '') } }
+const swapBest = (leaves: string, comes: string) => {
+  const first = !leaves && comes && saved(`${own('best')}-${comes}`, 'never') === 'never'
+  for (const w of ['best', 'tape']) {
+    save(`${own(w)}-${leaves || 'nameless'}`, saved(own(w), ''))
+    // what was driven without a name belongs to whoever then says who they are
+    if (!first) save(own(w), comes ? saved(`${own(w)}-${comes}`, '') : '')
+  }
+}
 const settle = () => { if (race.kind !== kind) { running = false; setup() } }
 /** Whoever has left the full screen once does not want it back at every start. */
 let shrunk = false
@@ -162,7 +169,15 @@ const begin = async () => {
   $('why').textContent = ''; choose()
   // another name may mean another person, whose runs must not take over the name of the one before
   const typed = nick(), before = records.owner
-  if (typed && before && typed !== before && typed !== agreed) {
+  // someone this phone still has the code of is simply back
+  const mine0 = typed && typed !== before ? records.codeOf(typed) : ''
+  if (mine0) {
+    go.disabled = true; go.textContent = '준비 중'
+    const from = records.code, why = await records.link(mine0)
+    go.disabled = false; go.textContent = '달리기'
+    if (why) { lay(false); settle(); $('why').textContent = why; return }
+    swapBest(from, records.code); call(records.name)
+  } else if (typed && before && typed !== before && typed !== agreed) {
     lay(false); $('why').textContent = `이 폰에는 ${before} 기록이 있어요. 같은 사람인가요?`
     choose(['이름만 바꾸기', () => { agreed = typed; void begin() }], ['새 사람으로 달리기', () => { swapBest(records.code, ''); records.fresh(); void begin() }]); return
   }

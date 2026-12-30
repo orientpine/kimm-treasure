@@ -47,7 +47,11 @@ export class Records {
   get owner() { return code.get() ? this.joined || nick.get() : '' }
   get code() { return code.get() }
   toggle() { this.whole = !this.whole; this.show() }
-  private card() { const c = code.get(), b = $('mycode').querySelector('b')!; $('mycode').hidden = !c; b.textContent = spaced(c); b.ariaLabel = [...c].join(' ') }
+  private card() { const c = code.get(), b = $('mycode').querySelector('b')!; $('mycode').hidden = !c; b.textContent = spaced(c); b.ariaLabel = [...c].join(' ')
+    const was = before().filter(b => b.code !== c)
+    $('before').hidden = !was.length; $('before').textContent = `전에 쓰던 코드: ${was.map(b => `${b.nick} ${spaced(b.code)}`).join(', ')}` }
+  /** The code this phone still has for someone who raced here before. */
+  codeOf(name: string) { return before().find(b => b.nick === name && b.code !== code.get())?.code ?? '' }
   private putAside() { const c = code.get(); if (c) earlier.set(JSON.stringify([{ nick: this.joined || nick.get(), code: c }, ...before().filter(b => b.code !== c)])) }
   /** The next name typed here is someone else's: whoever raced before keeps name, records and code. */
   fresh() { this.putAside(); token.set(newToken()); code.set(''); nick.set(''); this.tickets.clear(); this.joined = this.asked = this.me = ''; this.was = 0; this.card(); this.show() }
@@ -95,8 +99,6 @@ export class Records {
     this.joined = a.nick; this.asked = name; this.me = token.get(); nick.set(a.nick)
     if (a.code) code.set(a.code)
     this.card()
-    const was = before().filter(b => b.code !== code.get())
-    $('before').hidden = !was.length; $('before').textContent = `전에 쓰던 코드: ${was.map(b => `${b.nick} ${spaced(b.code)}`).join(', ')}`
     for (const t of a.next) this.tickets.set(t.mode, { ...t, who: this.me })
     this.show(); void this.flush()
   }
@@ -126,9 +128,9 @@ export class Records {
 
   /** One of the first three once all is settled: the code they have to send then stands right under the words that ask for it. */
   won = false
-  placeCard() { if (!$('menu').classList.contains('done')) $(this.won ? 'how' : 'prize').after($('mycode')) }
+  placeCard() { const by = $(this.won ? 'how' : 'prize'), card = $('mycode'); if (!$('menu').classList.contains('done') && by.nextElementSibling !== card) by.after(card) }
   /** After the deadline the page says first that it is over, and to whom it matters what is left to do. */
-  private over(place: number) {
+  private over(place: number, rows: Row[]) {
     const done = this.phase === 'final' && !this.waiting
     this.won = done && place > 0 && place <= 3 && !!code.get()
     $('menu').classList.add('over'); $('menu').classList.toggle('won', this.won); this.placeCard()
@@ -137,6 +139,8 @@ export class Records {
     $('aim').textContent = !done ? '마감됐어요. 이제 달려도 순위에는 안 올라가요.'
       : place > 0 && place <= 3 ? `대회가 끝났어요. 최종 ${place}위! 1월 7일까지 확인 코드를 짱돌에게 보내 주세요. 사람이 확인한 뒤 확정해요.`
       : `대회가 끝났어요.${place ? ` 최종 ${place}위예요.` : ''} 이제 달려도 순위에는 안 올라가요.`
+    // someone may have placed under a name used here before
+    if (done) for (const b of before()) { const n = rows.findIndex(r => r.nick === b.nick) + 1; if (n > 0 && n <= 3 && b.code !== code.get()) $('aim').textContent += ` 이 폰에서 달린 ${b.nick}도 최종 ${n}위예요. 1월 7일까지 코드 ${spaced(b.code)}를 짱돌에게 보내 주세요.` }
   }
 
   private show() {
@@ -154,11 +158,11 @@ export class Records {
     $('whole').hidden = rows.length <= 7; $('whole').textContent = this.whole ? '줄여서 보기' : `${rows.length}위까지 모두 보기`
     const place = at < 0 ? far?.rank ?? 0 : at + 1, best = at < 0 ? far?.ms ?? 0 : rows[at].ms ?? 0
     // the clock of the phone alone does not end the contest
-    if (this.closed && this.heard) this.over(at + 1)
+    if (this.closed && this.heard) this.over(at + 1, rows)
     else $('aim').textContent = place ? `내 최고 ${secs(best)}, ${this.heard && at >= 0 ? '지금' : '지난번'} ${place}위${this.heard && at >= 0 && this.was && place > this.was ? ` (전에는 ${this.was}위)` : ''}` : '목적점 여섯 곳을 지나 정문에 골인! 2분쯤 걸리고, 화면을 떠나도 시계는 가요.'
     $('net').textContent = this.missed && !this.closed ? '지금 연결이 안 돼요. 이대로 달리면 순위에 안 올라갈 수 있어요.' : ''
     const waiting = unsent(); $('unsent').textContent = waiting ? `보내지 못한 기록 ${waiting}개가 이 폰에 있어요. 연결되면 저절로 보내요.` : ''
     const left = DEADLINE - Date.now() - this.skew, d = Math.floor(left / 864e5), h = Math.floor(left / 36e5) % 24, rest = left < 36e5 ? `${Math.max(1, Math.ceil(left / 6e4))}분` : `${d ? `${d}일 ` : ''}${h}시간`
-    $('due').textContent = (!this.heard && rows.length ? '지난번에 본 순위예요. ' : '') + (this.phase === 'final' ? (this.waiting ? '아직 확인 중인 기록이 있어서 순위가 바뀔 수 있어요.' : '가장 빠른 기록 하나로 겨뤘어요.') : this.closed ? '늦게 오는 기록을 0시 9분까지 모아요.' : `마감까지 ${rest} 남았어요. 가장 빠른 기록 하나로 겨뤄요.`)
+    $('due').textContent = (!this.heard && rows.length ? '지난번에 본 순위예요. ' : '') + (this.phase === 'final' ? (this.waiting ? '아직 확인 중인 기록이 있어서 순위가 바뀔 수 있어요.' : '가장 빠른 기록 하나로 겨뤘어요.') : this.closed ? this.heard ? '늦게 오는 기록을 0시 9분까지 모아요.' : '1월 3일 23:59에 마감해요.' : `마감까지 ${rest} 남았어요. 가장 빠른 기록 하나로 겨뤄요.`)
   }
 }
