@@ -3,7 +3,7 @@ import { campus, doorOf, inPoly, yardAt, type Pt } from '../shared/campus'
 import { blocked, DOOR_R, PICK_R, SPEED } from '../shared/rules'
 import { Run } from '../shared/run'
 import { rollSpots } from '../server/spots'
-import { posts } from '../src/obstacles'
+import { posts } from '../shared/obstacles'
 import { Walls } from '../src/player'
 
 const walls = new Walls(posts()), STEP = SPEED / 60

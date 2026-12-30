@@ -64,6 +64,7 @@ export const toast = (text: string, kind: '' | 'gold' | 'bad' = '', ms = 1800) =
   const t = $('toast'); t.textContent = text; t.className = `on ${kind}`
   clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { t.className = '' }, ms)
 }
+export const hush = () => { $('toast').className = '' }
 export const big = (text: string) => { $('big').textContent = text }
 export const sense = (v: number) => $('sense').querySelectorAll('i').forEach((e, i) => e.classList.toggle('on', i < v))
 
