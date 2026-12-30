@@ -98,9 +98,10 @@ export class Store {
 
   /** Footprints are kept only for what a person may have to check: each player's few best runs and the runs still waiting. */
   private trim(pid: string, mode: string) {
+    const same = this.key ? ` AND map='${this.key}'` : ''
     // of the runs that look like someone else's only the best few wait, or one player could fill the file with them
-    this.db.query(`UPDATE tickets SET trace=NULL, result=json_set(result, '$.held', json('false')) WHERE pid=?1 AND mode=?2 AND result->>'held' = 1 AND result->>'alike' IS NOT NULL
-      AND run NOT IN (SELECT run FROM tickets WHERE pid=?1 AND mode=?2 AND result->>'held' = 1 AND result->>'alike' IS NOT NULL ORDER BY ${better(mode)}, came_at ASC LIMIT ${KEPT_TRACES})`).run(pid, mode)
+    this.db.query(`UPDATE tickets SET trace=NULL, result=json_set(result, '$.held', json('false')) WHERE pid=?1 AND mode=?2 AND result->>'held' = 1 AND result->>'alike' IS NOT NULL${same}
+      AND run NOT IN (SELECT run FROM tickets WHERE pid=?1 AND mode=?2 AND result->>'held' = 1 AND result->>'alike' IS NOT NULL${same} ORDER BY ${better(mode)}, came_at ASC LIMIT ${KEPT_TRACES})`).run(pid, mode)
     this.db.query(`UPDATE tickets SET trace=NULL WHERE pid=?1 AND mode=?2 AND trace IS NOT NULL AND result->>'held' = 0 AND coalesce(result->>'out', 0) = 0
       AND run NOT IN (SELECT run FROM tickets WHERE pid=?1 AND mode=?2 AND result->>'saved' = 1 ${this.key ? `AND map='${this.key}'` : ''} ORDER BY ${better(mode)}, came_at ASC LIMIT ${KEPT_TRACES})`).run(pid, mode)
   }
@@ -170,8 +171,8 @@ export class Store {
     return Object.fromEntries([...(this.modes.length > 1 ? [['total', strip(this.total())] as const] : []), ...this.modes.map(m => [m, strip(this.full(m))])])
   }
 
-  /** The kept runs of everyone else in this mode, fastest first. A trace is only read when asked for. Copies are left out, or whoever was copied would be stopped by the copy. */
-  others(mode: string, pid: string): Kept[] { return this.db.query<{ run: string }, [string, string]>(`SELECT run FROM tickets WHERE mode=? AND pid<>? AND trace IS NOT NULL AND (result->>'alike' IS NULL OR result->>'saved' = 1) ${this.key ? `AND map='${this.key}'` : ''} ORDER BY result->>'ms' LIMIT 1500`).all(mode, pid).map(({ run }) => ({ run, trace: () => this.trace(run) ?? '' })) }
+  /** The kept runs of everyone else in this mode, fastest first. A trace is only read when asked for. Copies are left out, or whoever was copied would be stopped by the copy; one that a person has let in counts for everybody but them. */
+  others(mode: string, pid: string): Kept[] { return this.db.query<{ run: string }, [string, string]>(`SELECT run FROM tickets WHERE mode=?1 AND pid<>?2 AND trace IS NOT NULL AND (result->>'alike' IS NULL OR result->>'saved' = 1 AND NOT EXISTS (SELECT 1 FROM tickets o WHERE o.run=tickets.result->>'alike' AND o.pid=?2)) ${this.key ? `AND map='${this.key}'` : ''} ORDER BY result->>'ms' LIMIT 1500`).all(mode, pid).map(({ run }) => ({ run, trace: () => this.trace(run) ?? '' })) }
 
   /** A record to race against: the best one, or the next one above this player's own. */
   ghost(mode: string, pid: string | null, who: 'top' | 'above') {

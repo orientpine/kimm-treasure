@@ -202,6 +202,10 @@ test('a run as good as the same as someone else\'s is kept for a person to decid
   // let in, it counts like any other
   expect(store.decide(copy.run, true)).toBe(true)
   expect([names().sort(), store.held()]).toEqual([['닮은이', '주인공'], []])
+  // and still does not stop the one it is like, only a third who comes with the same
+  expect(drive(a, 'campus', quick.campus)).toMatchObject({ saved: true, held: false })
+  expect(store.others('campus', a.t && store.who(a.token)!).map(o => o.run)).toEqual([])
+  expect(store.others('campus', '').map(o => o.run)).toContain(copy.run)
   // turned down, it is off the board and still not compared with anybody
   expect(store.decide(copy.run, false)).toBe(true)
   expect(names()).toEqual(['주인공'])
@@ -209,9 +213,12 @@ test('a run as good as the same as someone else\'s is kept for a person to decid
 })
 
 test('only the best few such runs of one player wait, and none that was driven after the deadline', () => {
-  const { join, drive, store } = setup(), a = join('주인공'), b = join('닮은이')
+  const { game, join, drive, store } = setup(), a = join('주인공'), b = join('닮은이')
   drive(a, 'campus', quick.campus)
-  const all = Array.from({ length: 8 }, () => (drive(b, 'campus', quick.campus) as Result).run)
+  const told = Array.from({ length: 8 }, () => drive(b, 'campus', quick.campus) as Result), all = told.map(r => r.run)
+  // nobody is told that a run is looked at when it is not, neither at once nor when it is sent again
+  expect(told.map(r => r.held)).toEqual([true, true, true, true, true, false, false, false])
+  for (const r of told) expect(game.answer({ t: 'finish', token: b.token, run: r.run, trace: quick.campus.text })).toMatchObject({ held: r.held, saved: false, alike: true })
   expect(store.held()).toHaveLength(5)
   expect(all.filter(run => store.trace(run))).toHaveLength(5)
   const late = setup(1000 + 2 * msOf(quick.campus.ticks) + 1), c = late.join('주인공'), d = late.join('닮은이')

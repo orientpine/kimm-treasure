@@ -119,6 +119,7 @@ export class Game {
     const result = { ...run, saved: counts && !alike, held: (inGrace && !proven && possible) || (counts && !!alike), ...(alike ? { alike } : {}) }
     this.store.close(t, result.ms, result.score, now, t.goAt === null ? null : now - t.goAt - run.ms, result.saved, JSON.stringify(result), m.trace)
     if (result.saved) { this.boards = this.store.boards(); this.readAt = now }
-    return reply(result)
+    // as it was stored: of many runs like someone else's only the best few still wait
+    return reply(JSON.parse(this.store.ticket(t.run)!.result!))
   }
 }
