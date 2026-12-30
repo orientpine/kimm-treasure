@@ -24,6 +24,9 @@ export class Governor {
   /** Ms between two pictures of this screen when nothing at all is drawn; 0 until it has been looked at. */
   idle = 0
   private gaps: number[] | null = null; private at = 0
+  /** Pictures shown a second, counted once a second. */
+  fps = 60
+  private frames = 0; private countedAt = 0; private told = false; private deafUntil = 0
   private slow = 0; private before: number[] = []; private changed = false
   private steps: (() => void)[]; private full: () => void
 
@@ -65,6 +68,18 @@ export class Governor {
     return false
   }
 
+  /** Fed at every picture; true when the canvas has to be resized. racing: see second. */
+  picture(now: number, racing = true) {
+    const counts = racing && now > this.deafUntil
+    // the second in which a race begins or ends belongs to neither side
+    if (!this.countedAt || counts !== this.told) { this.told = counts; this.countedAt = now; this.frames = 0 }
+    this.frames++
+    if (now - this.countedAt <= 1000) return false
+    this.fps = (this.frames * 1000) / (now - this.countedAt); this.frames = 0; this.countedAt = now
+    return this.second(this.fps, counts)
+  }
+  /** What happens up to then, and the second under way, says nothing about how fast this phone is. Without a time only that second, and whatever is already being ignored stays so. */
+  ignore(until = this.deafUntil) { this.deafUntil = until; this.countedAt = 0; this.frames = 0 }
   /** Fed once a second; true when the canvas has to be resized. racing: behind the menu pictures are unpacked, sent and left out, which says nothing about how fast the phone is. */
   second(fps: number, racing = true) {
     if (this.changed) { this.changed = false; return true }

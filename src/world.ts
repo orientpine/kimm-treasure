@@ -96,6 +96,9 @@ export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) =
   fixed.add(buildCampus(tex, hdr, SKY_TURN), things.group)
   await breath()
   const tiles = cut(fixed)
+  // nothing in there ever moves, so its hundreds of places need not be worked out again for every picture
+  fixed.updateMatrixWorld(true)
+  fixed.updateMatrixWorld = () => { /* stays */ }
   scene.add(fixed, trees.group, grass.mesh)
   built = true
   const extra = (await arrived)[2] as T

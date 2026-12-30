@@ -165,7 +165,9 @@ export const forest = (tex: Textures, foliage: THREE.Texture) => {
     for (const k of kinds) {
       let a = 0
       for (const t of k.all) if (Math.hypot(t.x - x, t.z - z) < settings.nearTrees && a < k.cap) { for (const im of k.near) { im.setMatrixAt(a, t.m); im.setColorAt(a, t.c) } a++ }
-      for (const im of k.near) for (const at of [im.instanceMatrix, im.instanceColor!] as THREE.InstancedBufferAttribute[]) { im.count = a; at.clearUpdateRanges(); at.addUpdateRange(0, a * at.itemSize); at.needsUpdate = true }
+      for (const im of k.near) im.count = a
+      // an empty range would send the whole buffer
+      if (a) for (const im of k.near) for (const at of [im.instanceMatrix, im.instanceColor!] as THREE.InstancedBufferAttribute[]) { at.clearUpdateRanges(); at.addUpdateRange(0, a * at.itemSize); at.needsUpdate = true }
     }
   }
   /** Every tree at full size, for the one picture of all shadows. */
