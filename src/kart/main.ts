@@ -160,6 +160,8 @@ const begin = async () => {
   clearTimeout(slow); $('why').textContent = ''; unranked = ''
   const mineTape = saved(own('tape'), ''), best = mineTape ? { nick: '내 최고', tape: mineTape, path: '' } : null, theirs = soon && await Promise.race([soon, new Promise<null>(r => setTimeout(() => r(null), 1500))])
   go.disabled = false
+  // into a room of friends meanwhile
+  if (duel) { go.textContent = '달리기'; return }
   if (records.stale) return renew()
   go.textContent = '달리기'
   if (/닉네임|한글|이미/.test(why)) { lay(false); settle(); $('why').textContent = why; $('nick').focus(); return }
@@ -346,7 +348,8 @@ const watched = () => (duel?.mirror && over ? rivals.find(o => !o.race.done)?.av
 
 const startDuel = (d: Duel, m: Extract<Hear, { t: 'plan' }>) => {
   // back on a line that broke: the race here never stopped
-  if (d.mirror && d.go === m.go) { for (const id of m.plan.gone) d.mirror.arena.track.laid!.gone.add(id); return }
+  if (d.mirror && d.go === m.go) { const news = m.plan.gone.filter(id => !d.mirror!.arena.track.laid!.gone.has(id)); d.mirror.gone(m.plan.gone); aside(news); return }
+  lapped = -1
   const me = m.riders.find(r => r.id === d.you), name = (id: number) => d.list.find(p => p.id === id)?.nick ?? ''
   if (!me) return
   motor?.wake()
@@ -373,7 +376,7 @@ const goIn = (room: string) => {
     room: m => { if (duel !== d) return; d.you = m.you; d.list = m.list; if (d.mirror && m.go !== d.go) endDuel(d); const me = m.list.find(p => p.id === m.you); if (d.mirror && !over && me?.place) arrive(me.place); else if (d.mirror && m.ends && !d.ends && !over) say('첫 골인! 1분 안에 들어와요', 2600); d.ends = m.ends; panel.show(m.code, m.you, m.list, m.go > 0); history.replaceState(history.state, '', `${location.pathname}?room=${m.code}`); const off = m.list.filter(p => p.raced && !p.here && p.id !== m.you); if (d.mirror && off.length) say(`${off.map(p => p.nick).join(', ')} 연결 끊김`, 1800) },
     plan: m => { if (duel === d) startDuel(d, m) },
     state: b => { if (!d.mirror) return; aside(d.mirror.told(b)); race.tick = d.mirror.tick; if (d.back) { d.back = false; if (d.mirror.moved > 4) say('다시 붙었어요. 끊긴 동안 멈춰 있던 자리예요', 2200) } },
-    gone: aside,
+    gone: cars => { d.mirror?.gone(cars); aside(cars) },
     end: () => { if (duel === d && d.mirror) endDuel(d) },
     shaky: now => { d.back = !now; if (duel === d && d.mirror) say(now ? '연결이 끊겨 다시 붙는 중이에요' : '다시 붙었어요', now ? 4000 : 1200) },
     shut: why => { if (duel === d) leaveRoom(why) },

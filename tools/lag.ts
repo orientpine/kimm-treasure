@@ -28,7 +28,7 @@ for (let step = 0; !over && step < 60 * 300; step++) {
       const h: Hear = JSON.parse(m)
       if (h.t === 'room') { p.code = h.code; p.you = h.you; if (h.list.length === 4 && !asked) { asked = true; phones.forEach((q, i) => say(q, { t: 'set', nick: `이${i}`, kind: q.kind, ready: true })) } }
       if (h.t === 'plan') { p.mirror = new Mirror(h.plan, h.riders, p.you); p.go = h.go; const f = feelOf(p.kind); p.ways = new Ways(1, 1 / f.grass, f.ram, p.mirror.arena.track) }
-      if (h.t === 'gone') for (const c of h.cars) p.mirror?.arena.track.laid!.gone.add(c)
+      if (h.t === 'gone') p.mirror?.gone(h.cars)
       if (h.t === 'end' && ++ended === 4) over = true
     }
     if (p === phones[0] && p.code && !entered) { entered = true; for (const q of phones.slice(1)) say(q, { t: 'enter', room: p.code, nick: '벗', kind: q.kind }) }

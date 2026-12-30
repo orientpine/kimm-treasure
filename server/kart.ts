@@ -4,7 +4,6 @@ import { join, relative } from 'node:path'
 import { DEADLINE, GRACE_MS } from '../shared/rules'
 import { Door, MAX_BYTES, type Asker } from './door'
 import { Duels, type Line } from './duels'
-import { plan, warm } from './layout'
 import { DUEL_PATH } from '../shared/duel'
 import type { ServerWebSocket } from 'bun'
 import { Game } from './game'
@@ -51,10 +50,16 @@ for (const s of ['uncaughtException', 'unhandledRejection'] as const) process.on
 /** The tunnel lets about twenty connections of one address in at a time. Friends who race hold one each for as long as they are together, so some are left for everybody else's questions. */
 const PER_ADDRESS = 15
 type Friend = { from: string; line: Line | null; full: boolean }
-const duels = new Duels(plan), held = new Map<string, number>()
-const steps = setInterval(() => { try { duels.step() } catch (e) { log('대전 오류', { error: String((e as Error)?.stack ?? e).slice(0, 900) }) } }, 1000 / 60)
-steps.unref()
-{ const w = warm(), more = () => { if (!w.next().done) setTimeout(more, 60) }; setTimeout(more, 500) }
+const held = new Map<string, number>()
+/** Only the page for friends keeps races going; the contest's server carries nothing of it. */
+const friends = async () => {
+  const { plan, warm } = await import('./layout'), duels = new Duels(plan), wrong = (e: unknown) => log('대전 오류', { error: String((e as Error)?.stack ?? e).slice(0, 900) })
+  setInterval(() => { try { duels.step(wrong) } catch (e) { wrong(e) } }, 1000 / 60).unref()
+  const w = warm(), more = () => { if (!w.next().done) setTimeout(more, 60) }
+  setTimeout(more, 500)
+  return duels
+}
+const duels = TRIAL === DUEL_PATH ? await friends() : null
 const friend = (ws: ServerWebSocket<Asker | Friend>) => ('line' in ws.data ? (ws as ServerWebSocket<Friend>) : null), asker = (ws: ServerWebSocket<Asker | Friend>) => ws as ServerWebSocket<Asker>
 
 const server = Bun.serve<Asker | Friend>({
@@ -67,7 +72,7 @@ const server = Bun.serve<Asker | Friend>({
     // once the contest is open, links to the trial lead there, and a trial page still open on a phone gets no line
     if (base === TRIAL && CONTEST) return new Response(null, { status: 302, headers: { ...none, Location: PAGE } })
     if (pathname === TRIAL) return new Response(null, { status: 302, headers: { ...none, Location: `${TRIAL}/` } })
-    if (pathname === `${base}/ws` || (pathname === `${base}/duel` && base === DUEL_PATH)) {
+    if (pathname === `${base}/ws` || (duels && pathname === `${base}/duel` && base === DUEL_PATH)) {
       if (!ORIGINS.test(req.headers.get('origin') ?? '')) return new Response('origin', { status: 403, headers: none })
       const from = req.headers.get('x-forwarded-for') ?? 'local'
       if (!door.allow(from)) return new Response('busy', { status: 503, headers: none })
@@ -87,14 +92,14 @@ const server = Bun.serve<Asker | Friend>({
       held.set(from, n)
       if (n > PER_ADDRESS && from !== 'local') { ws.data.full = true; ws.send(JSON.stringify({ t: 'no', why: '이 와이파이에서는 대전 자리가 찼어요. LTE로 바꾸면 들어올 수 있어요.' })); return ws.close(4001, 'full') }
       // a phone that hears too slowly gets fewer pictures of the race, not all of them late
-      ws.data.line = duels.line(m => { if (typeof m === 'string' || ws.getBufferedAmount() < 6000) ws.send(m) }, () => ws.close(1000, 'moved'))
+      ws.data.line = duels!.line(m => { if (typeof m === 'string' || ws.getBufferedAmount() < 6000) ws.send(m) }, () => ws.close(1000, 'moved'))
     },
     message: (any, raw) => {
       const ws = friend(any)
       if (!ws) return door.message(asker(any), raw)
       let fine = false
       // one strange word must not cost everyone else their race
-      try { fine = !!ws.data.line && duels.message(ws.data.line, typeof raw === 'string' ? raw : new Uint8Array(raw)) } catch (e) { log('대전 말을 다루다 오류', { error: String((e as Error)?.stack ?? e).slice(0, 600) }) }
+      try { fine = !!ws.data.line && duels!.message(ws.data.line, typeof raw === 'string' ? raw : new Uint8Array(raw)) } catch (e) { log('대전 말을 다루다 오류', { error: String((e as Error)?.stack ?? e).slice(0, 600) }) }
       if (!fine && !ws.data.full) ws.close(1008, 'no')
     },
     close: any => {
@@ -102,7 +107,7 @@ const server = Bun.serve<Asker | Friend>({
       if (!ws) return door.close(asker(any))
       const n = (held.get(ws.data.from) ?? 1) - 1
       if (n > 0) held.set(ws.data.from, n); else held.delete(ws.data.from)
-      if (ws.data.line) duels.leave(ws.data.line)
+      if (ws.data.line) duels!.leave(ws.data.line)
     },
   },
 })

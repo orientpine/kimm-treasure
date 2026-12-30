@@ -16,6 +16,8 @@ export class Mirror {
   private mine: Rider
   private pressed = new Map<number, Input>()
   private held = new Map<number, Input>()
+  /** Cars pushed away by the server's word. What this phone merely expects to have been pushed is only good until the next word. */
+  private away: Set<number>
   private off = new Map<number, { x: number; z: number; a: number }>()
   /** Tick of the last word from the server, and how far this machine had to be moved for it, in metres. */
   heard = 0; moved = 0
@@ -23,7 +25,7 @@ export class Mirror {
   readonly before = new Map<number, Kart>()
 
   constructor(plan: Plan, riders: { id: number; kind: number; slot: Pt }[], readonly me: number) {
-    this.arena = new Arena(trackOf(plan), plan.blocks)
+    this.arena = new Arena(trackOf(plan), plan.blocks); this.away = new Set(plan.gone)
     for (const r of riders) { this.before.set(r.id, { ...this.arena.add(r.id, r.kind, r.slot).k }); this.off.set(r.id, { x: 0, z: 0, a: 0 }) }
     this.mine = this.arena.riders.find(r => r.id === me)!
   }
@@ -56,6 +58,8 @@ export class Mirror {
       r.k = q.k; r.home = q.home; this.held.set(q.id, q.input)
     }
     this.arena.tick = s.tick
+    const { gone } = this.arena.track.laid!
+    gone.clear(); for (const id of this.away) gone.add(id)
     // a phone that fell behind the server has nothing to drive again: it simply takes over what it hears
     while (this.arena.tick < now) shoved.push(...this.drive().shoved)
     for (const r of this.arena.riders) {
@@ -66,6 +70,8 @@ export class Mirror {
     }
     return shoved
   }
+  /** Cars the server says are out of the way. */
+  gone(cars: number[]) { for (const id of cars) { this.away.add(id); this.arena.track.laid!.gone.add(id) } }
   /** Lets differences melt; call once for each picture. */
   settle(dt: number) { const k = Math.exp(-dt / MELT); for (const o of this.off.values()) { o.x *= k; o.z *= k; o.a *= k } }
   /** How far from the truth a machine is drawn right now. */

@@ -75,11 +75,11 @@ export class Duels {
     if (l.left < 1) return false
     l.left--
     if (typeof raw !== 'string') return this.press(l, raw)
+    if (raw.length > 2048) return false
     let m: Say
     try { m = JSON.parse(raw) } catch { return false }
     if (typeof m !== 'object' || !m) return false
     const s = l.seat, room = s && this.roomOf(s), kindOk = (k: unknown): k is number => Number.isInteger(k) && !!MACHINES[k as number]
-    if (raw.length > 2048) return false
     if (m.t === 'ping') { if (!Number.isFinite(m.at)) return false; l.send(JSON.stringify({ t: 'pong', at: m.at, now } satisfies Hear)); return true }
     if (m.t === 'open' || m.t === 'enter') {
       if (s || !kindOk(m.kind)) return false
@@ -157,31 +157,33 @@ export class Duels {
 
   private all(r: Room, m: Hear) { const s = JSON.stringify(m); for (const q of r.seats) q.line?.send(s) }
 
-  step() {
+  /** Moves every race on. A room that goes wrong is closed and costs the others nothing. */
+  step(wrong: (e: unknown) => void = e => { throw e }) {
     const now = this.now()
-    for (const r of [...this.rooms.values()]) {
-      const arena = r.arena
-      if (r.go && arena) {
-        const due = Math.floor((now - r.go) / (TICK * 1000)) - BEHIND
-        // a server that stood still must not try to catch up for ever
-        for (let n = 0; arena.tick < due && n < 120; n++) {
-          for (const s of r.seats) {
-            if (!s.rider) continue
-            const t = arena.tick + 1, i = s.pressed.get(t)
-            if (i) { s.pressed.delete(t); s.last = i; s.lastAt = t }
-            // held on while the line stumbles, but a button pressed once is not pressed again
-            s.rider.input = i ?? (t - s.lastAt < HOLD ? { ...s.last, fire: false, back: false } : IDLE)
-          }
-          const { came, shoved } = arena.step()
-          for (const c of came) { const s = r.seats.find(o => o.rider === c); if (s) { s.place = r.homes + 1; s.ms = Math.round(c.home * TICK * 1000) } r.homes++; r.firstHome ||= now }
-          if (shoved.length) this.all(r, { t: 'gone', cars: shoved })
-          if (came.length) r.tell()
-          if (arena.tick % EVERY === 0) { const b = packState(arena.tick, arena.riders); for (const s of r.seats) s.line?.send(b) }
+    for (const r of [...this.rooms.values()]) try { this.tick(r, now) } catch (e) { this.rooms.delete(r.code); for (const s of r.seats) if (s.line) { s.line.seat = null; this.no(s.line, '방에 문제가 생겨 닫았어요. 다시 만들어 주세요.') } wrong(e) }
+  }
+  private tick(r: Room, now: number) {
+    const arena = r.arena
+    if (r.go && arena) {
+      const due = Math.floor((now - r.go) / (TICK * 1000)) - BEHIND
+      // a server that stood still must not try to catch up for ever
+      for (let n = 0; arena.tick < due && n < 120; n++) {
+        for (const s of r.seats) {
+          if (!s.rider) continue
+          const t = arena.tick + 1, i = s.pressed.get(t)
+          if (i) { s.pressed.delete(t); s.last = i; s.lastAt = t }
+          // held on while the line stumbles, but a button pressed once is not pressed again
+          s.rider.input = i ?? (t - s.lastAt < HOLD ? { ...s.last, fire: false, back: false } : IDLE)
         }
-        const out = r.seats.filter(s => s.rider && !s.place && !(s.gone && now - s.gone > WAIT_MS))
-        if (!out.length || (r.firstHome && now - r.firstHome > REST_MS) || now - r.go > MAX_RACE_MS) { r.go = 0; r.arena = r.plan = null; r.busy = now; for (const s of r.seats) s.rider = null; this.all(r, { t: 'end' }); r.tell() }
-      } else for (const s of [...r.seats]) if (!s.line && now - s.gone > (r.seats.some(o => o.line) ? KEEP_MS : EMPTY_MS)) this.drop(r, s)
-      if (!r.go && this.rooms.has(r.code) && now - r.busy > IDLE_MS) { for (const s of r.seats) if (s.line) { this.no(s.line, '오래 쉬어서 방을 닫았어요.'); s.line.seat = null } this.rooms.delete(r.code) }
-    }
+        const { came, shoved } = arena.step()
+        for (const c of came) { const s = r.seats.find(o => o.rider === c); if (s) { s.place = r.homes + 1; s.ms = Math.round(c.home * TICK * 1000) } r.homes++; r.firstHome ||= now }
+        if (shoved.length) this.all(r, { t: 'gone', cars: shoved })
+        if (came.length) r.tell()
+        if (arena.tick % EVERY === 0) { const b = packState(arena.tick, arena.riders); for (const s of r.seats) s.line?.send(b) }
+      }
+      const out = r.seats.filter(s => s.rider && !s.place && !(s.gone && now - s.gone > WAIT_MS))
+      if (!out.length || (r.firstHome && now - r.firstHome > REST_MS) || now - r.go > MAX_RACE_MS) { r.go = 0; r.arena = r.plan = null; r.busy = now; for (const s of r.seats) s.rider = null; this.all(r, { t: 'end' }); r.tell() }
+    } else for (const s of [...r.seats]) if (!s.line && now - s.gone > (r.seats.some(o => o.line) ? KEEP_MS : EMPTY_MS)) this.drop(r, s)
+    if (!r.go && this.rooms.has(r.code) && now - r.busy > IDLE_MS) { for (const s of r.seats) if (s.line) { this.no(s.line, '오래 쉬어서 방을 닫았어요.'); s.line.seat = null } this.rooms.delete(r.code) }
   }
 }

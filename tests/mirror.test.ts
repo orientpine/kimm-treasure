@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { Arena } from '../shared/arena'
 import { packState, trackOf } from '../shared/duel'
 import { IDLE, speedOf } from '../shared/kart'
+import { FIRST } from '../shared/laid'
 import { feelOf } from '../shared/machines'
 import { Mirror } from '../shared/mirror'
 import { pilot } from '../shared/pilot'
@@ -40,4 +41,14 @@ test('news that comes twice or late changes nothing, and what was pressed since 
   const at = { ...me().k }
   phone.told(word); phone.told(early)
   expect(me().k).toEqual(at)
+})
+
+test('a car this phone wrongly took for pushed away stands again with the next word; one the server took away stays away', () => {
+  const laid = { ...short, blocks: [{ kind: 'car' as const, x: 0, z: 0, a: 0, long: 0 }, { kind: 'car' as const, x: 9, z: 0, a: 0, long: 0 }] }, phone = new Mirror(laid, riders, 0), server = new Arena(trackOf(laid), laid.blocks), { gone } = phone.arena.track.laid!
+  for (const r of riders) server.add(r.id, r.kind, r.slot)
+  gone.add(FIRST); phone.gone([FIRST + 1])
+  for (let t = 0; t < 20; t++) phone.step(IDLE)
+  for (let t = 0; t < 8; t++) server.step()
+  phone.told(packState(server.tick, server.riders))
+  expect([gone.has(FIRST), gone.has(FIRST + 1)]).toEqual([false, true])
 })
