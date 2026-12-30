@@ -54,6 +54,8 @@ export class Avatar {
     // what only this machine used goes; wheels and the like are kept for the next one
     this.machine.root.traverse(o => { if (!(o instanceof THREE.Mesh)) return; if (o instanceof THREE.InstancedMesh) o.dispose(); if (!o.geometry.userData.shared) o.geometry.dispose() })
     if (this.tag) { scene.remove(this.tag); this.tag.material.map?.dispose(); this.tag.material.dispose() } }
+  /** Out of sight, while what was prepared to draw it stays ready for the next ghost. */
+  rest() { this.machine.root.visible = false; if (this.tag) this.tag.visible = false }
   /** Call right before the race moves on, so drawing can slide between the two states. */
   keep() { this.was = { ...this.racer.k } }
   get leaning() { return this.lean }
