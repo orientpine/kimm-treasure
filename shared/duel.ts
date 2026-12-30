@@ -5,6 +5,8 @@ import { lay, type Block } from './laid'
 
 /** Two to four people at once on a course nobody has seen before. The server drives all machines and what it says goes; a phone drives them too, from the last word it got, so that nothing on the screen waits for the line. */
 export const SEATS = 4
+/** The one page and server that offer races among friends, until they join the contest's. */
+export const DUEL_PATH = '/kimm-duel-test'
 /** From the word to go until the wheels may turn. */
 export const LEAD_MS = 4500
 /** After the first one is home the others have this long. */

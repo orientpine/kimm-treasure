@@ -6,7 +6,7 @@ type Ears = { room: (m: Extract<Hear, { t: 'room' }>) => void; plan: (m: Extract
   shaky: (now: boolean) => void
   /** It is over with this room, and why. */
   shut: (why: string) => void }
-const GAPS = [300, 600, 1000, 2000, 3000], GIVE_UP_MS = 90_000
+const GAPS = [300, 600, 1000, 2000, 3000], GIVE_UP_MS = 300_000
 
 /** The line to a room of friends, for as long as one stays there. It mends itself and takes the old place again. */
 export class Friends {

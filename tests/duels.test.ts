@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test'
-import { Arena } from '../shared/arena'
+import { Arena, OUT } from '../shared/arena'
 import { campus, inPoly } from '../shared/campus'
 import { BEHIND, LEAD_MS, packInputs, packState, REST_MS, trackOf, unpackInputs, unpackState, type Hear, type Plan, type Say } from '../shared/duel'
 import { IDLE, spawn, speedOf, step, type Input } from '../shared/kart'
 import { feelOf } from '../shared/machines'
 import { pilot } from '../shared/pilot'
 import { Ways } from '../shared/way'
-import { Duels, KEEP_MS, WAIT_MS, type Line } from '../server/duels'
+import { Duels, EMPTY_MS, KEEP_MS, WAIT_MS, type Line } from '../server/duels'
 import { FIT, passable, plan } from '../server/layout'
 
 const chance = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -102,7 +102,10 @@ test('nobody is in charge: whoever leaves, the rest go on, and an empty room is 
   expect(duels.rooms.size).toBe(0)
   let cut = false
   const [e] = friends(1)
-  for (let i = 0; i < 90; i++) if (!e.say({ t: 'ping', at: i })) cut = true
+  // what piles up while a line stands still is taken all at once; a flood is not
+  for (let i = 0; i < 120; i++) if (!e.say({ t: 'ping', at: i })) cut = true
+  expect(cut).toBe(false)
+  for (let i = 0; i < 120; i++) if (!e.say({ t: 'ping', at: i })) cut = true
   expect(cut).toBe(true)
 })
 
@@ -157,3 +160,49 @@ test('made-up courses always leave a way through, without pushing anything', () 
   expect(FIT).toBeGreaterThan(1)
   void BEHIND; void spawn; void step
 }, 60_000)
+
+test('whoever leaves in the middle takes the machine along: it stops, comes home for nobody, and its number is not given away', () => {
+  const { friends, ready, pass, wheel, phone } = setup(), [a, b, c] = friends(3), gone = b.room().you
+  ready([a, b, c])
+  const drive = [wheel(a), wheel(b), wheel(c)]
+  pass(LEAD_MS + 3000, () => drive.forEach(d => d()))
+  const at = () => a.states.at(-1)!.list.find(r => r.id === gone)!
+  expect(speedOf(at().k)).toBeGreaterThan(8)
+  b.say({ t: 'bye' })
+  pass(3500, () => { drive[0](); drive[2]() })
+  expect(at().home).toBe(OUT)
+  expect(speedOf(at().k)).toBeLessThan(1.5)
+  const late = phone(); late.say({ t: 'enter', room: a.room().code, nick: '늦은이', kind: 3 })
+  expect(late.room().you).not.toBe(gone)
+  expect(a.last('plan').riders.map(r => r.id)).not.toContain(late.room().you)
+  expect(a.room().ends).toBe(0)
+})
+
+test('two never share a place, also when the first one home has left already', () => {
+  const { friends, ready, pass, wheel } = setup(), [a, b, c] = friends(3), all = [a, b, c]
+  ready(all)
+  const drive = all.map(wheel), here = new Set(all), places: number[] = []
+  pass(LEAD_MS + 50_000, () => all.forEach((p, i) => { if (!here.has(p)) return; if (p.mine().place) { places.push(p.mine().place); here.delete(p); if (here.size) p.say({ t: 'bye' }) } else drive[i]() }))
+  expect(places).toEqual([1, 2, 3])
+})
+
+test('a room whose only friend is in another app, sending the link, is still there', () => {
+  const { friends, pass, duels, phone } = setup(), [a] = friends(1), { key, code } = a.room()
+  duels.leave(a.line); pass(EMPTY_MS - 2000)
+  const guest = phone(); guest.say({ t: 'enter', room: code, nick: '나래', kind: 1 })
+  expect(guest.no()).toBeUndefined()
+  const again = phone(); again.say({ t: 'back', key })
+  expect(again.room().list.map(p => p.nick)).toContain('가온')
+})
+
+test('a phone that was away when the race ended is told that nobody races any more', () => {
+  const { friends, ready, pass, duels, phone, wheel } = setup(), [a, b] = friends(2), key = b.room().key
+  ready([a, b])
+  const drive = wheel(a)
+  pass(LEAD_MS + 2000, drive); duels.leave(b.line); pass(45_000, drive); pass(WAIT_MS)
+  expect(a.room().go).toBe(0)
+  const again = phone(); again.say({ t: 'back', key })
+  // the room's word alone has to be enough: without a plan and with nobody racing the phone goes back to the menu
+  if (again.no()) expect(again.no()).toContain('닫혔어요')
+  else { expect(again.room().go).toBe(0); expect(again.last('plan')).toBeUndefined() }
+})

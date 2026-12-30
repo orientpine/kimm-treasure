@@ -1,4 +1,4 @@
-import { Arena, type Rider } from '../shared/arena'
+import { Arena, OUT, type Rider } from '../shared/arena'
 import { BEHIND, CODE, EVERY, LEAD_MS, packState, REST_MS, SEATS, trackOf, unpackInputs, type Hear, type Member, type Plan, type Say } from '../shared/duel'
 import { IDLE, TICK, type Input } from '../shared/kart'
 import { MACHINES } from '../shared/machines'
@@ -7,17 +7,19 @@ import { cleanNick } from '../shared/rules'
 const MAX_ROOMS = 40, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 /** How long a place in the waiting room is kept for a phone that went quiet, and how long a race waits for one. */
 export const KEEP_MS = 20_000, WAIT_MS = 30_000
+/** A waiting room nobody is in at the moment stays this long: whoever made it is most likely in another app, sending the link. */
+export const EMPTY_MS = 5 * 60_000
 /** A room in which nothing happens is closed. */
 const IDLE_MS = 10 * 60_000
-/** Words a phone may say in a second. */
-const PER_SECOND = 45
+/** Words a phone may say in a second for long, and at once, as after a line that stood still for a while. */
+const PER_SECOND = 45, AT_ONCE = 180
 const MAX_RACE_MS = 6 * 60_000
 /** What a phone pressed is good for this many ticks when nothing newer comes; then the machine rolls. */
 const HOLD = 30
 
 type Send = (m: string | Uint8Array) => void
 /** One phone's line. It stands for a seat from the moment it has opened or entered a room. */
-export type Line = { send: Send; close: () => void; seat: Seat | null; heard: number; window: number }
+export type Line = { send: Send; close: () => void; seat: Seat | null; left: number; filled: number }
 type Seat = Member & { key: string; line: Line | null; gone: number
   /** Its machine in the race, and what was pressed for ticks still to come. */
   rider: Rider | null; pressed: Map<number, Input>; last: Input; lastAt: number }
@@ -27,6 +29,8 @@ export class Room {
   /** When the race began or begins; 0 while everybody waits. */
   go = 0
   firstHome = 0; busy: number
+  /** How many have come home, whether they are still here or not. */
+  homes = 0
   arena: Arena | null = null; plan: Plan | null = null; private slots = new Map<number, Plan['slots'][number]>()
   constructor(readonly code: string, now: number) { this.busy = now }
 
@@ -42,7 +46,7 @@ export class Room {
     if (to) to.send(s); else for (const q of this.seats) q.line?.send(s)
   }
   race(plan: Plan, go: number) {
-    this.plan = plan; this.go = go; this.firstHome = 0
+    this.plan = plan; this.go = go; this.firstHome = this.homes = 0
     this.arena = new Arena(trackOf(plan), plan.blocks)
     this.slots.clear()
     for (const s of this.seats) {
@@ -60,15 +64,16 @@ export class Duels {
   rooms = new Map<string, Room>()
   constructor(private plan: () => Plan, private now: () => number = () => performance.now(), private luck: () => number = Math.random) {}
 
-  line(send: Send, close: () => void): Line { return { send, close, seat: null, heard: 0, window: 0 } }
+  line(send: Send, close: () => void): Line { return { send, close, seat: null, left: AT_ONCE, filled: this.now() } }
   private no(l: Line, why: string) { l.send(JSON.stringify({ t: 'no', why } satisfies Hear)); return true }
   private roomOf(s: Seat) { for (const r of this.rooms.values()) if (r.seats.includes(s)) return r; return null }
 
   /** False when the line should be cut. */
   message(l: Line, raw: string | Uint8Array): boolean {
     const now = this.now()
-    if (now - l.window > 1000) { l.window = now; l.heard = 0 }
-    if (++l.heard > PER_SECOND) return false
+    l.left = Math.min(AT_ONCE, l.left + ((now - l.filled) / 1000) * PER_SECOND); l.filled = now
+    if (l.left < 1) return false
+    l.left--
     if (typeof raw !== 'string') return this.press(l, raw)
     let m: Say
     try { m = JSON.parse(raw) } catch { return false }
@@ -90,7 +95,8 @@ export class Duels {
         do code = Array.from({ length: 4 }, () => LETTERS[Math.floor(this.luck() * LETTERS.length)]).join(''); while (this.rooms.has(code))
         this.rooms.set(code, r = new Room(code, now))
       }
-      const id = [0, 1, 2, 3].find(i => !r.seats.some(o => o.id === i))!
+      // nor one that somebody who left still has a machine under
+      const id = [0, 1, 2, 3, 4, 5, 6, 7].find(i => !r.seats.some(o => o.id === i) && !r.arena?.riders.some(o => o.id === i))!
       const seat: Seat = { id, nick: '', kind: m.kind, ready: false, here: true, raced: false, place: 0, ms: 0, key: crypto.randomUUID(), line: l, gone: 0, rider: null, pressed: new Map(), last: IDLE, lastAt: 0 }
       r.seats.push(seat); seat.nick = this.named(r, seat, m.nick); l.seat = seat; r.busy = now
       r.tell()
@@ -145,7 +151,7 @@ export class Duels {
 
   /** The line broke. In a race the place is kept to the end, in the waiting room for a while. */
   leave(l: Line) { const s = l.seat, r = s && this.roomOf(s); l.seat = null; if (!s || s.line !== l) return; s.line = null; s.gone = this.now(); if (r) { this.start(r, s.gone); r.tell() } }
-  private drop(r: Room, s: Seat) { r.seats = r.seats.filter(o => o !== s); if (!r.seats.length) this.rooms.delete(r.code); else { this.start(r, this.now()); r.tell() } }
+  private drop(r: Room, s: Seat) { if (s.rider && !s.rider.home) s.rider.home = OUT; r.seats = r.seats.filter(o => o !== s); if (!r.seats.length) this.rooms.delete(r.code); else { this.start(r, this.now()); r.tell() } }
 
   private all(r: Room, m: Hear) { const s = JSON.stringify(m); for (const q of r.seats) q.line?.send(s) }
 
@@ -165,14 +171,14 @@ export class Duels {
             s.rider.input = i ?? (t - s.lastAt < HOLD ? { ...s.last, fire: false, back: false } : IDLE)
           }
           const { came, shoved } = arena.step()
-          for (const c of came) { const s = r.seats.find(o => o.rider === c); if (s) { s.place = 1 + r.seats.filter(o => o.place).length; s.ms = Math.round(c.home * TICK * 1000) } r.firstHome ||= now }
+          for (const c of came) { const s = r.seats.find(o => o.rider === c); if (s) { s.place = r.homes + 1; s.ms = Math.round(c.home * TICK * 1000) } r.homes++; r.firstHome ||= now }
           if (shoved.length) this.all(r, { t: 'gone', cars: shoved })
           if (came.length) r.tell()
           if (arena.tick % EVERY === 0) { const b = packState(arena.tick, arena.riders); for (const s of r.seats) s.line?.send(b) }
         }
         const out = r.seats.filter(s => s.rider && !s.place && !(s.gone && now - s.gone > WAIT_MS))
         if (!out.length || (r.firstHome && now - r.firstHome > REST_MS) || now - r.go > MAX_RACE_MS) { r.go = 0; r.arena = r.plan = null; r.busy = now; for (const s of r.seats) s.rider = null; this.all(r, { t: 'end' }); r.tell() }
-      } else for (const s of [...r.seats]) if (!s.line && now - s.gone > KEEP_MS) this.drop(r, s)
+      } else for (const s of [...r.seats]) if (!s.line && now - s.gone > (r.seats.some(o => o.line) ? KEEP_MS : EMPTY_MS)) this.drop(r, s)
       if (!r.go && this.rooms.has(r.code) && now - r.busy > IDLE_MS) { for (const s of r.seats) if (s.line) { this.no(s.line, '오래 쉬어서 방을 닫았어요.'); s.line.seat = null } this.rooms.delete(r.code) }
     }
   }

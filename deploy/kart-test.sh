@@ -2,8 +2,8 @@
 # Puts the trial race in its own folder and its own sandboxed service. Touches neither the treasure game nor the funnel.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# another trial beside the first: NAME and PORT of its own (deploy/duel-test.sh)
-name="${NAME:-kimm-kart-test}"; port="${PORT:-8841}"; root="$HOME/.local/share/$name"; units="$HOME/.config/systemd/user"
+# another trial beside the first: KART_TRIAL_NAME and KART_TRIAL_PORT (deploy/duel-test.sh)
+name="${KART_TRIAL_NAME:-kimm-kart-test}"; port="${KART_TRIAL_PORT:-8841}"; root="$HOME/.local/share/$name"; units="$HOME/.config/systemd/user"
 # once open, the public page talks to this same server
 if [ -e "$root/opened" ] && [ -z "${OPENING:-}" ]; then echo "정식으로 열려 있어요. 고친 판은 bash deploy/open.sh --update 로 올려 주세요."; exit 1; fi
 mkdir -p "$root"/{app,data,run,dist} "$units"; chmod 700 "$root/data" "$root/run"

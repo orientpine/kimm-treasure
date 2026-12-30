@@ -5,7 +5,8 @@ import { Race } from '../../shared/race'
 import { feelOf, MACHINES } from '../../shared/machines'
 import { msOf, PACE, RULES, readPath, readRun, writeRun, type Spot } from '../../shared/tape'
 import { COURSE, SOLO, STOPS, type Track } from '../../shared/course'
-import { AGAIN, PRESS_EVERY, type Hear, type Member } from '../../shared/duel'
+import { AGAIN, DUEL_PATH, PRESS_EVERY, type Hear, type Member } from '../../shared/duel'
+import { OUT } from '../../shared/arena'
 import { FIRST } from '../../shared/laid'
 import { Mirror } from '../../shared/mirror'
 import { MAX_RUN_MS } from '../../shared/rules'
@@ -237,7 +238,7 @@ const finish = () => {
   stay()
   if (duel?.mirror) {
     over = true; motor?.win(); party = 150; $('back').hidden = $('fire').hidden = $('touch').hidden = true
-    const n = duel.mirror.arena.riders.filter(r => r.home).length
+    const n = duel.mirror.arena.riders.filter(r => r.home && r.home !== OUT).length
     $('big').textContent = n === 1 ? '1등!' : `${n}등`
     setTimeout(() => { if (duel?.mirror && over) { $('big').textContent = ''; if (rivals.some(o => !o.race.done)) say('남은 친구를 구경해요', 2500) } }, 2600)
     return
@@ -323,6 +324,7 @@ const aside = (cars: number[]) => {
     m.arena.track.laid!.gone.add(id)
     const [x, z] = id >= FIRST ? [m.arena.blocks[id - FIRST].x, m.arena.blocks[id - FIRST].z] : campus.cars[id], by = [...m.arena.riders].sort((a, b) => Math.hypot(a.k.x - x, a.k.z - z) - Math.hypot(b.k.x - x, b.k.z - z))[0].k
     if (id >= FIRST) blocks.push(id, by.x, by.z); else if (shove.touch(by.x, by.z, by.vx, by.vz)) shoved = 40
+    else shove.away([id])
   }
 }
 /** Puts everybody where this phone believes them to be, with what the server corrected still melting away. */
@@ -331,13 +333,15 @@ const place = (d: Duel, m: Mirror, dt: number) => {
   for (const r of m.arena.riders) {
     const to = r.id === d.you ? { race, avatar: mine } : rivals.find(o => o.id === r.id)
     if (!to) continue
+    // whoever left the room is gone from the road as well
+    if (r.home === OUT) { to.avatar.remove(scene); rivals = rivals.filter(o => o !== to); continue }
     const o = m.shift(r.id), was = m.before.get(r.id)!
     to.avatar.was = { ...was, x: was.x + o.x, z: was.z + o.z, a: was.a + o.a }
     Object.assign(to.race.k, r.k, { x: r.k.x + o.x, z: r.k.z + o.z, a: r.k.a + o.a }); to.race.input = r.input; to.race.done = r.home
   }
   if (drawn % 12) return
-  const left = (r: (typeof m.arena.riders)[number]) => (r.home ? r.home - 1e6 : ways.left(r.k.x, r.k.z, r.k.lap)), me = m.arena.riders.find(r => r.id === d.you)!, n = 1 + m.arena.riders.filter(r => r !== me && left(r) < left(me)).length
-  $('rank').innerHTML = `${n}등<small> / ${m.arena.riders.length}</small>`
+  const left = (r: (typeof m.arena.riders)[number]) => (r.home === OUT ? Infinity : r.home ? r.home - 1e6 : ways.left(r.k.x, r.k.z, r.k.lap)), me = m.arena.riders.find(r => r.id === d.you)!, n = 1 + m.arena.riders.filter(r => r !== me && left(r) < left(me)).length
+  $('rank').innerHTML = `${n}등<small> / ${m.arena.riders.filter(r => r.home !== OUT).length}</small>`
 }
 /** Whom the camera follows: whoever is home watches those still out. */
 const watched = () => (duel?.mirror && over ? rivals.find(o => !o.race.done)?.avatar : null) ?? mine
@@ -368,9 +372,9 @@ const goIn = (room: string) => {
   try { motor ??= new Motor() } catch (e) { console.warn('no sound', e) }
   motor?.wake()
   const d: Duel = duel = { you: -1, go: 0, list: [], mirror: null, ends: 0, back: false, line: new Friends(`${base.replace(/^http/, 'ws')}/duel`, room ? { t: 'enter', room, nick: nick(), kind } : { t: 'open', nick: nick(), kind }, {
-    room: m => { if (duel !== d) return; d.you = m.you; d.list = m.list; d.ends = m.ends; panel.show(m.code, m.you, m.list, m.go > 0); history.replaceState(history.state, '', `${location.pathname}?room=${m.code}`); const off = m.list.filter(p => p.raced && !p.here && p.id !== m.you); if (d.mirror && off.length) say(`${off.map(p => p.nick).join(', ')} 연결 끊김`, 1800) },
+    room: m => { if (duel !== d) return; d.you = m.you; d.list = m.list; d.ends = m.ends; if (d.mirror && m.go !== d.go) endDuel(d); panel.show(m.code, m.you, m.list, m.go > 0); history.replaceState(history.state, '', `${location.pathname}?room=${m.code}`); const off = m.list.filter(p => p.raced && !p.here && p.id !== m.you); if (d.mirror && off.length) say(`${off.map(p => p.nick).join(', ')} 연결 끊김`, 1800) },
     plan: m => { if (duel === d) startDuel(d, m) },
-    state: b => { if (!d.mirror) return; d.mirror.told(b); race.tick = d.mirror.tick; if (d.back) { d.back = false; if (d.mirror.moved > 4) say('다시 붙었어요. 끊긴 동안 멈춰 있던 자리예요', 2200) } },
+    state: b => { if (!d.mirror) return; aside(d.mirror.told(b)); race.tick = d.mirror.tick; if (d.back) { d.back = false; if (d.mirror.moved > 4) say('다시 붙었어요. 끊긴 동안 멈춰 있던 자리예요', 2200) } },
     gone: aside,
     end: () => { if (duel === d && d.mirror) endDuel(d) },
     shaky: now => { d.back = !now; if (duel === d && d.mirror) say(now ? '연결이 끊겨 다시 붙는 중이에요' : '다시 붙었어요', now ? 4000 : 1200) },
@@ -573,7 +577,7 @@ settle()
 resize()
 frame(performance.now())
 renderer.setAnimationLoop(frame)
-$('ride').hidden = true; go.hidden = go.disabled = false; go.textContent = '달리기'; go.onclick = begin; $('friends').hidden = false; $('again').hidden = !saved('knows3', '')
+$('ride').hidden = true; go.hidden = go.disabled = false; go.textContent = '달리기'; go.onclick = begin; $('friends').hidden = !base.endsWith(DUEL_PATH); $('again').hidden = !saved('knows3', '')
 document.documentElement.dataset.ready = '1'
 // while the graphics card starts over, and shortly after, the pace says nothing about this phone either
 renderer.domElement.addEventListener('webglcontextlost', () => governor.ignore(Infinity))
@@ -589,7 +593,7 @@ document.addEventListener('visibilitychange', () => {
 // after a call a phone only gives the sound back at the next touch
 addEventListener('touchend', () => { if (running) motor?.wake() }, { passive: true })
 addEventListener('online', () => { if (!$('menu').hidden) void records.poll() })
-{ const room = (query.get('room') ?? '').toUpperCase(); if (/^[A-Z2-9]{4}$/.test(room)) { $('meet').hidden = false; $<HTMLInputElement>('roomcode').value = room; goIn(room) } }
+{ const room = (query.get('room') ?? '').toUpperCase(); if (/^[A-Z2-9]{4}$/.test(room) && !$('friends').hidden) { $('meet').hidden = false; $<HTMLInputElement>('roomcode').value = room; goIn(room) } }
 void records.poll(); if (came && nick() === came) void records.join(came, true).then(() => { if (records.name && nick() === came && document.activeElement !== $('nick')) { $<HTMLInputElement>('nick').value = records.name; save('nick', records.name) } })
 setInterval(() => { if (!document.hidden && !$('menu').hidden) void records.poll() }, 15_000 + Math.random() * 5000)
 void sharpen(() => !running || over)

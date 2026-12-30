@@ -15,8 +15,10 @@ export const feelAmong = (kind: number) => ({ ...FEELS[kind], top: FEELS[kind].t
 const CLOSE = 2
 /** How much two bounce off each other; what a burning booster adds, in m/s; and the most one touch may change. */
 const BOUNCE = 0.45, RAM = 6, MOST = 13
+/** In place of a tick of coming home: its driver left the room. */
+export const OUT = 65_535
 export type Rider = { id: number; kind: number; k: Kart; input: Input
-  /** Tick on which it came home, or 0. */
+  /** Tick on which it came home, OUT, or 0. Either way it touches nobody any more and comes to a stop. */
   home: number
   /** Ticks since it was last pushed, for sound and pictures. */
   pushed: number }
@@ -58,7 +60,7 @@ export class Arena {
     const came: Rider[] = [], shoved: number[] = [], { laid, stops } = this.track
     this.tick++
     for (const r of this.riders) {
-      const f = this.feels[r.kind], after = this.tick - r.home
+      const f = this.feels[r.kind], after = r.home === OUT ? 99 : this.tick - r.home
       r.pushed++
       step(f, r.k, r.home ? { ...IDLE, gas: after > 40 && speedOf(r.k) > 1 ? -1 : 0 } : r.input, this.track)
       if (!r.home && r.k.lap >= stops.length) { r.home = this.tick; came.push(r) }

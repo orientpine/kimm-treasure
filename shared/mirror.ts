@@ -44,9 +44,10 @@ export class Mirror {
   /** What was pressed lately, for telling the server. */
   recent(many: number) { const from = Math.max(1, this.arena.tick - many + 1), list: Input[] = []; for (let t = from; t <= this.arena.tick; t++) list.push(this.pressed.get(t) ?? IDLE); return { from, list } }
 
+  /** Takes the server's word. Returns the cars that turn out to have been pushed away. */
   told(bytes: Uint8Array) {
-    const s = unpackState(bytes), now = this.arena.tick
-    if (s.tick <= this.heard) return
+    const s = unpackState(bytes), now = this.arena.tick, shoved: number[] = []
+    if (s.tick <= this.heard) return shoved
     this.heard = s.tick
     const were = new Map(this.arena.riders.map(r => [r.id, { x: r.k.x, z: r.k.z, a: r.k.a }]))
     for (const q of s.list) {
@@ -56,13 +57,14 @@ export class Mirror {
     }
     this.arena.tick = s.tick
     // a phone that fell behind the server has nothing to drive again: it simply takes over what it hears
-    while (this.arena.tick < now) this.drive()
+    while (this.arena.tick < now) shoved.push(...this.drive().shoved)
     for (const r of this.arena.riders) {
       const w = were.get(r.id)!, o = this.off.get(r.id)!, dx = w.x - r.k.x, dz = w.z - r.k.z
       if (r === this.mine) this.moved = Math.hypot(dx, dz)
       o.x += dx; o.z += dz; o.a = wrap(o.a + wrap(w.a - r.k.a))
       if (Math.hypot(o.x, o.z) > FAR) o.x = o.z = o.a = 0
     }
+    return shoved
   }
   /** Lets differences melt; call once for each picture. */
   settle(dt: number) { const k = Math.exp(-dt / MELT); for (const o of this.off.values()) { o.x *= k; o.z *= k; o.a *= k } }

@@ -4,7 +4,7 @@ const REMOTE = 'https://ori0a83.taila51692.ts.net/kimm-treasure'
 /** Two games share this file; each has its own server path and its own drawer in the phone. Only the race is built with a home. */
 const KART = typeof __HOME__ === 'string'
 /** Which trial this page is, by its path. */
-const TRY = (typeof location === 'undefined' ? '' : location.pathname.split('/')[1]) || 'kimm-kart-test'
+const TRY = location.pathname.split('/')[1] || 'kimm-kart-test'
 export const base = KART ? __HOME__ || `${location.origin}/${TRY}` : location.hostname.endsWith('github.io') ? REMOTE : `${location.origin}/kimm-treasure`
 
 /** Trial pages live side by side on one address and so share the phone's storage: each but the first has a drawer of its own, or a run waiting to be sent would go to the wrong server and be lost. */

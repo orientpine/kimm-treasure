@@ -5,6 +5,7 @@ import { DEADLINE, GRACE_MS } from '../shared/rules'
 import { Door, MAX_BYTES, type Asker } from './door'
 import { Duels, type Line } from './duels'
 import { plan, warm } from './layout'
+import { DUEL_PATH } from '../shared/duel'
 import type { ServerWebSocket } from 'bun'
 import { Game } from './game'
 import { Laps } from './laps'
@@ -66,7 +67,7 @@ const server = Bun.serve<Asker | Friend>({
     // once the contest is open, links to the trial lead there, and a trial page still open on a phone gets no line
     if (base === TRIAL && CONTEST) return new Response(null, { status: 302, headers: { ...none, Location: PAGE } })
     if (pathname === TRIAL) return new Response(null, { status: 302, headers: { ...none, Location: `${TRIAL}/` } })
-    if (pathname === `${base}/ws` || pathname === `${base}/duel`) {
+    if (pathname === `${base}/ws` || (pathname === `${base}/duel` && base === DUEL_PATH)) {
       if (!ORIGINS.test(req.headers.get('origin') ?? '')) return new Response('origin', { status: 403, headers: none })
       const from = req.headers.get('x-forwarded-for') ?? 'local'
       if (!door.allow(from)) return new Response('busy', { status: 503, headers: none })
