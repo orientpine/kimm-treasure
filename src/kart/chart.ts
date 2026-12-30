@@ -23,7 +23,9 @@ export class Chart {
     STOPS.forEach((o, i) => { if (i <= race.k.lap) return; const [x, y] = this.at(o.at); g.beginPath(); g.arc(x, y, 5, 0, 7); g.globalAlpha = 0.6; g.fillStyle = MARK; g.fill(); g.globalAlpha = 1 })
     if (s) { const [x, y] = this.at(s.at); g.beginPath(); g.arc(x, y, 11 + (race.tick % 60) / 10, 0, 7); g.fillStyle = MARK; g.fill(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke() }
     if (ghost) { const [x, y] = this.at([ghost.k.x, ghost.k.z]); g.beginPath(); g.arc(x, y, 7, 0, 7); g.fillStyle = '#7fb8ff'; g.fill() }
+    // oneself is the brightest thing on the map: a glow to find it by, and an arrow big enough to tell which way it looks
     const [x, y] = this.at([race.k.x, race.k.z])
-    g.save(); g.translate(x, y); g.rotate(-race.k.a); g.beginPath(); g.moveTo(15, 0); g.lineTo(-10, 10); g.lineTo(-5, 0); g.lineTo(-10, -10); g.closePath(); g.fillStyle = '#ffd21f'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#14213a'; g.stroke(); g.restore()
+    g.beginPath(); g.arc(x, y, 25, 0, 7); g.fillStyle = 'rgba(255,226,61,.32)'; g.fill()
+    g.save(); g.translate(x, y); g.rotate(-race.k.a); g.beginPath(); g.moveTo(21, 0); g.lineTo(-14, 14); g.lineTo(-7, 0); g.lineTo(-14, -14); g.closePath(); g.lineWidth = 7; g.strokeStyle = '#14213a'; g.stroke(); g.fillStyle = '#ffe23d'; g.fill(); g.restore()
   }
 }
