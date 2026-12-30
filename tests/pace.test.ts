@@ -7,7 +7,7 @@ Object.assign(globalThis, { matchMedia: () => ({ matches: true }), devicePixelRa
 const { Governor } = await import('../src/quality')
 afterAll(() => names.forEach((n, i) => (was[i] ? Object.defineProperty(globalThis, n, was[i]) : Reflect.deleteProperty(globalThis, n))))
 beforeEach(() => box.clear())
-const make = () => { let ratio = 0; const g = new Governor({ setPixelRatio: (r: number) => { ratio = r } } as unknown as WebGLRenderer); return { g, ratio: () => ratio, run: (...fps: number[]) => fps.forEach(f => g.second(f)) } }
+const make = (even = true) => { let ratio = 0; const g = new Governor({ setPixelRatio: (r: number) => { ratio = r } } as unknown as WebGLRenderer, even); return { g, ratio: () => ratio, run: (...fps: number[]) => fps.forEach(f => g.second(f)) } }
 
 test('a phone that keeps up is left alone, and one slow second changes nothing', () => {
   const { g, ratio, run } = make()
@@ -33,6 +33,14 @@ test('a screen that shows 30 a second whatever is drawn keeps its sharp picture'
   const { g, ratio, run } = make()
   run(...Array(12).fill(30))
   expect([g.hz, g.level, g.half, ratio()]).toEqual([30, 0, false, 1.5])
+})
+
+test('the treasure page, which cannot leave pictures out, is only helped below 30', () => {
+  const { g, run } = make(false)
+  run(...Array(6).fill(45))
+  expect([g.level, g.half]).toEqual([0, false])
+  run(...Array(30).fill(20))
+  expect([g.level, g.half]).toEqual([5, false])
 })
 
 test('the next visit starts one step better than the last one ended', () => {

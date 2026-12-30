@@ -16,12 +16,16 @@ export type Hooks<T> = {
   progress: (part: number) => void
   /** Shows the player why the game cannot start and offers another try. */
   failed: (why: string) => void
+  /** For a page where everything that moves brings its own dark patch and which can leave out every second picture: shadows are then taken once on a phone, and the pace aims for an even 60 or 30. */
+  even?: boolean
   /** Whatever else the page needs before it opens, loaded in the first round. */
   extra: (manager: THREE.LoadingManager) => Promise<T>
 }
 
 /** The campus on a canvas: light, sky, ground, buildings and trees. Both games start from here. */
 export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) => {
+  // shadows that follow the player need the real trees around him to throw them, and a map of the old size to stay quick
+  if (!hooks.even && settings.still) Object.assign(settings, { still: false, shadow: 1536, nearTrees: settings.reach * 0.85 })
   const renderer = (() => {
     try { return new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }) }
     catch (e) { hooks.failed('이 브라우저에서는 3D 화면을 그릴 수 없어요. 크롬이나 사파리로 열어 주세요.'); throw e }
@@ -42,7 +46,7 @@ export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) =
   sun.shadow.normalBias = settings.still ? 0.2 : 0.06
   scene.add(sun, sun.target)
 
-  const manager = new THREE.LoadingManager(), governor = new Governor(renderer), loader = new THREE.TextureLoader(manager)
+  const manager = new THREE.LoadingManager(), governor = new Governor(renderer, hooks.even), loader = new THREE.TextureLoader(manager)
   const pictures = new Pictures(loader), cache = new Map<string, THREE.Texture>()
   const tex: Textures = (name, metres, color = true) => {
     const key = `${name}@${metres}`

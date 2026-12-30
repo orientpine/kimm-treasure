@@ -32,7 +32,8 @@ export class Governor {
   private slow = 0; private before: number[] = []
   private steps: (() => void)[]; private full: () => void
 
-  constructor(renderer: WebGLRenderer) {
+  /** even: aims for 60 and knows how to settle for 30. Otherwise only what falls below 30 is helped. */
+  constructor(renderer: WebGLRenderer, private even = false) {
     const ratio = Math.min(devicePixelRatio, settings.ratio), scale = (k: number) => () => renderer.setPixelRatio(Math.max(0.6, ratio * k))
     this.full = scale(1)
     this.full()
@@ -40,7 +41,8 @@ export class Governor {
     // one step better than last time: whatever slowed the phone down then may be gone, and the menu is long enough to find out
     const known = asked ? 0 : Math.max(0, Math.min(Number(reached.get()) || 0, this.steps.length) - 1)
     while (this.level < known) this.steps[this.level++]()
-    void cadence().then(hz => { this.hz = hz })
+    if (!even) this.hz = 30
+    else void cadence().then(hz => { this.hz = hz })
   }
 
   /** Fed once a second; true when the canvas has to be resized. */
@@ -54,7 +56,7 @@ export class Governor {
     const b = this.before
     if (this.hz > 30 && b.length > 2 && b.every(v => v > 27 && v < 32)) { this.hz = 30; this.level = 0; this.before = []; reached.set('0'); this.full(); return true }
     if (this.level < this.steps.length) { this.steps[this.level++](); reached.set(String(this.level)); return true }
-    if (this.hz > 30) this.half = true
+    if (this.even && this.hz > 30) this.half = true
     return false
   }
 }

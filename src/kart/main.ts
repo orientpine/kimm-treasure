@@ -33,6 +33,7 @@ const { renderer, scene, cam, governor, attend, ready, sharpen } = await openWor
   progress: p => { $('ride').style.setProperty('--part', String(p)); $('part').textContent = `${Math.round(p * 100)}%` },
   failed: why => { $('ride').hidden = true; go.hidden = false; $('why').textContent = why; go.disabled = false; go.textContent = '다시 받기'; go.onclick = () => location.reload() },
   extra: async () => null,
+  even: true,
 })
 const sparkle = new Sparkle(), marks = new Marks()
 document.documentElement.style.setProperty('--mark', MARK)
@@ -63,7 +64,8 @@ let tape: Input[] = [], replay: Input[] | null = null, lost = 0
 const auto = __LAB__ && query.has('auto')
 /** The run's ticket, and the ghost beside it: my own best is driven again from its tape, someone else's is led along its path. */
 let ticket: string | null = null, ghost: { race: Race; avatar: Avatar; tape: Input[]; path: Spot[] } | null = null, chosen = saved('ghost', 'top')
-const records = new Records(COURSE.id, () => { if (!running || over) { $('why').textContent = '새 판이 나왔어요. 다시 받아 주세요.'; go.textContent = '다시 받기'; go.disabled = false; go.onclick = () => location.reload() } })
+const renew = () => { $('why').textContent = '새 판이 나왔어요. 다시 받아 주세요.'; go.textContent = '다시 받기'; go.disabled = false; go.onclick = () => location.reload() }
+const records = new Records(COURSE.id, () => { if (!running || over) renew() })
 
 /** A fresh machine on the start line. */
 const setup = () => {
@@ -90,7 +92,7 @@ const begin = async () => {
   const why = nick() ? await Promise.race([records.join(nick()), new Promise<string>(r => setTimeout(() => r(''), 3000))]) : ''
   const kept = saved(own('tape'), ''), best = kept ? { nick: '내 최고', tape: kept, path: '' } : null, theirs = chosen === 'none' || chosen === 'mine' ? null : await Promise.race([records.ghost(COURSE.id, chosen as 'top' | 'above'), new Promise<null>(r => setTimeout(() => r(null), 2500))])
   go.disabled = false
-  if (records.stale) return
+  if (records.stale) return renew()
   go.textContent = '달리기'
   if (why && /닉네임|한글|이미/.test(why)) { $('why').textContent = why; return }
   if (quality.phone && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {})
