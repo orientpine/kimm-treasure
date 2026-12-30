@@ -19,13 +19,14 @@ export class Shove {
   constructor(scene: THREE.Scene) {
     scene.traverse(o => { if (!(o instanceof THREE.InstancedMesh) || !o.userData.cars) return; for (let i = 0; i < o.count; i++) { const id: number = o.userData.ids?.[i] ?? i, home = new THREE.Matrix4(); o.getMatrixAt(i, home); this.parts.set(id, [...(this.parts.get(id) ?? []), { mesh: o, at: i, home }]) } })
   }
-  /** Knocks away what a machine at x, z heading vx, vz touches, wherever it lies by now. True when it got hold of another car. */
-  touch(x: number, z: number, vx: number, vz: number) {
+  /** Knocks away what a machine at x, z heading vx, vz touches, wherever it lies by now; with only, just that one car. True when it got hold of another car. */
+  touch(x: number, z: number, vx: number, vz: number, only?: number) {
     const v = Math.hypot(vx, vz), ux = vx / v, uz = vz / v
     let any = false
     // standing beside a car is not hitting it
     if (v < 1) return any
     for (let id = 0; id < campus.cars.length; id++) {
+      if (only !== undefined && id !== only) continue
       const c = campus.cars[id], was = this.moved.get(id)
       if (was && was.t < 1) continue
       const ox = was?.x ?? 0, oz = was?.z ?? 0, px = c[0] + ox, pz = c[1] + oz
@@ -71,6 +72,8 @@ export class Shove {
       this.flying[i] = this.flying[this.flying.length - 1]; this.flying.pop()
     }
   }
+  /** One car back where it was parked. */
+  back(id: number) { this.moved.delete(id); this.flying = this.flying.filter(m => m.id !== id); for (const p of this.parts.get(id) ?? []) { p.mesh.setMatrixAt(p.at, p.home); p.mesh.instanceMatrix.needsUpdate = true } }
   /** Everything back where it was parked, for the next race. */
   reset() { for (const id of this.moved.keys()) for (const p of this.parts.get(id) ?? []) { p.mesh.setMatrixAt(p.at, p.home); p.mesh.instanceMatrix.needsUpdate = true } this.moved.clear(); this.flying.length = 0 }
 }

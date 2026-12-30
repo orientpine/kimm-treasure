@@ -69,7 +69,7 @@ self.onmessage = async (e: MessageEvent<{ group: Group; nick: string; port: numb
   const { group, nick, port, deadline, trace, ms } = e.data, box = new Map<string, string>(), Real = WebSocket, rand = (a: number, b: number) => a + Math.random() * (b - a)
   let signal = true
   class Phone extends Real { constructor(url: string) { super(signal ? url : 'ws://127.0.0.1:9/', { headers: { origin: `http://127.0.0.1:${port}` } } as never) } }
-  Object.assign(globalThis, { WebSocket: Phone, location: { hostname: '127.0.0.1', origin: `http://127.0.0.1:${port}` }, localStorage: { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => box.set(k, v) } })
+  Object.assign(globalThis, { WebSocket: Phone, location: { hostname: '127.0.0.1', origin: `http://127.0.0.1:${port}`, pathname: '/kimm-treasure/' }, localStorage: { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => box.set(k, v) } })
   const net = await import('../src/net'), until = (t: number) => Bun.sleep(Math.max(0, t - Date.now()))
   await Bun.sleep(rand(0, 6000))
   net.token.set(net.newToken())

@@ -9,6 +9,8 @@ export const base = KART ? __HOME__ || `${location.origin}/${TRY}` : location.ho
 
 /** Trial pages live side by side on one address and so share the phone's storage: each but the first has a drawer of its own, or a run waiting to be sent would go to the wrong server and be lost. */
 const KEY = !KART ? 'kimm-treasure' : __HOME__ || TRY === 'kimm-kart-test' ? 'kimm-kart' : TRY
+/** Set apart in the same way: what a page keeps for a player of its own server, like their best time. */
+export const corner = KEY === 'kimm-kart' ? '' : `-${KEY}`
 
 /** What the phone's storage would not take, because it is full or blocked, lives here until the page closes. */
 const memory = new Map<string, string>()
