@@ -25,7 +25,7 @@ export type Hooks<T> = {
 /** The campus on a canvas: light, sky, ground, buildings and trees. Both games start from here. */
 export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) => {
   // shadows that follow the player need the real trees around him to throw them, and a map of the old size to stay quick
-  if (!hooks.even && settings.still) Object.assign(settings, { still: false, ...(quality.tier === 'low' ? { shadow: 1024, nearTrees: 35 } : { shadow: 1536, nearTrees: 50 }) })
+  if (!hooks.even) Object.assign(settings, { still: false }, { low: { shadow: 1024, nearTrees: 35 }, mid: { ratio: 1.6, shadow: 1536, nearTrees: 50 }, high: { nearTrees: 90 } }[quality.tier])
   const renderer = (() => {
     try { return new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }) }
     catch (e) { hooks.failed('이 브라우저에서는 3D 화면을 그릴 수 없어요. 크롬이나 사파리로 열어 주세요.'); throw e }

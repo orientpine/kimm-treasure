@@ -60,7 +60,7 @@ export class Governor {
   second(fps: number) {
     const goal = this.half ? 30 : this.hz
     this.slow = fps < (this.even ? goal * 0.93 : 30) && !document.hidden ? this.slow + 1 : 0
-    if (this.slow < (this.even ? 2 : 3) || asked) return false
+    if (this.slow < (this.even ? 2 : 3) || (this.even && asked)) return false
     this.slow = 0
     this.before.push(fps)
     // two steps down and not a frame gained, right at 30: the screen itself is the limit, so the pixels come back
