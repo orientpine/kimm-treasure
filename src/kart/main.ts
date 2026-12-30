@@ -340,7 +340,6 @@ const tick = (at: number) => {
   if (k.lap > lap) perf?.mark('stop')
   if (k.spark) perf?.mark('boost')
   if (k.lap > lap && !race.done && !practice) { motor?.lap(); buzz(20, 40, 20); say(`${STOPS[lap].name} 통과!${k.lap === HOME ? ' 이제 정문으로!' : ''}`, 1500) }
-  // said at the first touch, and not again for a second and a half
   // said when the edge is met, not again and again to whoever drives along it
   if (k.edge) { const anew = edged.race !== race || race.tick - edged.tick >= 90; edged = { race, tick: race.tick }; if (anew) say('캠퍼스 밖이에요. 안으로 돌아가요', 2000) }
   // gas on and going nowhere: say how to get out
@@ -525,7 +524,7 @@ $('code').addEventListener('input', () => { unsure(); $('moved').textContent = '
 $('join').onclick = async () => { const b = $<HTMLButtonElement>('join'), typed = $<HTMLInputElement>('code').value, left = records.leaving(typed)
   if (left && sure !== typed) { sure = typed; b.textContent = '바꾸기'; $('moved').textContent = `지금은 ${left.nick}(코드 ${left.code})예요. 바꿔도 이 코드는 남으니, 맞으면 한 번 더 눌러 주세요.`; return }
   unsure(); b.disabled = go.disabled = true; const from = records.code, why = await records.link(typed); if (!why) bests.to(records.code, from); b.disabled = go.disabled = false; settle(); $('moved').className = why ? 'no' : ''; $('moved').textContent = why && andNow(why, '글자를 다시 봐 주세요.'); if (!why) { const n = records.name; $<HTMLInputElement>('nick').value = n; save('nick', n); $('moved').textContent = `이제 ${n} 이름으로 달려요.` } }
-const label = () => { $('mute').querySelector('span')!.textContent = soundOn() ? '소리 켜짐' : '소리 꺼짐'; $('mute').setAttribute('aria-pressed', String(soundOn())); $('hush').setAttribute('aria-pressed', String(soundOn())) }
+const label = () => { $('mute').querySelector('span')!.textContent = soundOn() ? '소리와 떨림 켜짐' : '소리와 떨림 꺼짐'; $('mute').setAttribute('aria-pressed', String(soundOn())); $('hush').setAttribute('aria-pressed', String(soundOn())) }
 const hush = () => { toggleSound(); label() }
 $('mute').onclick = hush; label()
 $('up').onclick = () => $('menu').scrollTo({ top: 0, behavior: look.fovBoost ? 'smooth' : 'auto' })
