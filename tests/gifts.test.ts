@@ -7,6 +7,7 @@ import { FEELS, MACHINES } from '../shared/machines'
 import { pilot } from '../shared/pilot'
 import { readRun, rerun, writeRun } from '../shared/tape'
 import { Ways } from '../shared/way'
+import { shine } from '../src/kart/gifts'
 
 const GO: Input = { ...IDLE, gas: 1 }, [maglev, humanoid, wheelchair, cleaner, excavator, tractor, forklift, walker] = FEELS
 /** The same machine without its gift. */
@@ -51,8 +52,22 @@ test('each gift does what the page says', () => {
   const round = (f: Feel) => { const k = at(60, -4, 0.45, f.top); for (let n = 0; n < 40; n++) { Object.assign(k, { x: 60, z: -4 }); step(f, k, { ...GO, steer: 15 }) } return speedOf(k) }
   expect(round(forklift)).toBeGreaterThan(round(plain[6]) + 1)
 
-  const kicked = (f: Feel) => { const k = at(60, -4, 0.45, 22); k.drift = 1; k.slid = 0.3; step(f, k, GO); return k.kick }
+  const kicked = (f: Feel) => { const k = at(60, -4, 0.45, 22); k.drift = 1; k.slid = 0.4; k.held = 1; step(f, k, GO); return k.kick }
   expect(kicked(walker)).toBeGreaterThan(kicked(plain[7]) + 0.4)
+})
+
+test('the sign of a gift never flickers: once lit it stays for 0.9 s, and a pause under 0.6 s does not put it out', () => {
+  for (const hz of [30, 60, 120]) {
+    const dt = 1 / hz, lit = (uses: boolean[]) => { let left = -1; return uses.map(on => (left = shine(left, on, dt)) > 0) }, seconds = (s: number, on: boolean) => Array<boolean>(Math.round(s * hz)).fill(on)
+    const once = lit([true, ...seconds(2, false)])
+    expect(once.indexOf(false) * dt).toBeGreaterThanOrEqual(0.9)
+    expect(once.indexOf(false) * dt).toBeLessThan(1)
+    expect(lit([...seconds(3, true), ...seconds(0.55, false), true]).every(Boolean)).toBe(true)
+    expect(lit([...seconds(3, true), ...seconds(0.7, false)]).at(-1)).toBe(false)
+    // used again just as it goes out: dark for long enough to be seen as off
+    const again = lit([true, ...seconds(0.92, false), ...seconds(1, true)]), out = again.indexOf(false)
+    expect((again.indexOf(true, out) - out) * dt).toBeGreaterThanOrEqual(0.29)
+  }
 })
 
 test('a run only counts for the machine it was driven with', () => {

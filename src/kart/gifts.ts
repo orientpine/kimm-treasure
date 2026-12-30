@@ -8,6 +8,9 @@ const SIGNS = [
 ]
 export const sign = (kind: number) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SIGNS[kind]}"/></svg>`
 
+/** How much longer the sign of a gift shines, in s; below zero, for how long it has been out. Once lit it stays for 0.9 s, a pause of less than 0.6 s between two uses does not put it out, and once out it rests for 0.3 s: a sign that flickers cannot be read. */
+export const shine = (left: number, on: boolean, dt: number) => (on && (left > 0 || left <= -0.3) ? Math.max(left - dt, left > 0 ? 0.6 : 0.9) : left - dt)
+
 /** Whether the gift is at work right now. shoved: a parked car has just been pushed aside. */
 export const working = (kind: number, f: Feel, k: Kart, i: Input, shoved: boolean) => {
   const v = speedOf(k)
