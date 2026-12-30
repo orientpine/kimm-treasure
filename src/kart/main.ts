@@ -80,10 +80,14 @@ let ticket: string | null = null, ghost: { race: Race; avatar: Avatar; tape: Inp
 const renew = () => { $('why').textContent = '새 판이 나왔어요. 다시 받아 주세요.'; go.textContent = '다시 받기'; go.disabled = false; go.onclick = () => location.reload() }
 const records = new Records(COURSE.id, () => { if (!running || over) renew() })
 
+/** The ways to every stop are worked out behind the menu, one at a time. Left to the countdown, a single picture had to wait for all of them. */
+let planning = 0
+const plan = (stop = 0, w = ways) => { clearTimeout(planning); planning = window.setTimeout(() => { if (w !== ways || stop > HOME || (running && !over && !practice)) return; w.far(stop); plan(stop + 1, w) }, 150) }
+
 /** A fresh machine on the start line. */
 const setup = () => {
   mine?.remove(scene); ghost?.avatar.remove(scene); ghost = null
-  shove.reset(); shoved = glow = 0; feel = feelOf(kind); ways = waysOf(kind); $('gift').innerHTML = `${sign(kind)}<span>${MACHINES[kind].gift}</span>`
+  shove.reset(); shoved = glow = 0; feel = feelOf(kind); ways = waysOf(kind); if (document.documentElement.dataset.ready) plan(); $('gift').innerHTML = `${sign(kind)}<span>${MACHINES[kind].gift}</span>`
   race = new Race(nick() || '나', kind); mine = new Avatar(race, scene)
   camA = race.k.a; camY = race.k.y; rear = 0; round = false
 }
@@ -386,6 +390,7 @@ document.documentElement.dataset.ready = '1'
 void records.poll(); const sent = nick(); if (sent) void records.join(sent, true).then(() => { if (records.name && nick() === sent && document.activeElement !== $('nick')) { $<HTMLInputElement>('nick').value = records.name; save('nick', records.name) } })
 setInterval(() => { if (!document.hidden && !$('menu').hidden) void records.poll() }, 15_000 + Math.random() * 5000)
 void sharpen(() => !running || over)
+plan()
 if (__LAB__ && query.has('qa')) Object.assign(window, { kart: { get race() { return race }, get mine() { return mine }, high: heightAt, get ghost() { return ghost }, get ticket() { return ticket },
   /** When tick 0 of this race was due, on the page's clock. */
   get zero() { return last - (owed + race.tick * TICK) * 1000 }, records, get me() { return race.k }, get ticks() { return race.tick }, get over() { return over }, get waiting() { return waiting }, get lesson() { return practice ? practice.step : -1 }, get beacon() { return practice?.beacon ?? null }, governor, get input() { return input }, get tape() { return tape }, play: (t: Input[]) => { replay = t; ticket = null }, sound: () => (motor ??= new Motor()).tap(), begin,
