@@ -17,7 +17,7 @@ import { Beat } from './beat'
 import { Controls } from './controls'
 import { LOOK } from './look'
 import { Chart } from './chart'
-import { shine, sign, working } from './gifts'
+import { shine, show, sign, working } from './gifts'
 import { Motor } from './noise'
 import { Perf } from './perf'
 import { Shove } from './shove'
@@ -214,7 +214,7 @@ const tick = (at: number) => {
   if (k.spark === 3) { motor?.launch(3); kick = 1; buzz(25) }
   if (k.hit > 3) { motor?.bump(k.hit); shake = Math.max(shake, Math.min(1, k.hit / 14)); buzz(30); burst(k.x, k.y + 0.3, k.z, 9, [1, 0.75, 0.3], 0.12) }
   if (shoved > 0) shoved--
-  if (feel.ram && shove.touch(k.x, k.z, k.vx, k.vz)) { shoved = 40; motor?.bump(6); shake = Math.max(shake, 0.4); buzz(30); burst(k.x, k.y + 0.5, k.z, 12, [1, 0.75, 0.3], 0.14) }
+  if (feel.ram && shove.touch(k.x, k.z, k.vx, k.vz)) { shoved = 40; motor?.bump(6); shake = Math.max(shake, 0.4); buzz(30) }
   if (k.land > 4) { motor?.land(k.land); shake = Math.max(shake, k.land / 26); burst(k.x, k.y + 0.2, k.z, 8, [0.62, 0.57, 0.48], 0.6) }
   if (k.land > 4) mine.squash = Math.min(1, k.land / 12)
   if (k.lap > lap) perf?.mark('stop')
@@ -305,6 +305,7 @@ const draw = (part: number, dt: number) => {
     ink.globalAlpha = 1
   }
   shove.update(dt)
+  show(mine, feel, shove, sparkle, dt)
   if (running) {
     glow = shine(glow, waiting === 0 && working(race.kind, feel, k, input, shoved > 0), dt); $('gift').classList.toggle('on', glow > 0)
     const c = $('charge'), full = k.charge >= 1
