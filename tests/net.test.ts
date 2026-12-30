@@ -58,8 +58,7 @@ test('a long stretch without signal never costs the best run of any mode', () =>
 })
 
 test('a damaged list of waiting runs does not stop the run that was just driven', () => {
-  net.slot('unsent').set('[{"run":"half')
-  expect(net.unsent()).toBe(0)
+  for (const bad of ['[{"run":"half', 'null', '{}']) { net.slot('unsent').set(bad); expect(net.unsent()).toBe(0) }
   net.keep({ run: 'fresh', trace: '', mode: 'c1', worth: 0 })
   expect(net.unsent()).toBe(1)
   net.slot('unsent').set('[]')
