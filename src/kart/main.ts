@@ -45,14 +45,15 @@ const carry = async () => {
   if (copied) { go.textContent = '복사했어요'; $('why').textContent = '크롬이나 사파리를 열고 주소 칸에 붙여 넣어 주세요.' } else $('why').textContent = '아래 주소를 길게 눌러 복사한 뒤 크롬이나 사파리에 붙여 넣어 주세요.'
 }
 /** The large files come once; whoever waits long is told so, and a line that has gone dead offers another try instead of standing still for good. */
-let part = 0, movedAt = performance.now()
+let files = 0, movedAt = performance.now()
 const failed = (why: string, drawable: boolean) => { const typed = $<HTMLInputElement>('nick').value.trim(); if (typed) save('nick', typed); clearInterval(patience); $('slow').textContent = ''; $('menu').classList.add('failed'); $('ride').hidden = true; go.hidden = false; $('why').textContent = why; go.disabled = false; go.textContent = drawable ? '다시 받기' : '주소 복사'; go.onclick = drawable ? () => location.reload() : carry }
 const patience = window.setInterval(() => {
   if (performance.now() > 10_000) $('slow').textContent = '처음 한 번이 가장 오래 걸려요. 신호가 약하면 와이파이가 나아요.'
-  if (part < 0.9 && performance.now() - movedAt > 60_000) failed('받다가 멈췄어요. 신호를 확인하고 다시 받아 주세요.', true)
+  if (files > 0 && performance.now() - movedAt > 60_000) failed('받다가 멈췄어요. 신호를 확인하고 다시 받아 주세요.', true)
 }, 1000)
 const { renderer, scene, cam, governor, attend, ready, sharpen } = await openWorld($<HTMLCanvasElement>('view'), {
-  progress: p => { if (p > part) { part = p; movedAt = performance.now() } $('ride').style.setProperty('--part', String(p)); $('ride').classList.toggle('late', p > 0.5); $('ride').ariaValueNow = String(Math.round(p * 4) * 25); $('part').textContent = `${Math.round(p * 100)}%` },
+  waiting: n => { files = n; movedAt = performance.now() },
+  progress: p => { $('ride').style.setProperty('--part', String(p)); $('ride').classList.toggle('late', p > 0.5); $('ride').ariaValueNow = String(Math.round(p * 4) * 25); $('part').textContent = `${Math.round(p * 100)}%` },
   failed,
   extra: async () => null,
   even: true,
@@ -150,7 +151,7 @@ const settle = () => { if (race.kind !== kind) { running = false; setup() } }
 let shrunk = false
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) shrunk = true })
 /** A menu may be enlarged with two fingers; the race is always whole. */
-const fit = (whole: boolean) => { document.querySelector<HTMLMetaElement>('meta[name=viewport]')!.content = `width=device-width,initial-scale=1,viewport-fit=cover${whole ? ',maximum-scale=1' : ''}` }
+const fit = (whole: boolean) => { document.querySelector<HTMLMetaElement>('meta[name=viewport]')!.content = `width=device-width,initial-scale=1,viewport-fit=cover${whole ? ',maximum-scale=1' : ''}`; document.documentElement.classList.toggle('racing', whole) }
 /** A refusal says what happened; this adds what to do, unless it says so itself. */
 const andNow = (why: string, todo: string) => /주세요|끝났어요/.test(why) ? why : `${why} ${todo}`
 /** Counts the runs, so that a late answer about one is not taken for the next. */
@@ -285,7 +286,7 @@ const finish = () => {
   if (sending) setTimeout(() => { if (runs === of && /보내는 중/.test(news.textContent)) news.textContent = '아직 보내는 중이에요. 닫아도 기록은 이 폰에 남아요.' }, 5000)
   if (ticket) records.finish(ticket, COURSE.id, writeRun({ kind: race.kind, tape }), msOf(t), o => { if (runs !== of) return; $('send').hidden = o !== ''; news.textContent = typeof o === 'string' ? o && andNow(o, '다시 달려 주세요.') || '신호가 약해 이 폰에 보관했어요. 저절로 다시 보내고, 1월 4일 0시 9분까지 도착해야 순위에 들어요.' : o.held ? '늦게 도착해서 확인하고 있어요. 더 할 일은 없고, 1월 4일 오전에 정해져요.' : o.saved ? `${o.best ? '' : '내 최고 기록으로 '}지금 ${o.rank}위예요.${records.ahead ? ` 바로\u00a0위까지\u00a0${records.ahead}초!` : ''}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.' })
   const show = () => {
-    clearTimeout(soon); removeEventListener('touchend', tap); removeEventListener('click', tap); removeEventListener('keydown', tap)
+    clearTimeout(soon); removeEventListener('touchstart', down); removeEventListener('touchend', tap); removeEventListener('click', tap); removeEventListener('keydown', tap)
     if (!over || runs !== of) return
     fit(false)
     void records.poll()
@@ -296,8 +297,10 @@ const finish = () => {
     go.focus({ preventScroll: true })
   }
   // a press opens the result at once, except one that was still meant for the race; it ends here, or letting go would press what has just appeared
-  const tap = (e: Event) => { if (performance.now() - home < 500) return; e.preventDefault(); show() }, home = performance.now(), soon = setTimeout(show, 1400)
-  addEventListener('touchend', tap, { passive: false }); addEventListener('click', tap); addEventListener('keydown', tap)
+  // and it has to begin after the finish: a thumb or a key still down from the last bend means nothing here
+  let anew = false
+  const down = () => { anew = true }, tap = (e: Event) => { if (performance.now() - home < 500 || e.type === 'touchend' && !anew || (e as KeyboardEvent).repeat) return; e.preventDefault(); show() }, home = performance.now(), soon = setTimeout(show, 1400)
+  addEventListener('touchstart', down, { passive: true }); addEventListener('touchend', tap, { passive: false }); addEventListener('click', tap); addEventListener('keydown', tap)
 }
 
 /** One sixtieth of a second of the race; drawing may happen more or less often than this. */
@@ -520,6 +523,8 @@ const label = () => { $('mute').querySelector('span')!.textContent = soundOn() ?
 const hush = () => { toggleSound(); label() }
 $('mute').onclick = hush; label()
 $('up').onclick = () => $('menu').scrollTo({ top: 0, behavior: look.fovBoost ? 'smooth' : 'auto' })
+// a key held since the race presses no button that has just got the focus
+go.addEventListener('keydown', e => { if (e.repeat) e.preventDefault() })
 // an iPhone shows a pressed button only on a page that listens for touches
 document.addEventListener('touchstart', () => {}, { passive: true })
 $('whole').onclick = () => records.toggle()
