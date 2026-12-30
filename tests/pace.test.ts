@@ -93,6 +93,11 @@ test('counted picture by picture, only the road tells how fast a phone is', () =
   expect(drive([[1500, 45, true, g => g.ignore(Infinity)], [8000, 45, true, (g, now) => g.ignore(now + 3000)]])).toBeGreaterThan(0)
 })
 
+test('the treasure page counts every picture it draws', () => {
+  const level = (gap: number) => { box.clear(); const { g } = make(false); let now = 1000; while (now < 8000) g.picture((now += gap)); return g.level }
+  expect([level(16.7), level(22), level(45) > 0]).toEqual([0, 0, true])
+})
+
 test('the treasure page, which cannot leave pictures out, is only helped below 30', () => {
   const { g, run, shadowMap } = make(false)
   run(...Array(6).fill(45), 29, 29)
