@@ -96,10 +96,12 @@ test('an erased player is gone from every file and answer while the server runs,
   expect((await erase('전부', '--진짜')).code).toBe(0)
   for (const word of ['맨나중', number('l'.repeat(24))]) expect(raw().includes(word)).toBe(false)
   // with nobody left to find, a copy cut off half way still goes
-  writeFileSync(join(data, 'final-1.sqlite.part'), 'half')
-  expect((await erase('전부')).text).toContain('final-1.sqlite.part')
+  writeFileSync(join(data, 'final-1.sqlite.part'), 'half'); writeFileSync(join(data, 'rooms.jsonl'), '{}\n')
+  // what is written down about rooms belongs to nobody in particular, and goes only with everything
+  expect((await erase('사람', '00000000')).text).not.toContain('rooms.jsonl')
+  expect((await erase('전부')).text).toMatch(/final-1\.sqlite\.part.*rooms\.jsonl/)
   expect((await erase('전부', '--진짜')).code).toBe(0)
-  expect(existsSync(join(data, 'final-1.sqlite.part'))).toBe(false)
+  for (const f of ['final-1.sqlite.part', 'rooms.jsonl']) expect(existsSync(join(data, f))).toBe(false)
   expect((await erase('전부')).text).toContain('남은 사람이 없어요')
   now += 60_000
   expect((game.answer({ t: 'boards' }) as Extract<Answer, { t: 'boards' }>).boards[mode] ?? []).toEqual([])
