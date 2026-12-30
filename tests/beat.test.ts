@@ -28,6 +28,10 @@ test('a screen that turns to 120 in the middle of a race shows every moment once
   const quick = drawn(16.6, 8.33, 0.4)
   expect(quick.length).toBeLessThan(300)
   for (const step of quick) expect(Math.abs(step - 16.6)).toBeLessThan(2.5)
+  // one that turns to 90 shows two moments for every three turns, and none of them twice
+  const middling = drawn(16.6, 11.11, 0.4)
+  expect(Math.abs(middling.length - 386)).toBeLessThan(12)
+  expect(Math.min(...middling)).toBeGreaterThan(8.3)
   // nothing is left out on a screen that is as fast as it was thought to be, however unevenly it reports
   for (const [gap, real, ms] of [[16.6, 16.67, 2], [16.6, 16.67, 7], [33.3, 33.33, 6], [8.33, 8.33, 1]]) expect(drawn(gap, real, ms)).toHaveLength(579)
 })
