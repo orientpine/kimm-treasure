@@ -91,11 +91,16 @@ test('a run still waiting when the browser goes on as someone else goes out unde
 })
 
 test('an answer about the player before does not undo going on as someone else', async () => {
-  const b = { textContent: '' }, el = { hidden: true, textContent: '', querySelector: () => b, replaceChildren() {}, append() {} }
-  Object.assign(globalThis, { document: { getElementById: () => el, createElement: () => ({ append() {} }) } })
+  const b = { textContent: '' }, el = { hidden: true, textContent: '', querySelector: () => b, replaceChildren() {}, append() {} }, was = { hidden: true, textContent: '' }
+  Object.assign(globalThis, { document: { getElementById: (id: string) => (id === 'before' ? was : el), createElement: () => ({ append() {} }) } })
   net.slot('unsent').set('[]')
+  net.slot('code').set('MINEMINE'); net.slot('nick').set('원래이')
   const { Records } = await import('../src/kart/records'), r = new Records('campus', () => {}), early = r.join('먼저온이', true)
+  expect(r.leaving('mine mine')).toBeNull()
+  expect(r.leaving('newc 0de2')).toEqual({ nick: '원래이', code: 'MINE MINE' })
   expect(await r.link('newc 0de2')).toBe('')
+  // the code left behind can still prove a win
+  expect(was).toEqual({ hidden: false, textContent: '전에 쓰던 코드: 원래이 MINE MINE' })
   release()
   await early
   expect([r.name, b.textContent, net.slot('code').get()]).toEqual(['이어온이', 'NEWC 0DE2', 'NEWC0DE2'])

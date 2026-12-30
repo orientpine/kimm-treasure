@@ -4,6 +4,10 @@ import { ask, keep, newToken, nick, sendKept, signalStart, slot, token, unsent }
 
 /** The prize code is kept here too, because a browser linked by code cannot work it out from its own token. */
 const code = slot('code')
+/** Everyone this browser raced as before a code was typed, so nobody loses the code that proves a win. */
+type Before = { nick: string; code: string }
+const earlier = slot('codes-before'), before = (): Before[] => { try { return JSON.parse(earlier.get() || '[]') } catch { return [] } }
+const spaced = (c: string) => c.replace(/^(.{4})/, '$1 '), plain = (typed: string) => typed.replace(/\s/g, '').toUpperCase()
 
 const $ = (id: string) => document.getElementById(id)!
 export const secs = (ms: number) => { const m = Math.floor(ms / 60_000); return `${m}:${((ms % 60_000) / 1000).toFixed(2).padStart(5, '0')}` }
@@ -40,20 +44,26 @@ export class Records {
     this.enter(a, again ? a.nick : name)
     return ''
   }
+  /** Who would be left behind by typing this code, or null when nobody is. */
+  leaving(typed: string): Before | null { return code.get() && code.get() !== plain(typed) ? { nick: this.joined || nick.get(), code: spaced(code.get()) } : null }
   /** Goes on as the player who has this code. Returns why not, or ''. */
   async link(typed: string) {
     const fresh = newToken(), a = await ask({ t: 'link', code: typed, token: fresh }, 12_000).catch(() => null)
     if (!a) return '서버와 연결이 안 돼요. 잠시 뒤 다시 해 주세요.'
     if (a.t === 'nope') return a.why
     if (a.t !== 'welcome' || !this.take(a)) return '새 판이 나왔어요. 새로 고친 뒤 다시 해 주세요.'
-    token.set(fresh); code.set(typed.replace(/\s/g, '').toUpperCase()); this.tickets.clear()
+    const old = code.get(), now = plain(typed)
+    if (old && old !== now) earlier.set(JSON.stringify([{ nick: this.joined || nick.get(), code: old }, ...before().filter(b => b.code !== old)]))
+    token.set(fresh); code.set(now); this.tickets.clear()
     this.enter(a, a.nick)
     return ''
   }
   private enter(a: Welcome, name: string) {
     this.joined = a.nick; this.asked = name; nick.set(a.nick)
     if (a.code) code.set(a.code)
-    $('mycode').hidden = false; $('mycode').querySelector('b')!.textContent = code.get().replace(/^(.{4})/, '$1 ')
+    $('mycode').hidden = false; $('mycode').querySelector('b')!.textContent = spaced(code.get())
+    const was = before().filter(b => b.code !== code.get())
+    $('before').hidden = !was.length; $('before').textContent = `전에 쓰던 코드: ${was.map(b => `${b.nick} ${spaced(b.code)}`).join(', ')}`
     for (const t of a.next) this.tickets.set(t.mode, t)
     this.show(); void this.flush()
   }
