@@ -400,7 +400,7 @@ const startDuel = (d: Duel, m: Extract<Hear, { t: 'plan' }>) => {
   lapped = -1
   const me = m.riders.find(r => r.id === d.you), name = (id: number) => d.list.find(p => p.id === id)?.nick ?? '',
     // the number a friend has in the room stands over their machine as well
-    seated = (id: number) => `${d.list.findIndex(p => p.id === id) + 1} ${name(id)}`
+    seated = (id: number) => `${panel.seat(id)} ${name(id)}`
   if (!me) return
   motor?.wake()
   if (practice) stopTeaching()
