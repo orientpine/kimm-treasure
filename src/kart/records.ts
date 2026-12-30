@@ -1,6 +1,7 @@
 import { DEADLINE, MAX_AGO_MS, type Row, type Standing, type Ticket, type Welcome } from '../../shared/rules'
 import { MACHINES } from '../../shared/machines'
 import { RULES } from '../../shared/tape'
+import { flat } from './person'
 import { ask, keep, newToken, nick, sendKept, signalStart, slot, token, unsent } from '../net'
 
 /** The prize code is kept here too, because a browser linked by code cannot work it out from its own token. */
@@ -11,9 +12,9 @@ const earlier = slot('codes-before'), before = (): Before[] => { try { return JS
 const spaced = (c: string) => c.replace(/^(.{4})/, '$1 '), plain = (typed: string) => typed.replace(/\s/g, '').toUpperCase()
 
 const $ = (id: string) => document.getElementById(id)!
-type Mine = { map: string; nick: string; rank: number; ms: number }
+type Mine = { map: string; rank: number; ms: number }
 /** The board as last seen and my last known place, for whoever opens the page without a signal. */
-const lastBoard = slot('board'), lastPlace = slot('place'), read = <T>(s: { get: () => string }): T | null => { try { return JSON.parse(s.get() || 'null') as T | null } catch { return null } }
+const lastBoard = slot('board'), lastPlaces = slot('places'), read = <T>(s: { get: () => string }): T | null => { try { return JSON.parse(s.get() || 'null') as T | null } catch { return null } }
 export const secs = (ms: number) => { const m = Math.floor(ms / 60_000); return `${m}:${((ms % 60_000) / 1000).toFixed(2).padStart(5, '0')}` }
 export type Outcome = { ms: number; rank: number; best: boolean; held: boolean; saved: boolean }
 
@@ -42,7 +43,7 @@ export class Records {
   }
   /** My place when this page was opened, to say so when others have gone past since. */
   private was = 0
-  private standing() { const s = read<Mine>(lastPlace); return s?.map === RULES && s.nick === this.owner && s.ms > 0 ? s : null }
+  private standing() { const s = read<Record<string, Mine>>(lastPlaces)?.[code.get()]; return s?.map === RULES && s.ms > 0 ? s : null }
   /** Who this browser races as, as far as the server has said so. */
   get owner() { return code.get() ? this.joined || nick.get() : '' }
   get code() { return code.get() }
@@ -51,7 +52,7 @@ export class Records {
     const was = before().filter(b => b.code !== c)
     $('before').hidden = !was.length; $('before').textContent = `전에 쓰던 코드: ${was.map(b => `${b.nick} ${spaced(b.code)}`).join(', ')}` }
   /** The code this phone still has for someone who raced here before. */
-  codeOf(name: string) { return before().find(b => b.nick === name && b.code !== code.get())?.code ?? '' }
+  codeOf(name: string) { return before().find(b => flat(b.nick) === flat(name) && b.code !== code.get())?.code ?? '' }
   private putAside() { const c = code.get(); if (c) earlier.set(JSON.stringify([{ nick: this.joined || nick.get(), code: c }, ...before().filter(b => b.code !== c)])) }
   /** The next name typed here is someone else's: whoever raced before keeps name, records and code. */
   fresh() { this.putAside(); token.set(newToken()); code.set(''); nick.set(''); this.tickets.clear(); this.joined = this.asked = this.me = ''; this.was = 0; this.card(); this.show() }
@@ -91,7 +92,7 @@ export class Records {
     if (a.t !== 'welcome' || !this.take(a)) return '새 판이 나왔어요. 새로 고친 뒤 다시 해 주세요.'
     const old = code.get(), now = plain(typed)
     if (old && old !== now) this.putAside()
-    token.set(fresh); code.set(now); this.tickets.clear()
+    token.set(fresh); code.set(now); this.tickets.clear(); this.was = this.standing()?.rank ?? 0
     this.enter(a, a.nick)
     return ''
   }
@@ -119,7 +120,7 @@ export class Records {
     this.hear.set(run, told); keep({ run, trace, mode, worth: -ms, token: this.driver }); void this.flush()
   }
   private async flush() {
-    const failed = await sendKept((r, mine) => { if (mine && r.best > 0) { lastPlace.set(JSON.stringify({ map: RULES, nick: this.owner, rank: r.rank, ms: r.best })); this.was = 0 } this.take(r); this.tell(r.run, { ms: r.ms, rank: r.rank, best: r.saved && r.best === r.ms, held: r.held, saved: r.saved }); if (!this.stale && mine && this.me === token.get()) for (const t of r.next) if (!this.tickets.has(t.mode)) this.tickets.set(t.mode, { ...t, who: this.me }) }, (run, why) => this.tell(run, why), 9000)
+    const failed = await sendKept((r, mine) => { if (mine && r.best > 0) { lastPlaces.set(JSON.stringify({ ...read<Record<string, Mine>>(lastPlaces), [code.get()]: { map: RULES, rank: r.rank, ms: r.best } })); this.was = 0 } this.take(r); this.tell(r.run, { ms: r.ms, rank: r.rank, best: r.saved && r.best === r.ms, held: r.held, saved: r.saved }); if (!this.stale && mine && this.me === token.get()) for (const t of r.next) if (!this.tickets.has(t.mode)) this.tickets.set(t.mode, { ...t, who: this.me }) }, (run, why) => this.tell(run, why), 9000)
     // whatever is still here has not been answered yet
     if (failed) for (const run of [...this.hear.keys()]) this.tell(run, '')
   }
@@ -127,11 +128,13 @@ export class Records {
   async ghost(mode: string, who: 'top' | 'above') { const a = await ask({ t: 'ghost', mode, who, token: token.get() }, 6000).catch(() => null); return a?.t === 'ghost' ? a : null }
 
   /** One of the first three once all is settled: the code they have to send then stands right under the words that ask for it. */
-  won = false
+  won = false; settled = false
   placeCard() { const by = $(this.won ? 'how' : 'prize'), card = $('mycode'); if (!$('menu').classList.contains('done') && by.nextElementSibling !== card) by.after(card) }
   /** After the deadline the page says first that it is over, and to whom it matters what is left to do. */
   private over(place: number, rows: Row[]) {
     const done = this.phase === 'final' && !this.waiting
+    // whoever still looks at their result has to read it as well
+    this.settled = done; if (done) { $('how').hidden = false; if (/위예요/.test($('news').textContent ?? '')) $('news').textContent = '' }
     this.won = done && place > 0 && place <= 3 && !!code.get()
     $('menu').classList.add('over'); $('menu').classList.toggle('won', this.won); this.placeCard()
     $('standings').textContent = done ? '최종 순위' : '순위'; $('seen').textContent = '이제 달리는 것은 연습이에요'
@@ -144,8 +147,9 @@ export class Records {
   }
 
   private show() {
-    const rows: Row[] = this.boards[this.mode] ?? [], me = this.owner, at = me ? rows.findIndex(r => r.nick === me) : -1, // the server sends twenty places: only below a full board, and only while the race is open, can a place remembered from before still hold
-      far = at < 0 && (!this.heard || rows.length >= 20 && !this.closed) ? this.standing() : null
+    const rows: Row[] = this.boards[this.mode] ?? [], me = this.owner, at = me ? rows.findIndex(r => r.nick === me) : -1, last = at < 0 && this.phase === 'open' ? this.standing() : null,
+      // twenty places come from the server: with a full board, whoever is missing has either fallen off it or was never on it
+      full = this.heard && rows.length >= 20, fell = full && last && last.rank <= rows.length ? last : null, far = last && !fell && (full || !this.heard) ? last : null
     const line = (rank: number, name: string, ms: number, kind = -1) => {
       const li = document.createElement('li'), who = document.createElement('div'), put = (tag: string, textContent: string, className = '') => Object.assign(document.createElement(tag), { textContent, className })
       if (name === me) li.className = 'me'
@@ -157,12 +161,12 @@ export class Records {
     $('board').replaceChildren(...(rows.length ? seen.flatMap((i, n) => [...(n && i > seen[n - 1] + 1 ? [gap()] : []), line(i + 1, rows[i].nick, rows[i].ms ?? 0, rows[i].kind)]) : [Object.assign(document.createElement('li'), { className: 'gap', textContent: this.heard ? '아직 기록이 없어요. 첫 1등을 노려 봐요!' : this.missed ? '순위를 아직 못 받았어요. 저절로 다시 받아 봐요.' : '순위를 받는 중이에요…' })]), ...(far ? [gap(), line(far.rank, me, far.ms)] : []))
     $('whole').hidden = rows.length <= 7; $('whole').textContent = this.whole ? '줄여서 보기' : `${rows.length}위까지 모두 보기`
     const place = at < 0 ? far?.rank ?? 0 : at + 1, best = at < 0 ? far?.ms ?? 0 : rows[at].ms ?? 0
-    // the clock of the phone alone does not end the contest
-    if (this.closed && this.heard) this.over(at + 1, rows)
-    else $('aim').textContent = place ? `내 최고 ${secs(best)}, ${this.heard && at >= 0 ? '지금' : '지난번'} ${place}위${this.heard && at >= 0 && this.was && place > this.was ? ` (전에는 ${this.was}위)` : ''}` : '목적점 여섯 곳을 차례로 지나 정문에 골인!'
+    // the server ends the contest, not the clock of the phone
+    if (this.phase !== 'open') this.over(at + 1, rows)
+    else $('aim').textContent = fell ? `내 최고 ${secs(fell.ms)}, 지금 ${rows.length}위 밖 (전에는 ${fell.rank}위)` : place ? `내 최고 ${secs(best)}, ${at >= 0 && this.heard ? '지금' : '지난번'} ${place}위${at >= 0 && this.heard && this.was && place > this.was ? ` (전에는 ${this.was}위)` : ''}` : '목적점 여섯 곳을 차례로 지나 정문에 골인!'
     $('net').textContent = this.missed && !this.closed ? '지금 연결이 안 돼요. 이대로 달리면 순위에 안 올라갈 수 있어요.' : ''
     const waiting = unsent(); $('unsent').textContent = waiting ? `보내지 못한 기록 ${waiting}개가 이 폰에 있어요. 연결되면 저절로 보내요.` : ''
     const left = DEADLINE - Date.now() - this.skew, d = Math.floor(left / 864e5), h = Math.floor(left / 36e5) % 24, rest = left < 36e5 ? `${Math.max(1, Math.ceil(left / 6e4))}분` : `${d ? `${d}일 ` : ''}${h}시간`
-    $('due').textContent = (!this.heard && rows.length ? '지난번에 본 순위예요. ' : '') + (this.phase === 'final' ? (this.waiting ? '아직 확인 중인 기록이 있어서 순위가 바뀔 수 있어요.' : '가장 빠른 기록 하나로 겨뤘어요.') : this.closed ? this.heard ? '늦게 오는 기록을 0시 9분까지 모아요.' : '1월 3일 23:59에 마감해요.' : `마감까지 ${rest} 남았어요. 가장 빠른 기록 하나로 겨뤄요.`)
+    $('due').textContent = (!this.heard && rows.length ? '지난번에 본 순위예요. ' : '') + (this.phase === 'final' ? (this.waiting ? '아직 확인 중인 기록이 있어서 순위가 바뀔 수 있어요.' : '가장 빠른 기록 하나로 겨뤘어요.') : this.phase !== 'open' ? '늦게 오는 기록을 0시 9분까지 모아요.' : this.closed ? '1월 3일 23:59에 마감해요.' : `마감까지 ${rest} 남았어요. 가장 빠른 기록 하나로 겨뤄요.`)
   }
 }

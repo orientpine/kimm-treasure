@@ -22,6 +22,7 @@ import { Motor } from './noise'
 import { Perf } from './perf'
 import { Shove } from './shove'
 import { Smear } from './smear'
+import { Bests, meet } from './person'
 import { OFFLINE, Records } from './records'
 import { MARK, stops } from './stops'
 import { Marks, Sparkle } from './sparkle'
@@ -111,7 +112,7 @@ const nick = () => $<HTMLInputElement>('nick').value.trim()
 /** The sheet shows either the menu or, over the line, the result with the next race right below it. */
 const lay = (done: boolean) => {
   const nameless = done && !nick()
-  $('menu').classList.toggle('done', done); $('menu').classList.toggle('nameless', nameless); $('how').hidden = done; $('result').hidden = !done
+  $('menu').classList.toggle('done', done); $('menu').classList.toggle('nameless', nameless); $('how').hidden = done && !records.settled; $('result').hidden = !done
   $('garage').after($('name'))
   // whoever finished without a name finds the field right under the time
   if (done) { $('result').after(...(nameless ? [$('name')] : []), $('why'), $('who'), go, $('net'), $('mycode'), $('again')); return }
@@ -123,7 +124,6 @@ const own = (what: string) => `${what}-${COURSE.id}-${RULES}`
 let unranked = ''
 /** Why the server would not take the nickname this time, for saying so at the finish. */
 let barred = ''
-/** Another machine may have been picked while the start button was held. */
 /** Up to two ways on, right under the reason why the race did not start. */
 const choose = (...ways: [string, () => void][]) => {
   $('who').hidden = !ways.length
@@ -134,14 +134,8 @@ const choose = (...ways: [string, () => void][]) => {
 let agreed = ''
 const call = (name: string) => { $<HTMLInputElement>('nick').value = name; save('nick', name) }
 /** This phone's own best goes with the person: put away under the code of the one who leaves, taken out for the one who comes. */
-const swapBest = (leaves: string, comes: string) => {
-  const first = !leaves && comes && saved(`${own('best')}-${comes}`, 'never') === 'never'
-  for (const w of ['best', 'tape']) {
-    save(`${own(w)}-${leaves || 'nameless'}`, saved(own(w), ''))
-    // what was driven without a name belongs to whoever then says who they are
-    if (!first) save(own(w), comes ? saved(`${own(w)}-${comes}`, '') : '')
-  }
-}
+const bests = new Bests({ get: k => { const v = saved(k, '\0'); return v === '\0' ? null : v }, set: save }, own)
+/** Another machine may have been picked while the start button was held. */
 const settle = () => { if (race.kind !== kind) { running = false; setup() } }
 /** Counts the runs, so that a late answer about one is not taken for the next. */
 let runs = 0
@@ -154,29 +148,33 @@ const begin = async () => {
   running = over = false; goAt = 0
   $('why').textContent = ''; choose()
   // another name may mean another person, whose runs must not take over the name of the one before
-  const typed = nick(), before = records.owner
+  const typed = nick(), before = records.owner, who = meet(typed, before, agreed, n => records.codeOf(n))
+  /** Back on this phone, but the server could not be told: off the boards, and never under the name of the other one. */
+  let alone = false
   // someone this phone still has the code of is simply back
-  const mine0 = typed && typed !== before ? records.codeOf(typed) : ''
-  if (mine0) {
+  if ('back' in who) {
     go.disabled = true; go.textContent = '준비 중'
-    const from = records.code, why = await records.link(mine0)
+    const from = records.code, again = unranked === typed, why = await Promise.race([records.link(who.back), new Promise<string>(r => setTimeout(() => r(OFFLINE), again ? 3000 : 12_000))])
     go.disabled = false; go.textContent = '달리기'
-    if (why) { lay(false); settle(); $('why').textContent = why; return }
-    swapBest(from, records.code); call(records.name)
-  } else if (typed && before && typed !== before && typed !== agreed) {
+    if (why && !again) { unranked = typed; lay(false); settle(); $('why').textContent = `${why} 지금 달리면 기록이 순위에 안 남아요.`; go.textContent = '순위 없이 달리기'; return }
+    bests.to(who.back, from)
+    if (why) alone = true; else call(records.name)
+  } else if ('same' in who) bests.to(records.code, records.code)
+  else {
     lay(false); $('why').textContent = `이 폰에는 ${before} 기록이 있어요. 같은 사람인가요?`
-    choose(['이름만 바꾸기', () => { agreed = typed; void begin() }], ['새 사람으로 달리기', () => { swapBest(records.code, ''); records.fresh(); void begin() }]); return
+    choose(['이름만 바꾸기', () => { agreed = typed; void begin() }], ['새 사람으로 달리기', () => { bests.to('', records.code); records.fresh(); void begin() }]); return
   }
   go.disabled = true; go.textContent = '준비 중'; barred = ''
   // the ghost is asked for at the same time: nobody waits for one and then for the other
   const from = performance.now(), soon = chosen === 'none' || chosen === 'mine' ? null : records.ghost(COURSE.id, chosen as 'top' | 'above')
   // whoever wants to be on the boards is not sent off on a run that cannot count: a crowded server is waited for, and what it says is shown
   const name = nick(), sure = unranked === name, slow = setTimeout(() => { $('why').textContent = '사람이 많아 차례를 기다리는 중이에요…' }, 2500)
-  const why = name ? await Promise.race([records.join(name).then(w => (barred = w)), new Promise<string>(r => setTimeout(() => r(''), sure ? 3000 : 9000))]) : ''
+  const why = name && !alone ? await Promise.race([records.join(name).then(w => (barred = w)), new Promise<string>(r => setTimeout(() => r(''), sure ? 3000 : 9000))]) : ''
   clearTimeout(slow); $('why').textContent = ''; unranked = ''
   const mineTape = saved(own('tape'), ''), best = mineTape ? { nick: '내 최고', tape: mineTape, path: '' } : null, theirs = soon && await Promise.race([soon, new Promise<null>(r => setTimeout(() => r(null), Math.max(1500, 3000 - performance.now() + from)))])
   go.disabled = false
   if (records.stale) return renew()
+  if (name && !alone && records.knows(name)) { bests.named(records.code); call(records.name) }
   go.textContent = '달리기'
   if (/닉네임|한글|이미/.test(why)) {
     lay(false); settle(); $('why').textContent = why
@@ -475,7 +473,7 @@ const unsure = () => { sure = ''; $('join').textContent = joinText }
 $('code').addEventListener('input', () => { unsure(); $('moved').textContent = '' })
 $('join').onclick = async () => { const b = $<HTMLButtonElement>('join'), typed = $<HTMLInputElement>('code').value, left = records.leaving(typed)
   if (left && sure !== typed) { sure = typed; b.textContent = '바꾸기'; $('moved').textContent = `지금은 ${left.nick}(코드 ${left.code})예요. 바꿔도 이 코드는 확인 코드 칸에 남아요. 맞으면 한 번 더 눌러 주세요.`; return }
-  unsure(); b.disabled = go.disabled = true; const from = records.code, why = await records.link(typed); if (!why && from !== records.code) swapBest(from, records.code); b.disabled = go.disabled = false; settle(); $('moved').textContent = why; if (!why) { const n = records.name; $<HTMLInputElement>('nick').value = n; save('nick', n); $('moved').textContent = `이제 ${n} 이름으로 달려요.` } }
+  unsure(); b.disabled = go.disabled = true; const from = records.code, why = await records.link(typed); if (!why) bests.to(records.code, from); b.disabled = go.disabled = false; settle(); $('moved').textContent = why; if (!why) { const n = records.name; $<HTMLInputElement>('nick').value = n; save('nick', n); $('moved').textContent = `이제 ${n} 이름으로 달려요.` } }
 const label = () => { $('mute').textContent = soundOn() ? '소리 끄기' : '소리 켜기'; $('hush').setAttribute('aria-pressed', String(soundOn())) }
 const hush = () => { toggleSound(); label() }
 $('mute').onclick = hush; label()
