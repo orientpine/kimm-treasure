@@ -381,7 +381,7 @@ $('quit').addEventListener('touchstart', e => { e.preventDefault(); quit() }, { 
 setup(); draw(1, 0.016)
 const early = new Avatar(new Race('', 1), scene, true)
 await ready()
-early.remove(scene)
+early.rest()
 await governor.look(); resize()
 frame(performance.now())
 renderer.setAnimationLoop(frame)
