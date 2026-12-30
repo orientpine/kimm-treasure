@@ -259,3 +259,12 @@ test('the journal says how far friends came and where a line broke, but neither 
   const all = JSON.stringify(told)
   for (const secret of [code, key, '가온', '나래']) expect(all).not.toContain(secret)
 })
+
+test('a name typed at the last moment is known to everybody before the course is', () => {
+  const { friends } = setup(), [a, b] = friends(2)
+  a.say({ t: 'set', nick: '가온', kind: 0, ready: true })
+  b.say({ t: 'set', nick: '늦은이름', kind: 1, ready: true })
+  const at = a.heard.findIndex(m => m.t === 'plan'), before = a.heard.slice(0, at).findLast(m => m.t === 'room')
+  expect(at).toBeGreaterThan(0)
+  expect(before).toMatchObject({ list: [{ nick: '가온' }, { nick: '늦은이름', raced: true }] })
+})

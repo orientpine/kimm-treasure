@@ -61,7 +61,8 @@ export class Room {
       const slot = plan.slots[this.slots.size]
       this.slots.set(s.id, slot); s.rider = this.arena.add(s.id, s.kind, slot)
     }
-    this.show()
+    // names first: they are written over the machines when the course arrives
+    this.tell(); this.show()
   }
 }
 

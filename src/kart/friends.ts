@@ -1,4 +1,4 @@
-import { packInputs, type Hear, type Say } from '../../shared/duel'
+import { MOVED, packInputs, type Hear, type Say } from '../../shared/duel'
 import type { Input } from '../../shared/kart'
 
 type Ears = { room: (m: Extract<Hear, { t: 'room' }>) => void; plan: (m: Extract<Hear, { t: 'plan' }>) => void; state: (b: Uint8Array) => void; gone: (cars: number[]) => void; end: () => void
@@ -43,9 +43,10 @@ export class Friends {
       else if (m.t === 'end') this.ears.end()
       else if (this.key && !this.seated) { this.key = ''; this.say(this.hello) } else this.shut(m.why)
     }
-    ws.onclose = () => {
+    ws.onclose = e => {
       clearTimeout(slow)
       if (!mine()) return
+      if (e.code === MOVED) return this.shut('다른 창에서 이 자리로 이어 달리고 있어요.')
       clearInterval(this.pinger)
       const now = performance.now()
       if (!this.broke) { this.broke = now; if (this.key) this.ears.shaky(true) }

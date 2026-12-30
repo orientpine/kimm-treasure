@@ -4,7 +4,7 @@ import { join, relative } from 'node:path'
 import { DEADLINE, GRACE_MS } from '../shared/rules'
 import { Door, MAX_BYTES, type Asker } from './door'
 import { Duels, type Line } from './duels'
-import { DUEL_PATH } from '../shared/duel'
+import { DUEL_PATH, MOVED } from '../shared/duel'
 import type { ServerWebSocket } from 'bun'
 import { Game } from './game'
 import { Laps } from './laps'
@@ -94,7 +94,7 @@ const server = Bun.serve<Asker | Friend>({
       held.set(from, n)
       if (n > PER_ADDRESS && from !== 'local') { ws.data.full = true; ws.send(JSON.stringify({ t: 'no', why: '이 와이파이에서는 대전 자리가 찼어요. LTE로 바꾸면 들어올 수 있어요.' })); return ws.close(4001, 'full') }
       // a phone that hears too slowly gets fewer pictures of the race, not all of them late
-      ws.data.line = duels!.line(m => { if (typeof m === 'string' || ws.getBufferedAmount() < 6000) ws.send(m) }, () => ws.close(1000, 'moved'), ws.data.phone)
+      ws.data.line = duels!.line(m => { if (typeof m === 'string' || ws.getBufferedAmount() < 6000) ws.send(m) }, () => ws.close(MOVED, 'moved'), ws.data.phone)
     },
     message: (any, raw) => {
       const ws = friend(any)

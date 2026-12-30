@@ -7,6 +7,8 @@ import { lay, type Block } from './laid'
 export const SEATS = 4
 /** The one page and server that offer races among friends, until they join the contest's. */
 export const DUEL_PATH = '/kimm-duel-test'
+/** A line is closed with this when the same place was taken again from elsewhere, like a tab opened twice. */
+export const MOVED = 4002
 /** From the word to go until the wheels may turn. */
 export const LEAD_MS = 4500
 /** After the first one is home the others have this long. */

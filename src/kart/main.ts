@@ -432,7 +432,8 @@ const place = (d: Duel, m: Mirror, dt: number) => {
     to.avatar.was = { ...was, x: was.x + o.x, z: was.z + o.z, a: was.a + o.a }
     Object.assign(to.race.k, r.k, { x: r.k.x + o.x, z: r.k.z + o.z, a: r.k.a + o.a }); to.race.input = r.input; to.race.done = r.home
   }
-  if (drawn % 12) return
+  // during the count everybody stands still, and the ways are still being worked out one stop at a time
+  if (drawn % 12 || waiting > 0) return
   const left = (r: (typeof m.arena.riders)[number]) => (r.home === OUT ? Infinity : r.home ? r.home - 1e6 : ways.left(r.k.x, r.k.z, r.k.lap)), me = m.arena.riders.find(r => r.id === d.you)!, n = 1 + m.arena.riders.filter(r => r !== me && left(r) < left(me)).length
   $('rank').innerHTML = `${n}등<small> / ${m.arena.riders.filter(r => r.home !== OUT).length}${d.ends ? ` · ${Math.max(0, Math.ceil((d.line.local(d.ends) - performance.now()) / 1000))}초` : ''}</small>`
 }
@@ -451,7 +452,7 @@ const startDuel = (d: Duel, m: Extract<Hear, { t: 'plan' }>) => {
   if (practice) stopTeaching()
   setup()
   fit(true); document.body.classList.add('among'); pushed.clear()
-  d.go = m.go; d.ends = 0; d.mirror = new Mirror(m.plan, m.riders, d.you)
+  d.go = m.go; d.mirror = new Mirror(m.plan, m.riders, d.you)
   course = d.mirror.arena.track; rings.set(course.stops); blocks.show(m.plan.blocks); shove.away(m.plan.gone)
   for (const id of m.plan.gone) if (id >= FIRST) blocks.push(id, 0, 0, true)
   mine.remove(scene); race = new Race(name(d.you), me.kind); mine = new Avatar(race, scene); feel = feelOf(me.kind)
@@ -461,7 +462,10 @@ const startDuel = (d: Duel, m: Extract<Hear, { t: 'plan' }>) => {
   ticket = null; tape = []; waiting = LIGHTS; running = true; over = false; lost = 0; owed = 0; goAt = d.line.local(m.go)
   place(d, d.mirror, 0); camA = race.k.a; camY = race.k.y
   $('menu').hidden = true; $('hud').hidden = $('quit').hidden = $('back').hidden = $('rank').hidden = false; $('gap').hidden = true; $('fire').hidden = $('touch').hidden = !quality.phone
+  $('rank').innerHTML = `<small>${m.riders.length}명</small>`
   say(`새 코스! 목적점 ${course.stops.length}곳`, 2600)
+  // a page loaded anew after its machine had come home
+  const place0 = d.list.find(p => p.id === d.you)?.place; if (place0) arrive(place0)
 }
 const endDuel = (d: Duel) => { stay(); fit(false); document.body.classList.remove('among'); d.mirror = null; over = running = false; goAt = 0; motor?.quiet(); $('big').textContent = ''; $('hud').hidden = $('touch').hidden = $('quit').hidden = $('back').hidden = $('fire').hidden = true; $('menu').hidden = false; $('menu').scrollTop = 0; setup(); governor.probe() }
 const leaveRoom = (why = '') => { const d = duel; duel = null; if (d?.mirror) endDuel(d); d?.line.leave(); lastSeat.set(''); panel.hide(why); history.replaceState(history.state, '', location.pathname) }
