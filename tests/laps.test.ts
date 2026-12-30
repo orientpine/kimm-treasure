@@ -72,13 +72,13 @@ test('ghosts: the record holder, and the next one above me', () => {
   expect(game.answer({ t: 'ghost', mode: 'campus', who: 'above', token: c.token })).toMatchObject({ nick: '이등' })
 })
 
-test('nobody can win with what the ghosts show: no buttons in it, and a copied run is refused', () => {
+test('nobody can win with what the ghosts show: no buttons in it, and a copied run waits for a person instead of going on the board', () => {
   const { game, join, drive } = setup(), a = join('주인공'), b = join('베낌이')
   drive(a, 'campus', quick.campus)
   const g = game.answer({ t: 'ghost', mode: 'campus', who: 'top', token: b.token }) as Extract<Answer, { t: 'ghost' }>
   expect(Object.keys(g).sort()).toEqual(['ms', 'nick', 'path', 't'])
   expect(why(drive(b, 'campus', { text: g.path, ticks: quick.campus.ticks }))).toContain('읽을 수 없')
-  expect(why(drive(b, 'campus', quick.campus))).toContain('다른 사람의 기록과 같아서')
+  expect(drive(b, 'campus', quick.campus)).toMatchObject({ saved: false, held: true, alike: true, rank: 0, best: 0 })
   // nudging a few buttons does not make it one's own
   const edited = quick.campus.tape.map((i, n) => (n % 40 === 0 ? { ...i, steer: Math.max(-15, i.steer - 1) } : i))
   const like = (a: string, b: string) => sameHand(movesOf(a), movesOf(b))
@@ -94,7 +94,7 @@ test('nobody can win with what the ghosts show: no buttons in it, and a copied r
 test('stored runs are read once, not for every new one, so that nobody else waits for it', () => {
   let reads = 0
   const judge = new Laps(), others = Array.from({ length: 50 }, (_, i) => ({ run: `r${i}`, trace: () => { reads++; return quick.campus.text } }))
-  for (let i = 0; i < 5; i++) expect(judge.copied(slow.campus.text, others)).toBe(false)
+  for (let i = 0; i < 5; i++) expect(judge.copied(slow.campus.text, others)).toBeNull()
   expect(reads).toBe(50)
 })
 
@@ -184,4 +184,47 @@ test('a board that is kept in memory still shows at once what the operator, a ne
   drive('r3', two.pid, 50)
   expect(names()).toEqual(['둘 50', '새 하나 100'])
   rmSync(dir, { recursive: true })
+})
+
+test('a run as good as the same as someone else\'s is kept for a person to decide, and never stands in the way of the one it is like', () => {
+  const { game, join, drive, store } = setup(), a = join('주인공'), b = join('닮은이'), names = () => store.boards().campus.map(r => r.nick), first = drive(a, 'campus', quick.campus) as Result
+  const copy = drive(b, 'campus', quick.campus) as Result
+  // the phone is told that it is looked at, but not whose run it is like
+  expect(JSON.stringify(copy)).not.toContain(first.run)
+  expect(names()).toEqual(['주인공'])
+  expect(store.held()).toMatchObject([{ run: copy.run, nick: '닮은이', alike: first.run, whose: '주인공', ms: copy.ms }])
+  expect(store.trace(copy.run)).toBe(quick.campus.text)
+  // sent once more, as after a lost answer, it is still the same one
+  expect(game.answer({ t: 'finish', token: b.token, run: copy.run, trace: quick.campus.text })).toMatchObject({ run: copy.run, held: true, alike: true })
+  expect(store.held()).toHaveLength(1)
+  // whoever was copied goes on racing in the same way
+  expect(drive(a, 'campus', quick.campus)).toMatchObject({ saved: true, held: false })
+  // let in, it counts like any other
+  expect(store.decide(copy.run, true)).toBe(true)
+  expect([names().sort(), store.held()]).toEqual([['닮은이', '주인공'], []])
+  // and still does not stop the one it is like, only a third who comes with the same
+  expect(drive(a, 'campus', quick.campus)).toMatchObject({ saved: true, held: false })
+  expect(store.others('campus', a.t && store.who(a.token)!).map(o => o.run)).toEqual([])
+  expect(store.others('campus', '').map(o => o.run)).toContain(copy.run)
+  // turned down, it is off the board and still not compared with anybody
+  expect(store.decide(copy.run, false)).toBe(true)
+  expect(names()).toEqual(['주인공'])
+  expect(drive(a, 'campus', quick.campus)).toMatchObject({ saved: true })
+})
+
+test('only the best few such runs of one player wait, and none that was driven after the deadline', () => {
+  const { game, join, drive, store } = setup(), a = join('주인공'), b = join('닮은이')
+  drive(a, 'campus', quick.campus)
+  const told = Array.from({ length: 8 }, () => drive(b, 'campus', quick.campus) as Result), all = told.map(r => r.run)
+  // nobody is told that a run is looked at when it is not, neither at once nor when it is sent again
+  expect(told.map(r => r.held)).toEqual([true, true, true, true, true, false, false, false])
+  for (const r of told) expect(game.answer({ t: 'finish', token: b.token, run: r.run, trace: quick.campus.text })).toMatchObject({ held: r.held, saved: false, alike: true })
+  expect(store.held()).toHaveLength(5)
+  expect(all.filter(run => store.trace(run))).toHaveLength(5)
+  const late = setup(1000 + 2 * msOf(quick.campus.ticks) + 1), c = late.join('주인공'), d = late.join('닮은이')
+  late.drive(c, 'campus', quick.campus)
+  expect(late.drive(d, 'campus', quick.campus)).toMatchObject({ held: true })
+  late.wait(3_600_000)
+  expect(late.game.answer({ t: 'finish', token: d.token, run: d.next[0].run, trace: quick.campus.text })).toMatchObject({ t: 'result', saved: false, held: false })
+  expect(late.store.held()).toHaveLength(1)
 })

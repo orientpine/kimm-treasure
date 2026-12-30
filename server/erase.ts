@@ -1,12 +1,12 @@
 import { Database } from 'bun:sqlite'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** Every place a player can lie in: each game's records, what an undo or an opening put aside, and the copies made at the deadline. */
 const HOMES = ['kimm-kart-test', 'kimm-duel-test', 'kimm-treasure'], TABLES = ['runs', 'tickets', 'devices', 'players']
 const root = process.env.STORE_DIR ?? join(process.env.HOME!, '.local/share')
-const files = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith('.sqlite') ? [join(dir, e.name)] : [])) : [])
-const ALL = HOMES.flatMap(h => files(join(root, h))), name = (file: string) => file.slice(root.length + 1), flat = (nick: string) => nick.toLowerCase().replaceAll(' ', '')
+const files = (dir: string, end: string): string[] => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? files(join(dir, e.name), end) : e.name.endsWith(end) ? [join(dir, e.name)] : [])) : [])
+const ALL = HOMES.flatMap(h => files(join(root, h), '.sqlite')), name = (file: string) => file.slice(root.length + 1), flat = (nick: string) => nick.toLowerCase().replaceAll(' ', '')
 /** The records of the race itself. A nickname means the player who has it there today: in a copy it may since have passed to someone else, and in another game it may be anybody's. */
 const live = (file: string) => name(file) === 'kimm-kart-test/data/kart.sqlite'
 const reading = <T,>(file: string, use: (db: Database, has: (t: string) => boolean) => T) => { const db = new Database(file, { readwrite: true }); try { db.exec('PRAGMA busy_timeout=10000'); return use(db, t => !!db.query('SELECT 1 FROM sqlite_master WHERE name=?').get(t)) } finally { db.close() } }
@@ -38,11 +38,15 @@ else if (word === '사람') {
   if (others.length) { console.log('사본이나 다른 게임에서 같은 이름을 쓴 다른 번호예요. 다른 사람일 수 있어 이 명령으로는 안 지워요. 같은 사람이 맞으면 "사람 <번호>"로 지워 주세요.'); show(others) }
 }
 const hit = rows.filter(r => chosen.has(r.pid))
-if (!hit.length) { console.log(word === '전부' ? '남은 사람이 없어요.' : '지금 레이스에서 그 이름을 쓰는 사람은 없어요.'); process.exit(0) }
+// a copy that was cut off half way may hold anybody and cannot be read; it is of no use to anyone
+const cut = HOMES.flatMap(h => files(join(root, h), '.sqlite.part'))
+if (!hit.length && !(word === '전부' && cut.length)) { console.log(word === '전부' ? '남은 사람이 없어요.' : '지금 레이스에서 그 이름을 쓰는 사람은 없어요.'); process.exit(0) }
 if (word === '전부') console.table(ALL.map(f => ({ 파일: name(f), 사람: hit.filter(r => r.file === f).length, 끝난판: hit.filter(r => r.file === f).reduce((n, r) => n + r.runs, 0) }))); else { console.log('지울 것'); show(hit) }
+if (cut.length) console.log(`쓰다 만 사본도 통째로 없애요: ${cut.map(name).join(', ')}`)
 if (!sure) { console.log('아직 아무것도 안 지웠어요. 지우면 되돌릴 수 없어요. 맞으면 끝에 --진짜 를 붙여 한 번 더 돌려 주세요.'); process.exit(0) }
 
 let failed = false
+for (const file of cut) try { rmSync(file, { force: true }); console.log(`쓰다 만 사본을 없앰: ${name(file)}`) } catch (e) { failed = true; console.log(`못 지움: ${name(file)} (${(e as Error).message})`) }
 for (const file of ALL) {
   try {
     if (hit.some(r => r.file === file)) { erase(file, word === '전부' ? null : [...chosen]); console.log(`지움: ${name(file)}`) }

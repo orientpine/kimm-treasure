@@ -1,6 +1,7 @@
 import { campus, type Pt } from '../../shared/campus'
 import { STOPS, type Stop } from '../../shared/course'
 import type { Race } from '../../shared/race'
+import { LOOK } from './look'
 import { MARK } from './stops'
 
 const S = 280, X0 = -300, Z0 = -375, SPAN = 632
@@ -21,7 +22,7 @@ export class Chart {
     const g = this.g, s = stops[race.k.lap]
     g.clearRect(0, 0, S, S); g.drawImage(this.land, 0, 0)
     stops.forEach((o, i) => { if (i <= race.k.lap) return; const [x, y] = this.at(o.at); g.beginPath(); g.arc(x, y, 5, 0, 7); g.globalAlpha = 0.6; g.fillStyle = MARK; g.fill(); g.globalAlpha = 1 })
-    if (s) { const [x, y] = this.at(s.at); g.beginPath(); g.arc(x, y, 11 + (race.tick % 60) / 10, 0, 7); g.fillStyle = MARK; g.fill(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke() }
+    if (s) { const [x, y] = this.at(s.at); g.beginPath(); g.arc(x, y, LOOK.fovBoost ? 11 + (race.tick % 60) / 10 : 14, 0, 7); g.fillStyle = MARK; g.fill(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke() }
     for (const ghost of others) { const [x, y] = this.at([ghost.k.x, ghost.k.z]); g.beginPath(); g.arc(x, y, 7, 0, 7); g.fillStyle = '#7fb8ff'; g.fill() }
     // oneself is the brightest thing on the map: a glow to find it by, and an arrow big enough to tell which way it looks
     const [x, y] = this.at([race.k.x, race.k.z])

@@ -6,6 +6,7 @@ const heard: Ask[] = []
 /** What the server knows of the ranking; null while it cannot say. */
 let ranking: { nick: string; ms: number }[] | null = null
 let phase = 'open', pending = 0
+let best: Record<string, number> = {}
 /** Tickets given out with a name or a code, and whose they are: like the real server, a run is taken only from the one its ticket belongs to. */
 let issue: string[] = []
 const owner = new Map<string, string>()
@@ -22,7 +23,7 @@ const server = Bun.serve({
       if (m.t === 'join' || m.t === 'link') {
         const linked = m.t === 'link'
         if (!linked) await held
-        ws.send(JSON.stringify({ t: 'welcome', nick: linked ? '이어온이' : '먼저온이', token: '', code: linked ? '' : 'OLDOLDOL', best: {}, next: issue.splice(0, 1).map(run => { owner.set(run, m.token ?? ''); return { t: 'ticket', run, mode: 'campus', hidden: [] } }), map: RULES, waiting: 0, boards: {}, phase: 'open', now: DEADLINE - 864e5 }))
+        ws.send(JSON.stringify({ t: 'welcome', nick: linked ? '이어온이' : '먼저온이', token: '', code: linked ? '' : 'OLDOLDOL', best, next: issue.splice(0, 1).map(run => { owner.set(run, m.token ?? ''); return { t: 'ticket', run, mode: 'campus', hidden: [] } }), map: RULES, waiting: 0, boards: {}, phase: 'open', now: DEADLINE - 864e5 }))
         return ws.close()
       }
       if (m.t === 'start' && issue.length) { const run = issue.shift()!; owner.set(run, m.token); ws.send(JSON.stringify({ t: 'ticket', run, mode: 'campus', hidden: [] })); return ws.close() }
@@ -136,6 +137,9 @@ test('a ranking nobody has sent yet is not called empty, and the way to the next
   const box = { replaceChildren: () => {}, querySelector: text, hidden: false, after() {}, classList: { add() {}, toggle() {}, contains: () => false }, textContent: '' }
   Object.assign(globalThis, { document: { getElementById: () => box, createElement: text } })
   const { Records } = await import('../src/kart/records'), last = () => lines.at(-1)
+  net.slot('code').set('KNOWNYET')
+  expect(new Records('campus', () => {}).sure).toBe(false)
+  net.slot('code').set('')
   const r = new Records('campus', () => {})
   expect(last()).toContain('받는 중')
   await r.poll()
@@ -149,6 +153,14 @@ test('a ranking nobody has sent yet is not called empty, and the way to the next
   await r.link('ABCDEFGH')
   await r.poll()
   expect([r.name, r.ahead]).toEqual(['이어온이', '1.25'])
+  // beyond the twentieth nobody is on the board, and this browser has driven nothing itself
+  const board = ranking; ranking = [board[0]]; best = { campus: 140_000 }
+  await r.link('ABCDEFGH'); await r.poll()
+  expect([r.place, r.best, r.sure]).toEqual([0, 140_000, true])
+  r.fresh()
+  expect([r.best, r.sure]).toEqual([0, true])
+  ranking = board; best = {}
+  await r.link('ABCDEFGH'); await r.poll()
   ranking = [ranking[0], { ...ranking[1], ms: 80_000 }]
   await r.poll()
   expect(r.ahead).toBe('')
@@ -203,6 +215,10 @@ test('of a long board the first three and those around me are shown, and my last
   const { Records } = await import('../src/kart/records'), r = new Records('campus', () => {})
   await r.poll()
   expect(shown()).toEqual(['1', '2', '3', '⋯', '9', '10', '11'])
+  // three dots in place of a single one would hide a name and save no room
+  net.slot('nick').set('사람5'); await r.poll()
+  expect(shown()).toEqual(['1', '2', '3', '4', '5', '6', '7'])
+  net.slot('nick').set('나는열째'); await r.poll()
   r.toggle()
   expect(shown()).toHaveLength(20)
   r.toggle(); net.slot('nick').set('스무째밖'); net.slot('places').set(JSON.stringify({ MINEMINE: { map: RULES, rank: 87, ms: 140_000 } }))
@@ -213,6 +229,10 @@ test('of a long board the first three and those around me are shown, and my last
   await r.poll()
   expect(shown()).toEqual(['1', '2', '3', '4', '5'])
   expect(get('aim').textContent).toMatch(/지금 20위 밖 \(전에는 15위\)/)
+  expect([r.known, r.size, r.place, r.best]).toEqual([true, 20, 15, 140_000])
+  // on the board it is the board's own time, also for a browser that has driven nothing itself
+  net.slot('nick').set('나는열째')
+  expect([r.place, r.best]).toEqual([10, 89_000])
   Reflect.deleteProperty(globalThis, 'document')
 })
 

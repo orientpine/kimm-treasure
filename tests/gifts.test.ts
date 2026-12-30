@@ -114,3 +114,16 @@ test('a digger knocks a parked car away once, never into a house, leaves it alon
   })
   expect(Float32Array.from(cars.instanceMatrix.array)).toEqual(home)
 })
+
+test('a car that is hit always makes way, and hardly ever onto another one', () => {
+  let onto = 0
+  campus.cars.forEach(([x, z], id) => {
+    const s = new Shove(new THREE.Scene())
+    s.touch(x, z, 12, 0)
+    const { moved } = s as unknown as { moved: Map<number, { dx: number; dz: number }> }, { dx, dz } = moved.get(id)!
+    expect(Math.hypot(dx, dz)).toBeGreaterThan(1)
+    if (campus.cars.some(([a, b], i) => i !== id && Math.hypot(a + (moved.get(i)?.dx ?? 0) - x - dx, b + (moved.get(i)?.dz ?? 0) - z - dz) < 2.2)) onto++
+  })
+  // where there is no free place at all it lands on another car rather than staying in the way
+  expect(onto / campus.cars.length).toBeLessThan(0.02)
+})

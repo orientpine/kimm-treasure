@@ -22,8 +22,8 @@ export type Judge = {
   ghost?: (mode: string, run: string, trace: string) => string
   /** What to add when a nickname is taken. */
   taken?: string
-  /** Whether a run was copied from another player's. */
-  copied?: (trace: string, others: Kept[]) => boolean
+  /** The run of another player that this one is as good as the same as, or null. */
+  copied?: (trace: string, others: Kept[]) => string | null
   check: (t: Issued, trace: string, longest: number) => { ms: number; score: number; found: number; kind?: number } | string
 }
 
@@ -101,8 +101,8 @@ export class Game {
   private finish(m: Extract<Ask, { t: 'finish' }>): Answer {
     const pid = typeof m.token === 'string' ? this.store.who(m.token) : null, t = typeof m.run === 'string' ? this.store.ticket(m.run) : null, now = this.now()
     if (!pid || !t || t.pid !== pid) return nope('시작 기록이 없는 판이에요.')
-    const reply = (r: { ms: number; score: number; found: number; saved: boolean; held: boolean }): Answer =>
-      ({ t: 'result', run: t.run, mode: t.mode, ...r, best: this.store.best(pid)[t.mode] ?? 0, rank: this.store.rank(pid, t.mode), next: this.closed ? [] : [this.issue(pid, t.mode)], ...this.standing() })
+    const reply = ({ alike, ...r }: { ms: number; score: number; found: number; saved: boolean; held: boolean; alike?: string }): Answer =>
+      ({ t: 'result', run: t.run, mode: t.mode, ...r, ...(alike ? { alike: true } : {}), best: this.store.best(pid)[t.mode] ?? 0, rank: this.store.rank(pid, t.mode), next: this.closed ? [] : [this.issue(pid, t.mode)], ...this.standing() })
     if (t.result) return reply(JSON.parse(t.result))
     if (t.map !== this.judge.key) return nope('지도가 새로 바뀌어서 이 기록은 넣을 수 없어요. 새로 고친 뒤 다시 달려 주세요.')
     if (typeof m.trace !== 'string') return nope('기록이 비어 있어요.')
@@ -111,12 +111,15 @@ export class Game {
     if (this.refused.has(t.run)) return nope('이미 확인이 끝난 판이에요.')
     const run = this.judge.check(t, m.trace, Math.min(MAX_RUN_MS, now - t.issuedAt + CLOCK_SLACK_MS))
     if (typeof run === 'string') return refuse(run)
-    if (this.judge.copied?.(m.trace, this.store.others(t.mode, pid))) return refuse('다른 사람의 기록과 같아서 넣지 못했어요.')
+    const alike = this.judge.copied?.(m.trace, this.store.others(t.mode, pid)) ?? null
     const inTime = now <= this.deadline, inGrace = !inTime && now <= this.deadline + GRACE_MS, endsInTime = (from: number) => from + run.ms <= this.deadline
     const proven = t.goAt !== null && t.heardAt !== null && t.heardAt - t.goAt <= PROMPT_MS && endsInTime(t.goAt), possible = endsInTime(Math.max(t.issuedAt, t.goAt === null ? 0 : t.goAt - SIGNAL_DOUBT_MS))
-    const result = { ...run, saved: inTime || (inGrace && proven), held: inGrace && !proven && possible }
+    const counts = inTime || (inGrace && proven)
+    // two people hardly ever drive the same, but it is a person who says so, not this server
+    const result = { ...run, saved: counts && !alike, held: (inGrace && !proven && possible) || (counts && !!alike), ...(alike ? { alike } : {}) }
     this.store.close(t, result.ms, result.score, now, t.goAt === null ? null : now - t.goAt - run.ms, result.saved, JSON.stringify(result), m.trace)
     if (result.saved) { this.boards = this.store.boards(); this.readAt = now }
-    return reply(result)
+    // as it was stored: of many runs like someone else's only the best few still wait
+    return reply(JSON.parse(this.store.ticket(t.run)!.result!))
   }
 }

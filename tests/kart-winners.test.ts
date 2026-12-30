@@ -34,6 +34,15 @@ test('the prize desk names the winner of the course, drives the runs again and k
   expect(top).toContain(`${COURSE.name}, ${MACHINES[1].name}: 부스터`)
   expect(top).toMatch(/컴퓨터 운전과 같은 조작 \d+%/)
   expect(await ask(w.code)).toContain('확인 코드 주인: 일등이')
+  // a run like the winner's says why it waits, and whose it is like
+  const twin = game.answer({ t: 'join', nick: '닮은이' }) as Welcome
+  now += total
+  expect(game.answer({ t: 'finish', token: twin.token, run: twin.next[0].run, trace: writeRun({ kind: 1, tape }) })).toMatchObject({ saved: false, held: true })
+  expect(await ask()).toContain(`일등이의 판과 거의 같음 (${w.next[0].run})`)
+  expect(await ask('1등')).toContain('확인할 판이 1개 남아')
+  // the desk's deadline is moved before it: now it is late as well, and both reasons are given
+  expect(await new Response(Bun.spawn(['bun', join(import.meta.dir, '../server/kart-winners.ts')], { env: { ...process.env, DATA_DIR: data, DEADLINE_MS: '1' }, stdout: 'pipe' }).stdout).text()).toContain(`(${w.next[0].run}), 늦게 도착`)
+  expect(await ask('빼기', twin.next[0].run)).toContain('빼기 끝났어요')
   // everything of one player, waiting runs too, whatever spaces the name has
   expect(await ask('모두빼기', '일등이')).toContain('판 1개를 뺐어요')
   expect(await ask('1등')).toContain('기록이 없어요')
