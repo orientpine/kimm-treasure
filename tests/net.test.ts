@@ -174,3 +174,34 @@ test('a run is taken whichever tab it was driven in, also when another tab has g
   expect(net.unsent()).toBe(0)
   Reflect.deleteProperty(globalThis, 'document')
 })
+
+test('someone else on the same phone gets a name and a code of their own, and the ones before are kept', async () => {
+  const el = (): object => ({ append() {}, replaceChildren() {}, querySelector: el, hidden: false, textContent: '' })
+  Object.assign(globalThis, { document: { getElementById: el, createElement: el } })
+  release(); issue = []; net.slot('unsent').set('[]'); net.slot('codes-before').set(''); net.slot('code').set('MINEMINE'); net.slot('nick').set('주인'); net.token.set('M'.repeat(24))
+  const { Records } = await import('../src/kart/records'), r = new Records('campus', () => {})
+  expect([r.owner, r.code]).toEqual(['주인', 'MINEMINE'])
+  r.fresh()
+  expect([r.owner, r.code, net.token.get() === 'M'.repeat(24)]).toEqual(['', '', false])
+  expect(JSON.parse(net.slot('codes-before').get())).toEqual([{ nick: '주인', code: 'MINEMINE' }])
+  Reflect.deleteProperty(globalThis, 'document')
+})
+
+test('of a long board the first three and those around me are shown, and my last known place when I am not on it', async () => {
+  type El = { tag: string; className: string; textContent: string; kids: El[]; hidden: boolean; append: (...k: El[]) => void; replaceChildren: (...k: El[]) => void; querySelector: () => El }
+  const make = (tag = ''): El => { const e: El = { tag, className: '', textContent: '', kids: [], hidden: false, append: (...k) => { e.kids.push(...k) }, replaceChildren: (...k) => { e.kids = k }, querySelector: () => make() }; return e }
+  const byId = new Map<string, El>(), get = (id: string) => byId.get(id) ?? byId.set(id, make()).get(id)!
+  Object.assign(globalThis, { document: { getElementById: get, createElement: make } })
+  const text = (e: El): string => e.textContent + e.kids.map(text).join(' '), shown = () => get('board').kids.map(k => (k.className === 'gap' ? '⋯' : text(k).split('위')[0].trim()))
+  net.slot('unsent').set('[]'); net.slot('code').set('MINEMINE'); net.slot('nick').set('나는열째'); net.slot('place').set(''); net.slot('board').set('')
+  ranking = Array.from({ length: 20 }, (_, i) => ({ nick: i === 9 ? '나는열째' : `사람${i}`, ms: 80_000 + i * 1000 }))
+  const { Records } = await import('../src/kart/records'), r = new Records('campus', () => {})
+  await r.poll()
+  expect(shown()).toEqual(['1', '2', '3', '⋯', '9', '10', '11'])
+  r.toggle()
+  expect(shown()).toHaveLength(20)
+  r.toggle(); net.slot('nick').set('스무째밖'); net.slot('place').set(JSON.stringify({ map: RULES, nick: '스무째밖', rank: 87, ms: 140_000 }))
+  await r.poll()
+  expect(shown()).toEqual(['1', '2', '3', '4', '5', '⋯', '87'])
+  Reflect.deleteProperty(globalThis, 'document')
+})
