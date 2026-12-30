@@ -164,6 +164,11 @@ const begin = async () => {
   // nothing of the last run may be mistaken for the next one
   running = over = false; goAt = 0
   $('why').textContent = ''; choose()
+  // some browsers do not let a page undo what two fingers have enlarged, and part of the race would lie outside the screen
+  if ((window.visualViewport?.scale ?? 1) > 1.05) {
+    fit(true); await new Promise(r => setTimeout(r, 300))
+    if ((window.visualViewport?.scale ?? 1) > 1.05) { fit(false); lay(false); $('why').textContent = '화면을 키운 채예요. 두 손가락으로 줄인 뒤 눌러 주세요.'; return }
+  }
   // another name may mean another person, whose runs must not take over the name of the one before
   const typed = nick(), before = records.owner, who = meet(typed, before, agreed, n => records.codeOf(n))
   /** Back on this phone, but the server could not be told: off the boards, and never under the name of the other one. */

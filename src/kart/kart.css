@@ -98,3 +98,6 @@ details { font-size: 15px; line-height: 1.5; color: var(--soft); word-break: kee
 @media (max-height: 600px) { #garage h2 { display: none; } #menu:not(.done) #about { min-height: 42px; } #menu:not(.done) #about small { display: none; } #machines:empty { height: 100px; } }
 @media (max-height: 460px) { #menu:not(.done) #about { min-height: 21px; } #machines:empty { height: 99px; } }
 @media (max-height: 340px) { #menu { padding-top: 10px; padding-bottom: 10px; row-gap: 5px; } }
+/* Held in one hand, the button to race again lies where the thumb is. */
+@media (max-width: 500px) and (min-height: 700px) { #menu.done { max-height: 68dvh; } }
+@media (min-width: 900px) { #menu.done { width: min(840px, calc(100vw - 80px)); grid-template-columns: 380px minmax(0, 1fr); column-gap: 28px; align-items: start; } #menu.done > * { grid-column: 1 / 2; } #menu.done #ranks { grid-area: 1 / 2 / span 20; margin-top: 0; } }
