@@ -158,7 +158,7 @@ export class Duels {
     const here = r.seats.filter(s => s.line)
     if (r.go || here.length < 2 || !here.every(s => s.ready) || r.seats.some(s => !s.line && now - s.gone < AWAIT_MS)) return
     let plan: Plan
-    try { plan = this.plan() } catch { this.note(r.n, '코스를 못 뽑음'); for (const s of r.seats) s.ready = false; return }
+    try { plan = this.plan() } catch { this.note(r.n, '코스를 못 뽑음'); for (const s of r.seats) s.ready = false; r.tell(); return }
     r.race(plan, now + LEAD_MS)
     this.note(r.n, '출발', { racers: here.length })
   }
