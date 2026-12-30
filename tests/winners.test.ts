@@ -42,6 +42,9 @@ test('the winner is called final only after the grace period and once nothing is
   const waiting = await ask(GRACE_MS + 60_000)
   expect(waiting).toMatch(/확인할 판이 1개[\s\S]*지금 1등: 일등이/)
   expect(waiting).not.toContain('최종')
+  store.decide(late.run, true)
+  // only the first wins something here, however many there are
+  expect(await ask(GRACE_MS + 60_000)).not.toMatch(/2등/)
   store.decide(late.run, false)
   const final = await ask(GRACE_MS + 60_000)
   expect(final).toContain('최종 1등: 일등이')

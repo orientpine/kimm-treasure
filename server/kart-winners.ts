@@ -38,4 +38,4 @@ const look = (id: string) => {
   })
   console.log(`${COURSE.name}, ${MACHINES[run.kind].name}: 부스터 ${boosts}번(그중 컴퓨터 운전이 켰을 바로 그 순간 ${lit}번), 미끄러진 시간 ${at(drift).trim()}, 벽에 닿음 ${hits}번, 최고 ${(top * 3.6).toFixed(0)}km/h, 손놀림 초당 ${(changes / tape.length / TICK).toFixed(1)}번(한 번에 끝에서 끝까지 ${jumps}번), 게임 속 컴퓨터 운전과 같은 조작 ${((alike / Math.max(1, turning)) * 100).toFixed(0)}%, 출발 신호 ${t.goAt === null || t.heardAt === null ? '없음' : `출발 ${((t.heardAt - t.goAt) / 1000).toFixed(1)}초 뒤 도착`}`)
 }
-desk(store, 'bun server/kart-winners.ts', look, h => `${(h.ms / 1000).toFixed(2)}초`)
+desk(store, 'bun server/kart-winners.ts', look, h => `${(h.ms / 1000).toFixed(2)}초`, 3)
