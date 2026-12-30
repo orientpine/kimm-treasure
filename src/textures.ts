@@ -23,10 +23,13 @@ export class Pictures {
 
   constructor(private loader: THREE.TextureLoader) {}
 
+  /** Asked for again, for another scale, it is the same picture under a second name: the graphics card keeps one copy. */
   get(name: string) {
+    const uses = this.uses.get(name)
+    if (uses) { const t = uses[0].clone(); uses.push(t); return t }
     let t!: THREE.Texture
     this.arriving.push(new Promise((done, fail) => { t = this.loader.load(`tex/small/${name}.webp`, done, undefined, fail) }))
-    this.uses.set(name, [...(this.uses.get(name) ?? []), t])
+    this.uses.set(name, [t])
     return t
   }
 
@@ -34,20 +37,22 @@ export class Pictures {
   ready() { return Promise.all(this.arriving) }
 
   /** What the eye meets first comes first; surface relief comes last. A picture that fails is tried again later and until then the stand-in stays. A swap can stall a phone for a moment, so it waits until calm() says nobody is being timed. */
-  async sharpen(first: string[], calm: () => boolean) {
+  async sharpen(first: string[], calm: () => boolean, renderer: THREE.WebGLRenderer) {
     const rank = (n: string) => (first.includes(n) ? first.indexOf(n) : n.endsWith('_n') ? 99 : 50)
+    const quiet = async () => { while (!calm()) await pause(500) }
     let left = [...this.uses.keys()].sort((a, b) => rank(a) - rank(b))
     for (let wait = 5000; left.length; wait *= 2) {
       const failed: string[] = []
       for (const name of left) {
+        await quiet() // unpacking a picture stalls a phone as well
         const img = await picture(`tex/${name}.webp`).catch(() => null)
         if (!img) { failed.push(name); continue }
-        while (!calm()) await pause(500)
-        for (const t of this.uses.get(name)!) {
-          t.dispose() // its storage on the graphics card has the small size
-          t.image = img
-          t.needsUpdate = true
-        }
+        await quiet()
+        const uses = this.uses.get(name)!, shown = uses.filter(t => renderer.properties.has(t))
+        for (const t of uses) t.dispose() // its storage on the graphics card has the small size
+        for (const t of uses) { t.image = img; t.needsUpdate = true }
+        // sent now, or it would travel in the middle of a race, when the first thing that wears it comes into view
+        for (const t of shown) renderer.initTexture(t)
         await pause(PAUSE_MS)
       }
       left = failed
