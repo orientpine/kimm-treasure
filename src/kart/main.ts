@@ -364,6 +364,7 @@ const beat = new Beat()
 const frame = (told: number) => {
   if (governor.watching(told, running)) return
   const now = filming ? told : beat.at(told, governor.idle)
+  if (!filming && beat.again) return
   // every second picture, or every fourth on a fast screen
   if (governor.half && !filming && now - last < 29) return
   const gap = now - last, from = performance.now(), dt = Math.min(0.1, gap / 1000)
