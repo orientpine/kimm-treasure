@@ -144,7 +144,9 @@ export class Duels {
   private start(r: Room, now: number) {
     const here = r.seats.filter(s => s.line)
     if (r.go || here.length < 2 || !here.every(s => s.ready)) return
-    r.race(this.plan(), now + LEAD_MS)
+    let plan: Plan
+    try { plan = this.plan() } catch { for (const s of r.seats) s.ready = false; return }
+    r.race(plan, now + LEAD_MS)
   }
 
   /** What was pressed, for ticks the server has not come to yet; anything for earlier ones is too late. False for nonsense. */

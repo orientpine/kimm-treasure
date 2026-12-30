@@ -63,7 +63,7 @@ const LINES = (() => {
 /** Makes up a course: where it starts, which places it passes, and what stands in the way. There is always a way through for every machine, without pushing anything aside. */
 export const plan = (luck: () => number = Math.random): Plan => {
   const any = <T,>(list: readonly T[]) => list[Math.floor(luck() * list.length)], between = (a: number, b: number) => a + luck() * (b - a)
-  let line = LINES[0], order: number[] = []
+  let line = LINES[0], order: number[] = [], near: { line: typeof line; order: number[]; off: number } | null = null, found = false
   for (let tries = 0; tries < 4000; tries++) {
     line = any(LINES); order = []
     let x = line.at[0] + line.face[0] * 10, z = line.at[1] + line.face[1] * 10, metres = 0
@@ -76,8 +76,13 @@ export const plan = (luck: () => number = Math.random): Plan => {
     }
     // the first way must lead on, not back through everybody behind
     const first = order.length ? base.path(line.at[0] + line.face[0] * 6, line.at[1] + line.face[1] * 6, order[0], 26) : [], to = along(first.length > 1 ? first : [line.at, line.at], 20), on = (to[0] - line.at[0]) * line.face[0] + (to[1] - line.at[1]) * line.face[1]
-    if (order.length >= 4 && metres > FULL * SHORT && metres < FULL * LONG && on > 14) break
+    if (order.length < 4 || on <= 14) continue
+    if (metres > FULL * SHORT && metres < FULL * LONG) { found = true; break }
+    const off = metres < FULL ? FULL * SHORT - metres : metres - FULL * LONG
+    if (!near || off < near.off) near = { line, order, off }
   }
+  // a little too long or too short is still a race; nothing to drive at all is none
+  if (!found) { if (!near) throw new Error('no course found'); ({ line, order } = near) }
   const stops = order.map(i => PLACES[i]), blocks: Block[] = [], gone = campus.cars.flatMap((_, i) => (luck() < 0.4 ? [i] : []))
   // along the way, a stretch at a time
   const spots: { p: Pt; d: Pt }[] = []

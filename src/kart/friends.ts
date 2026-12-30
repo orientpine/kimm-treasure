@@ -11,11 +11,12 @@ const GAPS = [300, 600, 1000, 2000, 3000], GIVE_UP_MS = 300_000
 /** The line to a room of friends, for as long as one stays there. It mends itself and takes the old place again. */
 export class Friends {
   private ws: WebSocket | null = null
-  private key = ''; private done = false; private broke = 0; private tries = 0; private timer = 0; private pinger = 0
+  private seated = false; private done = false; private broke = 0; private tries = 0; private timer = 0; private pinger = 0
   private lag = Infinity; private skew = 0
   /** Machine, name and readiness last chosen, until the server has answered: told again when the line stands. */
   private wish: Extract<Say, { t: 'set' }> | null = null
-  constructor(private url: string, private hello: Say, private ears: Ears) { this.open() }
+  /** key: the place this page had before it was loaded anew; when that is gone, it comes in like anybody else. */
+  constructor(private url: string, private hello: Say, private ears: Ears, private key = '') { this.open() }
 
   private open() {
     const ws = this.ws = new WebSocket(this.url), mine = () => ws === this.ws && !this.done
@@ -25,10 +26,7 @@ export class Friends {
     ws.onopen = () => {
       if (!mine()) return
       this.say(this.key ? { t: 'back', key: this.key, ...(this.wish ? { set: this.wish } : {}) } : this.hello)
-      clearInterval(this.pinger)
-      let n = 0
-      const ping = () => { this.say({ t: 'ping', at: performance.now() }); if (++n === 8) { clearInterval(this.pinger); this.pinger = window.setInterval(ping, 3000) } }
-      this.pinger = window.setInterval(ping, 150); ping()
+      this.wake()
     }
     ws.onmessage = e => {
       if (!mine()) return
@@ -39,11 +37,11 @@ export class Friends {
         // the quickest answer tells the server's clock best; it is forgotten slowly, because clocks drift
         this.lag += 0.5
         if (rtt <= this.lag) { this.lag = rtt; this.skew = m.now + rtt / 2 - now }
-      } else if (m.t === 'room') { this.key = m.key; this.wish = null; if (this.broke) { this.broke = this.tries = 0; this.ears.shaky(false) } this.ears.room(m) }
+      } else if (m.t === 'room') { this.key = m.key; this.seated = true; this.wish = null; if (this.broke) { this.broke = this.tries = 0; this.ears.shaky(false) } this.ears.room(m) }
       else if (m.t === 'plan') this.ears.plan(m)
       else if (m.t === 'gone') this.ears.gone(m.cars)
       else if (m.t === 'end') this.ears.end()
-      else this.shut(m.why)
+      else if (this.key && !this.seated) { this.key = ''; this.say(this.hello) } else this.shut(m.why)
     }
     ws.onclose = () => {
       clearTimeout(slow)
@@ -54,6 +52,13 @@ export class Friends {
       if (now - this.broke > (this.key ? GIVE_UP_MS : 15_000)) return this.shut('연결이 안 돼요. 신호를 확인하고 다시 해 주세요.')
       this.timer = window.setTimeout(() => { if (!this.done) this.open() }, GAPS[Math.min(this.tries++, GAPS.length - 1)])
     }
+  }
+  /** Compares the clocks afresh. While a phone sleeps its own clock may stand still, so nothing known from before holds. */
+  wake() {
+    this.lag = Infinity; clearInterval(this.pinger)
+    let n = 0
+    const ping = () => { this.say({ t: 'ping', at: performance.now() }); if (++n === 8) { clearInterval(this.pinger); this.pinger = window.setInterval(ping, 3000) } }
+    this.pinger = window.setInterval(ping, 150); ping()
   }
   /** When something on the server's clock happens on this phone's. */
   local(at: number) { return at - this.skew }
