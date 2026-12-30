@@ -35,8 +35,8 @@ export class Records {
   }
   get closed() { return this.phase !== 'open' || Date.now() + this.skew >= DEADLINE }
   get name() { return this.joined }
-  /** Seconds between my best and the next one above it, or '' at the top or off the board. */
-  get ahead() { const rows = this.boards[this.mode] ?? [], i = rows.findIndex(r => r.nick === this.joined); return i > 0 ? (((rows[i].ms ?? 0) - (rows[i - 1].ms ?? 0)) / 1000).toFixed(2) : '' }
+  /** Seconds between my best and the next one above it, or '' at the top, off the board or level with it. */
+  get ahead() { const rows = this.boards[this.mode] ?? [], i = rows.findIndex(r => r.nick === this.joined), s = i > 0 ? ((rows[i].ms ?? 0) - (rows[i - 1].ms ?? 0)) / 1000 : 0; return s > 0 ? s.toFixed(2) : '' }
 
   /** Gets a nickname on the boards. again: only picks up where this browser was, under whatever name that player has now. Returns why not, or ''. */
   async join(name: string, again = false) {
