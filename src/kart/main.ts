@@ -441,7 +441,7 @@ const pick = (box: string, now: () => string, act: (v: string) => void) => {
   show()
 }
 // a name typed while the game was still coming stays
-const known = saved('nick', ''), came = !nick() || nick() === known ? known : ''
+const nickBefore = saved('nick', ''), came = !nick() || nick() === nickBefore ? nickBefore : ''
 if (came) $<HTMLInputElement>('nick').value = came; else if (nick()) save('nick', nick())
 $('nick').addEventListener('change', () => save('nick', nick())); $('nick').addEventListener('input', () => { choose(); if (!unranked) return; unranked = ''; $('why').textContent = ''; go.textContent = '달리기' }); $('nick').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && !go.disabled) { $('nick').blur(); go.click() } })
 $('machines').replaceChildren(...MACHINES.map((m, i) => { const b = Object.assign(document.createElement('button'), { type: 'button', value: String(i) }), face = document.createElement('i'); face.style.backgroundPositionX = `${(i / (MACHINES.length - 1)) * 100}%`; b.append(face, m.name); return b }))
