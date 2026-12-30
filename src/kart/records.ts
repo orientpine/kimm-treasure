@@ -163,7 +163,7 @@ export class Records {
     const place = at < 0 ? far?.rank ?? 0 : at + 1, best = at < 0 ? far?.ms ?? 0 : rows[at].ms ?? 0
     // the server ends the contest, not the clock of the phone
     if (this.phase !== 'open') this.over(at + 1, rows)
-    else $('aim').textContent = fell ? `내 최고 ${secs(fell.ms)}, 지금 ${rows.length}위 밖 (전에는 ${fell.rank}위)` : place ? `내 최고 ${secs(best)}, ${at >= 0 && this.heard ? '지금' : '지난번'} ${place}위${at >= 0 && this.heard && this.was && place > this.was ? ` (전에는 ${this.was}위)` : ''}` : '목적점 여섯 곳을 차례로 지나 정문에 골인!'
+    else $('aim').textContent = fell ? `내 최고 ${secs(fell.ms)}, 지금 ${rows.length}위 밖 (전에는 ${fell.rank}위)` : place ? `내 최고 ${secs(best)}, ${at >= 0 && this.heard ? '지금' : '지난번'} ${place}위${at >= 0 && this.heard && this.was && place > this.was ? ` (전에는 ${this.was}위)` : ''}` : '목적점 여섯 곳을 지나 정문에 골인! 2분쯤 걸리고, 화면을 떠나도 시계는 가요.'
     $('net').textContent = this.missed && !this.closed ? '지금 연결이 안 돼요. 이대로 달리면 순위에 안 올라갈 수 있어요.' : ''
     const waiting = unsent(); $('unsent').textContent = waiting ? `보내지 못한 기록 ${waiting}개가 이 폰에 있어요. 연결되면 저절로 보내요.` : ''
     const left = DEADLINE - Date.now() - this.skew, d = Math.floor(left / 864e5), h = Math.floor(left / 36e5) % 24, rest = left < 36e5 ? `${Math.max(1, Math.ceil(left / 6e4))}분` : `${d ? `${d}일 ` : ''}${h}시간`
