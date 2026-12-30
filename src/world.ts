@@ -47,7 +47,7 @@ export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) =
   scene.add(sun, sun.target)
 
   const manager = new THREE.LoadingManager(), governor = new Governor(renderer, hooks.even), loader = new THREE.TextureLoader(manager)
-  const pictures = new Pictures(loader), cache = new Map<string, THREE.Texture>()
+  const pictures = new Pictures(loader, quality.phone), cache = new Map<string, THREE.Texture>()
   const tex: Textures = (name, metres, color = true) => {
     const key = `${name}@${metres}`
     let t = cache.get(key)
@@ -134,5 +134,5 @@ export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) =
     sc.left = box.min.x; sc.right = box.max.x; sc.bottom = box.min.y; sc.top = box.max.y; sc.near = 1; sc.far = 1500
     sc.updateProjectionMatrix()
   }
-  return { renderer, scene, cam, governor, tex, piers: things.piers, extra, attend, ready, sharpen: (calm: () => boolean) => pictures.sharpen(['asphalt_c', 'tile_c', 'foliage', 'grass_c', 'sky'], calm) }
+  return { renderer, scene, cam, governor, tex, piers: things.piers, extra, attend, ready, sharpen: (calm: () => boolean) => pictures.sharpen(['asphalt_c', 'tile_c', 'foliage', 'grass_c', 'sky'], calm, renderer) }
 }

@@ -40,7 +40,7 @@ export const terrain = (tex: Textures, mask: THREE.Texture) => {
   mask.flipY = false
   const uniforms = {
     tMask: { value: mask }, tA: { value: tex('asphalt_c', 1) }, tG: { value: tex('grass_c', 1) }, tP: { value: tex('paver_c', 1) }, tF: { value: tex('forest_c', 1) },
-    nA: { value: tex('asphalt_n', 1, false) }, nG: { value: tex('grass_n', 1, false) }, nP: { value: tex('paver_n', 1, false) },
+    ...(quality.phone ? {} : { nA: { value: tex('asphalt_n', 1, false) }, nG: { value: tex('grass_n', 1, false) }, nP: { value: tex('paver_n', 1, false) } }),
   }
   // the ground fills half the screen, and on a phone looking up eleven pictures for every pixel of it cost a quarter of each frame: one layer without relief has to do there
   const twice = (pic: string, a: string, b: string, part: string) => (quality.phone ? `texture2D(${pic}, p / ${a}).rgb` : `mix(texture2D(${pic}, p / ${a}).rgb, texture2D(${pic}, p.yx / ${b}).rgb, ${part})`)
