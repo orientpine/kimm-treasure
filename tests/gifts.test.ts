@@ -51,7 +51,7 @@ test('each gift does what the page says', () => {
   const round = (f: Feel) => { const k = at(60, -4, 0.45, f.top); for (let n = 0; n < 40; n++) { Object.assign(k, { x: 60, z: -4 }); step(f, k, { ...GO, steer: 15 }) } return speedOf(k) }
   expect(round(forklift)).toBeGreaterThan(round(plain[6]) + 1)
 
-  const kicked = (f: Feel) => { const k = at(60, -4, 0.45, 22); k.drift = 1; k.slid = 0.3; step(f, k, GO); return k.kick }
+  const kicked = (f: Feel) => { const k = at(60, -4, 0.45, 22); k.drift = 1; k.slid = 0.4; k.held = 1; step(f, k, GO); return k.kick }
   expect(kicked(walker)).toBeGreaterThan(kicked(plain[7]) + 0.4)
 })
 
