@@ -49,6 +49,8 @@ export class Records {
   /** Who this browser races as, as far as the server has said so. */
   get owner() { return code.get() ? this.joined || nick.get() : '' }
   get code() { return code.get() }
+  /** Whether the board has come from the server on this visit. */
+  get known() { return this.heard }
   /** How many are on the board, and where I am, 0 for not at all. */
   get size() { return (this.boards[this.mode] ?? []).length }
   get place() { return (this.boards[this.mode] ?? []).findIndex(r => r.nick === this.owner) + 1 || (this.standing()?.rank ?? 0) }
@@ -162,7 +164,7 @@ export class Records {
     }
     const gap = () => Object.assign(document.createElement('li'), { className: 'gap', textContent: '⋯' })
     // the first three and those around me; the rest on request
-    const seen = this.whole || rows.length <= 7 ? rows.map((_, i) => i) : [...new Set([0, 1, 2, ...(at < 0 ? [3, 4] : [at - 1, at, at + 1])])].filter(i => i >= 0 && i < rows.length).sort((a, b) => a - b)
+    const seen = this.whole || rows.length <= 7 ? rows.map((_, i) => i) : [...new Set([0, 1, 2, ...(at < 0 ? [3, 4] : [at - 1, at, at + 1])])].filter(i => i >= 0 && i < rows.length).sort((a, b) => a - b).flatMap((i, n, all) => (n && i === all[n - 1] + 2 ? [i - 1, i] : [i]))
     $('board').replaceChildren(...(rows.length ? seen.flatMap((i, n) => [...(n && i > seen[n - 1] + 1 ? [gap()] : []), line(i + 1, rows[i].nick, rows[i].ms ?? 0, rows[i].kind)]) : [Object.assign(document.createElement('li'), { className: 'gap', textContent: this.heard ? '아직 기록이 없어요. 첫 1등을 노려 봐요!' : this.missed ? '순위를 아직 못 받았어요. 저절로 다시 받아 봐요.' : '순위를 받는 중이에요…' })]), ...(far ? [gap(), line(far.rank, me, far.ms)] : []))
     $('whole').hidden = rows.length <= 7; $('whole').textContent = this.whole ? '줄여서 보기' : `${rows.length}위까지 모두 보기`
     const place = at < 0 ? far?.rank ?? 0 : at + 1, best = at < 0 ? far?.ms ?? 0 : rows[at].ms ?? 0

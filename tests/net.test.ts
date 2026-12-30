@@ -213,6 +213,7 @@ test('of a long board the first three and those around me are shown, and my last
   await r.poll()
   expect(shown()).toEqual(['1', '2', '3', '4', '5'])
   expect(get('aim').textContent).toMatch(/지금 20위 밖 \(전에는 15위\)/)
+  expect([r.known, r.size, r.place]).toEqual([true, 20, 15])
   Reflect.deleteProperty(globalThis, 'document')
 })
 
