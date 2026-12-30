@@ -22,13 +22,13 @@ const computer = (f: Feel, ways: Ways, seed: number) => {
   }
   return i / 60
 }
-/** late: ticks until the thumb answers; shake: how much it trembles. */
+/** late: ticks until the thumb answers; shake: how much it trembles. In a slide it steers by what the camera shows, which is mostly the way of travel. */
 const thumb = (f: Feel, ways: Ways, seed: number, late: number, shake: number) => {
   const rnd = chance(seed * 7919 + 13), noise = () => rnd() + rnd() + rnd() + rnd() - 2, k = spawn(), seen: Input[] = []
   let i = 0, x = 0, y = 0, nx = 0, ny = 0, slow = 0
   for (; k.lap < STOPS.length && i < MOST; i++) {
     const p0 = pilot(ways, f, k), v = speedOf(k), px = k.x + (k.vx * late) / 60, pz = k.z + (k.vz * late) / 60, ahead = 5 + v * 0.62, to = along(ways.path(px, pz, k.lap, ahead + 6), ahead)
-    const dx = to[0] - px, dz = to[1] - pz, c = Math.cos(k.a), s = -Math.sin(k.a), l = Math.hypot(dx, dz) + 0.01, off = (c * dz - s * dx) / l, aim = c * dx + s * dz < 0 ? Math.sign(off || 1) : off
+    const dx = to[0] - px, dz = to[1] - pz, slide = k.drift && v > 3 ? 0.75 : 0, nx1 = Math.cos(k.a), nz1 = -Math.sin(k.a), mx = nx1 + (k.vx / (v + 0.01) - nx1) * slide, mz = nz1 + (k.vz / (v + 0.01) - nz1) * slide, c = mx / Math.hypot(mx, mz), s = mz / Math.hypot(mx, mz), l = Math.hypot(dx, dz) + 0.01, off = (c * dz - s * dx) / l, aim = c * dx + s * dz < 0 ? Math.sign(off || 1) : off
     seen.push({ ...p0, steer: p0.gas < 0 ? p0.steer : Math.max(-15, Math.min(15, ((2 * Math.max(6, v) * aim) / ahead / 1.6) * 15)) })
     const p = seen[Math.max(0, seen.length - 1 - late)], want = Math.max(-1, Math.min(1, (p.steer / 15) * 1.1))
     if (i % 5 === 0) { nx = nx * 0.6 + noise() * shake; ny = ny * 0.6 + noise() * shake }

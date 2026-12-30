@@ -17,7 +17,7 @@ import { Beat } from './beat'
 import { Controls } from './controls'
 import { LOOK } from './look'
 import { Chart } from './chart'
-import { sign, working } from './gifts'
+import { shine, sign, working } from './gifts'
 import { Motor } from './noise'
 import { Perf } from './perf'
 import { Shove } from './shove'
@@ -94,7 +94,7 @@ const plan = (stop = 0, w = ways) => { clearTimeout(planning); planning = window
 /** A fresh machine on the start line. */
 const setup = () => {
   mine?.remove(scene); ghost?.avatar.remove(scene); ghost = null
-  shove.reset(); shoved = glow = 0; feel = feelOf(kind); ways = waysOf(kind); if (document.documentElement.dataset.ready) plan(); $('gift').innerHTML = `${sign(kind)}<span>${MACHINES[kind].gift}</span>`
+  shove.reset(); shoved = 0; glow = -1; feel = feelOf(kind); ways = waysOf(kind); if (document.documentElement.dataset.ready) plan(); $('gift').innerHTML = `${sign(kind)}<span>${MACHINES[kind].gift}</span>`
   race = new Race(nick() || '나', kind); mine = new Avatar(race, scene)
   camA = race.k.a; camY = race.k.y; rear = 0; round = false
 }
@@ -271,7 +271,7 @@ const guide = (x: number, z: number) => {
     if (practice.beacon) { const [bx, bz] = practice.beacon; point(bx - x, bz - z); $('goal').textContent = heading = '빛 기둥'; $('far').textContent = `${Math.round(Math.hypot(bx - x, bz - z))}m` }
     return
   }
-  const next = race.k.lap, s = STOPS[Math.min(next, HOME)], to = ways.aim(x, z, next, 26), left = ways.next(x, z, next), sx = s.at[0] - x, sz = s.at[1] - z
+  const next = race.k.lap, s = STOPS[Math.min(next, HOME)], to = ways.aim(x, z, next, 26), sx = s.at[0] - x, sz = s.at[1] - z, road = ways.next(x, z, next), left = Number.isFinite(road) ? road : Math.hypot(sx, sz)
   rings.show(next)
   const apart = Math.abs(wrap(Math.atan2(to[0] - x, to[1] - z) - Math.atan2(sx, sz)))
   round = apart > (round ? 0.8 : 1.05)
@@ -321,14 +321,14 @@ const draw = (part: number, dt: number) => {
   }
   shove.update(dt)
   if (running) {
-    glow = waiting === 0 && working(race.kind, feel, k, input, shoved > 0) ? 0.45 : glow - dt; $('gift').classList.toggle('on', glow > 0)
+    glow = shine(glow, waiting === 0 && working(race.kind, feel, k, input, shoved > 0), dt); $('gift').classList.toggle('on', glow > 0)
     const c = $('charge'), full = k.charge >= 1
     c.className = full ? 'full' : k.drift && k.slid > 0 ? 'fed' : ''; (c.firstElementChild as HTMLElement).style.width = `${k.charge * 100}%`
     if (k.stock !== stocked) { stocked = k.stock; $('fire').classList.toggle('on', stocked > 0); for (const row of [$('stock'), $('fire').querySelector('em')!]) [...row.children].forEach((b, i) => b.classList.toggle('on', i < stocked)) }
     $('clock').textContent = clock(race.done || race.tick); if (k.lap !== lapped) { lapped = k.lap; $('lap').textContent = `${Math.min(STOPS.length, k.lap)} / ${STOPS.length} 곳` }
     guide(x, z)
     if (Math.round(v * 3.6) !== sped) { sped = Math.round(v * 3.6); $('speed').firstElementChild!.textContent = String(sped) }
-    if (ghost && !race.done) { const d = Math.round(ways.left(ghost.race.k.x, ghost.race.k.z, ghost.race.k.lap) - ways.left(k.x, k.z, k.lap)); $('gap').textContent = `${ghost.race.nick}보다\n${Math.abs(d)}m ${d < 0 ? '뒤' : '앞'}`; $('gap').classList.toggle('ahead', d >= 0) }
+    if (ghost && !race.done) { const d = Math.round(ways.left(ghost.race.k.x, ghost.race.k.z, ghost.race.k.lap) - ways.left(k.x, k.z, k.lap)); if (Number.isFinite(d)) $('gap').textContent = `${ghost.race.nick}보다\n${Math.abs(d)}m ${d < 0 ? '뒤' : '앞'}`; $('gap').classList.toggle('ahead', d >= 0) }
     if (++drawn % 3 === 0) chart.draw(race, ghost && ghost.race)
     motor?.run(Math.min(1.5, pace), k.drift !== 0, boosting || bursting, air)
     if (waiting === 0 && !over && !document.hidden) motor?.play(k.lap === HOME)
