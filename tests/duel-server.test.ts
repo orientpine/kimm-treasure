@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DUEL_PATH, type Hear } from '../shared/duel'
@@ -24,6 +24,9 @@ const line = (at: string, path: string, from: string, origin = `http://${at}`) =
 
 test('a room opens over a real line, on the page for friends only and from that page only', async () => {
   expect(await line(duel, `${DUEL_PATH}/duel`, '1.1.1.1').first).toMatchObject({ t: 'room', you: 0, list: [{ nick: '가온' }] })
+  const kept = readFileSync(join(box, 'kimm-duel-test/rooms.jsonl'), 'utf8')
+  expect(JSON.parse(kept.split('\n')[0])).toMatchObject({ room: 1, did: '만듦', phone: expect.any(String) })
+  for (const secret of ['1.1.1.1', '가온']) expect(kept).not.toContain(secret)
   expect(await line(duel, `${DUEL_PATH}/duel`, '1.1.1.2', 'https://evil.example').first).toBeNull()
   for (const [at, path] of [[other, '/kimm-kart-test/duel'], [other, '/kimm-kart/duel'], [duel, '/kimm-kart/duel']]) expect(await line(at, path, '1.1.1.3').first).toBeNull()
 })

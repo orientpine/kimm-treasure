@@ -22,7 +22,7 @@ type Send = (m: string | Uint8Array) => void
 export type Line = { send: Send; close: () => void; seat: Seat | null; left: number; filled: number
   /** What kind of phone and browser, for finding out where friends get stuck. */
   phone: string }
-/** Tells the journal what happened in a room, by a number of its own: neither its code nor anybody's name. */
+/** Writes down what happened in a room, by a number of its own: neither its code nor anybody's name. In a file of its own, so that it can be erased with everything else. */
 type Note = (room: number, did: string, more?: object) => void
 type Seat = Member & { key: string; line: Line | null; gone: number
   /** Its machine in the race, and what was pressed for ticks still to come. */

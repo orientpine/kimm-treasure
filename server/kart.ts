@@ -8,7 +8,7 @@ import { DUEL_PATH } from '../shared/duel'
 import type { ServerWebSocket } from 'bun'
 import { Game } from './game'
 import { Laps } from './laps'
-import { keepLoad } from './loads'
+import { keepLine, keepLoad } from './loads'
 import { Store } from './store'
 
 /** The machine race on its own: another process, another folder, nothing shared with the treasure game or its records. */
@@ -55,7 +55,7 @@ const kindOf = (ua: string) => `${/iPhone|iPad/.test(ua) ? '아이폰' : /Androi
 const held = new Map<string, number>()
 /** Only the page for friends keeps races going; the contest's server carries nothing of it. */
 const friends = async () => {
-  const { plan, warm } = await import('./layout'), duels = new Duels(plan, undefined, undefined, (room, did, more) => log('방', { room, did, ...more })), wrong = (e: unknown) => log('대전 오류', { error: String((e as Error)?.stack ?? e).slice(0, 900) })
+  const { plan, warm } = await import('./layout'), duels = new Duels(plan, undefined, undefined, (room, did, more) => { try { keepLine(join(DATA, 'rooms.jsonl'), { room, did, ...more }) } catch (e) { wrong(e) } }), wrong = (e: unknown) => log('대전 오류', { error: String((e as Error)?.stack ?? e).slice(0, 900) })
   setInterval(() => { try { duels.step(wrong) } catch (e) { wrong(e) } }, 1000 / 60).unref()
   const w = warm(), more = () => { if (!w.next().done) setTimeout(more, 60) }
   setTimeout(more, 500)
