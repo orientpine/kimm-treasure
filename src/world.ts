@@ -1,10 +1,10 @@
 import * as THREE from 'three'
-import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { campus, heightAt } from '../shared/campus'
 import { buildCampus } from './buildings'
 import { grassMask, paint, terrain, type Textures } from './ground'
 import { props } from './props'
 import { Governor, quality, settings } from './quality'
+import { SkyLoader } from './sky'
 import { Pictures } from './textures'
 import { cut } from './tiles'
 import { forest, lawn } from './trees'
@@ -12,7 +12,7 @@ import { forest, lawn } from './trees'
 export const SUN = new THREE.Vector3(-0.52, 0.72, 0.46).normalize()
 const SKY_TURN = 0.6013 - Math.atan2(SUN.z, SUN.x)
 /** How heavy the large files are, a usual small one counting as one, so that the bar moves with what has really arrived. */
-const WEIGHT: Record<string, number> = { 'tex/sky.hdr': 65, 'tex/ground.webp': 58, 'tex/small/foliage.webp': 29, 'tex/small/sky.webp': 9, 'robot.glb': 90 }
+const WEIGHT: Record<string, number> = { 'tex/sky.light': 40, 'tex/ground.webp': 58, 'tex/small/foliage.webp': 29, 'tex/small/sky.webp': 9, 'robot.glb': 90 }
 export type Hooks<T> = {
   /** 0 to 1 while the first pictures arrive. */
   progress: (part: number) => void
@@ -72,7 +72,7 @@ export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) =
   const foliage = pictures.get('foliage'), sky = pictures.get('sky')
   // the campus is built while its pictures are still on their way: on a slow line that is most of the wait
   let mask!: ReturnType<THREE.TextureLoader['load']>, hdr!: THREE.DataTexture
-  const arrived = Promise.all([new Promise((done, no) => { mask = loader.load('tex/ground.webp', done, undefined, no) }), new Promise((done, no) => { hdr = new HDRLoader(manager).load('tex/sky.hdr', done, undefined, no) }), hooks.extra(manager)]).catch(failed)
+  const arrived = Promise.all([new Promise((done, no) => { mask = loader.load('tex/ground.webp', done, undefined, no) }), new Promise((done, no) => { hdr = new SkyLoader(manager).load('tex/sky.light', done, undefined, no) }), hooks.extra(manager)]).catch(failed)
   arrived.catch(() => { /* waited for below, once everything stands */ })
   /** Lets the page breathe between two pieces of work, so that it never stands still for long. */
   const breath = () => new Promise(r => setTimeout(r))
