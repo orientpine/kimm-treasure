@@ -5,12 +5,12 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 type Acts = { open: () => void; enter: (code: string) => void; ready: (yes: boolean) => void; leave: () => void }
 const secs = (ms: number) => { const m = Math.floor(ms / 60_000); return `${m}:${((ms % 60_000) / 1000).toFixed(2).padStart(5, '0')}` }
 
+/** The number a friend goes by. It comes from the server, so every phone shows the same one until they leave. */
+export const seat = (id: number) => id + 1
+
 /** The part of the menu where friends gather: a code to hand on, who is here, and who is ready. */
 export class RoomPanel {
   private code = ''; private ready = false
-  private seats = new Map<number, number>()
-  /** The number of a friend, from coming in until leaving, whoever else comes and goes. */
-  seat(id: number) { return this.seats.get(id) ?? 0 }
   constructor(acts: Acts) {
     $('friends').onclick = () => { $('meet').hidden = !$('meet').hidden; $('roomwhy').textContent = ''; if (!$('meet').hidden) $('meet').scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }
     $('open').onclick = () => { this.busy(true); acts.open() }
@@ -37,9 +37,6 @@ export class RoomPanel {
   /** Shows a room as the server tells it. fresh: back from a race, with its result. */
   show(code: string, you: number, list: Member[], racing: boolean) {
     this.busy(false)
-    if (code !== this.code) this.seats.clear()
-    for (const id of this.seats.keys()) if (!list.some(p => p.id === id)) this.seats.delete(id)
-    for (const p of list) if (!this.seats.has(p.id)) this.seats.set(p.id, [1, 2, 3, 4].find(n => ![...this.seats.values()].includes(n)) ?? 0)
     this.code = code; this.ready = list.find(p => p.id === you)?.ready ?? false
     document.body.classList.add('inroom'); $('room').hidden = false; $('meet').hidden = true
     $('code4').textContent = code
@@ -47,7 +44,7 @@ export class RoomPanel {
     // four rows always, so that nothing moves under a thumb when somebody comes or goes
     const empty = Array.from({ length: Math.max(0, SEATS - list.length) }, () => Object.assign(document.createElement('li'), { className: 'empty', textContent: ran ? '빈자리' : '기다리는 중…' }))
     $('members').replaceChildren(...order.map(p => {
-      const li = document.createElement('li'), piece = (tag: string, textContent: string, className = '') => Object.assign(document.createElement(tag), { textContent, className }), who = piece('div', '', 'who'), under = piece('div', ''), n = this.seat(p.id)
+      const li = document.createElement('li'), piece = (tag: string, textContent: string, className = '') => Object.assign(document.createElement(tag), { textContent, className }), who = piece('div', '', 'who'), under = piece('div', ''), n = seat(p.id)
       if (p.id === you) li.className = 'me'
       // the name has a line to itself: ten letters fit the smallest phone
       under.append(...(p.id === you ? [piece('em', '나')] : []), piece('small', MACHINES[p.kind].name), piece('span', !p.here ? '연결 끊김' : p.ready ? '준비됨' : ran && p.raced && p.place ? secs(p.ms) : '고르는 중', p.ready ? 'on' : ''))
