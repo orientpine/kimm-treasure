@@ -298,7 +298,7 @@ const finish = () => {
   news.textContent = sending ? '기록을 보내는 중이에요…' : late ? '10분이 넘어서 순위에는 안 올라가요.' : records.closed ? '마감 뒤라 순위에는 안 올라가요.' : /닉네임|한글|이미|많아요/.test(barred) ? `${barred} 그래서 이 판은 순위에 안 올라가요.` : nick() ? '연결이 약했던 판이라 순위에는 안 올라가요.' : '이름이 없어서 이 폰에만 남았어요. 이름을 적으면 다음 판부터 순위에 올라가요.'
   $('send').hidden = true
   if (sending) setTimeout(() => { if (runs === of && /보내는 중/.test(news.textContent)) news.textContent = '아직 보내는 중이에요. 닫아도 기록은 이 폰에 남아요.' }, 5000)
-  if (ticket) records.finish(ticket, COURSE.id, writeRun({ kind: race.kind, tape }), msOf(t), o => { if (runs !== of) return; $('send').hidden = o !== ''; news.textContent = typeof o === 'string' ? o && andNow(o, '다시 달려 주세요.') || '이 폰에 보관했어요. 1월 4일 0시 9분까지 저절로 다시 보내요.' : o.held ? '늦게 도착해서 확인하고 있어요. 더 할 일은 없고, 1월 4일 오전에 정해져요.' : o.saved ? `${o.best ? '' : '내 최고 기록으로 '}지금 ${o.rank}위예요.${records.ahead ? ` 바로\u00a0위까지\u00a0${records.ahead}초!` : ''}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.' })
+  if (ticket) records.finish(ticket, COURSE.id, writeRun({ kind: race.kind, tape }), msOf(t), o => { if (runs !== of) return; $('send').hidden = o !== ''; news.textContent = typeof o === 'string' ? o && andNow(o, '다시 달려 주세요.') || '이 페이지를 열어 두면 저절로 다시 보내요. 1월 4일 0시 9분까지 도착해야 순위에 들어요.' : o.held ? '늦게 도착해서 확인하고 있어요. 더 할 일은 없고, 1월 4일 오전에 정해져요.' : o.saved ? `${o.best ? '' : '내 최고 기록으로 '}지금 ${o.rank}위예요.${records.ahead ? ` 바로\u00a0위까지\u00a0${records.ahead}초!` : ''}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.' })
   const show = () => {
     clearTimeout(soon); removeEventListener('touchstart', down); removeEventListener('touchend', tap); removeEventListener('click', tap); removeEventListener('keydown', tap)
     if (!over || runs !== of) return
@@ -553,7 +553,7 @@ $('skip').addEventListener('touchstart', e => { e.preventDefault(); skip() }, { 
 $('again').onclick = () => { if (go.disabled) return; relearn = true; void begin() }
 $('quit').addEventListener('touchstart', e => { e.preventDefault(); leave() }, { passive: false }); $('quit').onclick = leave
 // a shortcut of the browser is not meant for the machine
-window.addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey) e.stopImmediatePropagation() }, true)
+window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey || e.altKey) && !/^Arrow/.test(e.code)) e.stopImmediatePropagation() }, true)
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.repeat && running && !over) leave() })
 // the back button of the phone asks as well, instead of closing the page in the middle of a race
 addEventListener('popstate', () => { if (!running || over) return; leave(); if (running && !history.state?.race) history.pushState({ race: true }, '') })
