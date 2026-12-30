@@ -5,6 +5,9 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 type Acts = { open: () => void; enter: (code: string) => void; ready: (yes: boolean) => void; leave: () => void }
 const secs = (ms: number) => { const m = Math.floor(ms / 60_000); return `${m}:${((ms % 60_000) / 1000).toFixed(2).padStart(5, '0')}` }
 
+/** The number a friend goes by. It comes from the server, so every phone shows the same one until they leave. */
+export const seat = (id: number) => id + 1
+
 /** The part of the menu where friends gather: a code to hand on, who is here, and who is ready. */
 export class RoomPanel {
   private code = ''; private ready = false
@@ -41,12 +44,12 @@ export class RoomPanel {
     // four rows always, so that nothing moves under a thumb when somebody comes or goes
     const empty = Array.from({ length: Math.max(0, SEATS - list.length) }, () => Object.assign(document.createElement('li'), { className: 'empty', textContent: ran ? '빈자리' : '기다리는 중…' }))
     $('members').replaceChildren(...order.map(p => {
-      const li = document.createElement('li'), put = (tag: string, text: string, cls = '') => li.append(Object.assign(document.createElement(tag), { textContent: text, className: cls }))
+      const li = document.createElement('li'), piece = (tag: string, textContent: string, className = '') => Object.assign(document.createElement(tag), { textContent, className }), who = piece('div', '', 'who'), under = piece('div', ''), n = seat(p.id)
       if (p.id === you) li.className = 'me'
-      if (ran && p.raced) put('i', p.place ? `${p.place}등` : '못 들어옴', p.place === 1 ? 'first' : '')
-      put('u', String(list.indexOf(p) + 1), `seat s${list.indexOf(p) + 1}`); 
-      const who = Object.assign(document.createElement('div'), { className: 'who' }); who.append(Object.assign(document.createElement('b'), { textContent: p.nick }), ...(p.id === you ? [Object.assign(document.createElement('em'), { textContent: '나' })] : []), Object.assign(document.createElement('small'), { textContent: MACHINES[p.kind].name })); li.append(who)
-      put('span', !p.here ? '연결 끊김' : p.ready ? '준비됨' : ran && p.raced && p.place ? secs(p.ms) : '고르는 중', p.ready ? 'on' : '')
+      // the name has a line to itself: ten letters fit the smallest phone
+      under.append(...(p.id === you ? [piece('em', '나')] : []), piece('small', MACHINES[p.kind].name), piece('span', !p.here ? '연결 끊김' : p.ready ? '준비됨' : ran && p.raced && p.place ? secs(p.ms) : '고르는 중', p.ready ? 'on' : ''))
+      who.append(piece('b', p.nick), under); li.append(piece('u', String(n), `seat s${n}`), who)
+      if (ran && p.raced) li.append(piece('i', p.place ? `${p.place}등` : '못 들어옴', p.place === 1 ? 'first' : ''))
       return li
     }), ...empty)
     const here = list.filter(p => p.here), late = racing && !list.find(p => p.id === you)?.raced
