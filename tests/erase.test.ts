@@ -41,16 +41,18 @@ test('an erased player is gone from every file and answer while the server runs,
   expect(game.answer({ t: 'link', code: gone.code, token: second })).toMatchObject({ t: 'welcome', nick: '지울사람' })
   new Database(join(data, 'kart.sqlite')).exec(`VACUUM INTO '${join(data, 'deadline-1.sqlite')}'`)
   copyFileSync(join(data, 'deadline-1.sqlite'), join(aside, 'kart.sqlite')); copyFileSync(join(data, 'deadline-1.sqlite'), join(old, 'game.sqlite'))
+  // what is written down about rooms belongs to nobody in particular, and goes only with everything
+  writeFileSync(join(data, 'rooms.jsonl'), '{}\n')
   writeFileSync(join(data, 'deadline-2.sqlite.part'), 'SQLite format 3\0 지울사람 and nothing whole')
   expect(raw().includes('지울사람')).toBe(true)
 
   const shown = await erase('닉네임', '지울 사람')
   expect(shown.text).toContain('아직 아무것도 안 지웠어요')
-  expect(shown.text).toContain('deadline-2.sqlite.part')
+  expect(shown.text).toContain('쓰다 만 사본도 통째로 없애요: kimm-kart-test/data/deadline-2.sqlite.part\n')
   expect(store.winners().map(r => r.nick)).toContain('지울사람')
   expect(existsSync(join(data, 'deadline-2.sqlite.part'))).toBe(true)
   const done = await erase('닉네임', '지울 사람', '--진짜')
-  expect(existsSync(join(data, 'deadline-2.sqlite.part'))).toBe(false)
+  expect(['deadline-2.sqlite.part', 'rooms.jsonl'].map(f => existsSync(join(data, f)))).toEqual([false, true])
   expect([done.code, done.text.match(/지움: /g)?.length]).toEqual([0, 4])
 
   const pid = new Bun.CryptoHasher('sha256').update(gone.token).digest('hex')
@@ -97,8 +99,6 @@ test('an erased player is gone from every file and answer while the server runs,
   for (const word of ['맨나중', number('l'.repeat(24))]) expect(raw().includes(word)).toBe(false)
   // with nobody left to find, a copy cut off half way still goes
   writeFileSync(join(data, 'final-1.sqlite.part'), 'half'); writeFileSync(join(data, 'rooms.jsonl'), '{}\n')
-  // what is written down about rooms belongs to nobody in particular, and goes only with everything
-  expect((await erase('사람', '00000000')).text).not.toContain('rooms.jsonl')
   expect((await erase('전부')).text).toMatch(/final-1\.sqlite\.part.*rooms\.jsonl/)
   expect((await erase('전부', '--진짜')).code).toBe(0)
   for (const f of ['final-1.sqlite.part', 'rooms.jsonl']) expect(existsSync(join(data, f))).toBe(false)
