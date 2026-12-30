@@ -33,7 +33,7 @@ bun server/winners.ts 넣기 <판>   # 확인한 판을 순위에 넣기 (빼기
 bash deploy/kart-test.sh          # 시험판 설치·갱신
 bash deploy/open.sh --yes         # 공개 주소를 레이스로 바꾸기 (--update 고친 판, --undo 되돌리기)
 bun server/kart-winners.ts 1등     # 마감 뒤 1등부터 3등까지와 그 사람들의 판을 다시 달려 보기 (보기, 넣기, 빼기, 모두빼기 <닉네임>도 같음)
-bun server/erase.ts 닉네임 <닉네임>   # 그 사람을 모든 기록과 백업에서 진짜로 지우기. 먼저 보여 주기만 하고, 끝에 --진짜 를 붙이면 지움(되돌릴 수 없음)
+bun server/erase.ts 닉네임 <닉네임>   # 지금 그 이름을 쓰는 사람을 모든 기록과 백업에서 진짜로 지우기(이름을 바꿨어도 사람 번호로 찾음). 먼저 보여 주기만 하고, 끝에 --진짜 를 붙이면 지움(되돌릴 수 없음)
 bun server/erase.ts 전부              # 모든 사람을 지우기 (대회가 끝난 뒤 일괄 삭제)
 ```
 

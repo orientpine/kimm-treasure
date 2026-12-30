@@ -64,10 +64,33 @@ test('an erased player is gone from every file and answer while the server runs,
   // the others go on as before
   expect(game.answer({ t: 'join', nick: '남을사람', token: people[1].token, again: true })).toMatchObject({ t: 'welcome', nick: '남을사람', code: people[1].code })
 
-  expect((await erase('닉네임', '없는사람', '--진짜')).text).toContain('어디에도 없어요')
+  expect((await erase('닉네임', '없는사람', '--진짜')).text).toContain('쓰는 사람은 없어요')
+
+  // names move on after a copy was made: one player takes a new one, and the old one goes to somebody else
+  const rename = (token: string, nick: string) => expect(game.answer({ t: 'join', nick, token })).toMatchObject({ t: 'welcome', nick })
+  rename(people[1].token, '새이름')
+  const heir = game.answer({ t: 'join', nick: '남을사람', token: 'h'.repeat(24) }) as Extract<Answer, { t: 'welcome' }>, number = (token: string) => new Bun.CryptoHasher('sha256').update(token).digest('hex')
+  const wrong = await erase('닉네임', '남을사람')
+  expect(wrong.text).toContain('같은 이름을 쓴 다른 번호')
+  expect(wrong.text.split('지울 것')[1]).not.toContain(number(people[1].token).slice(0, 8))
+  expect((await erase('닉네임', '남을사람', '--진짜')).code).toBe(0)
+  // the heir is gone, whoever had the name before is not, neither here nor in the copies
+  expect([raw().includes(number(heir.token)), raw().includes(number(people[1].token)), raw().includes('남을사람')]).toEqual([false, true, true])
+  expect(store.winners().map(r => r.nick)).toContain('새이름')
+  // and is found in the copies as well, where they still go by the old name
+  const all = await erase('닉네임', '새이름', '--진짜')
+  expect([all.code, all.text.match(/지움: /g)?.length]).toEqual([0, 4])
+  for (const w of ['새이름', '남을사람', number(people[1].token), people[1].run]) expect(raw().includes(w)).toBe(false)
+  // by number, for someone who is only in a copy any more
+  expect((await erase('사람', '00000000', '--진짜')).code).toBe(1)
+  expect(raw().includes(number(people[2].token))).toBe(true)
+  expect((await erase('사람', number(people[2].token).slice(0, 8), '--진짜')).code).toBe(0)
+  expect(raw().includes(number(people[2].token))).toBe(false)
+
+  game.answer({ t: 'join', nick: '맨나중', token: 'l'.repeat(24) })
   expect((await erase('전부')).text).toContain('아직 아무것도 안 지웠어요')
   expect((await erase('전부', '--진짜')).code).toBe(0)
-  for (const word of ['남을사람', '또다른이', people[1].run]) expect(raw().includes(word)).toBe(false)
+  for (const word of ['맨나중', number('l'.repeat(24))]) expect(raw().includes(word)).toBe(false)
   now += 60_000
   expect((game.answer({ t: 'boards' }) as Extract<Answer, { t: 'boards' }>).boards[mode] ?? []).toEqual([])
   // whoever wants to can start afresh
