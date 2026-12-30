@@ -38,14 +38,14 @@ export class Avatar {
   private under: THREE.Mesh | null = null
   private tag: THREE.Sprite | null
 
-  constructor(readonly racer: Race, scene: THREE.Scene, private pale = false) {
+  constructor(readonly racer: Race, scene: THREE.Scene, private pale = false, named = pale) {
     this.machine = build(racer.kind, racer.kind % 4)
     if (pale) this.machine.root.traverse(o => { if (o instanceof THREE.Mesh) { o.material = mist; o.castShadow = false } })
     else this.machine.root.add(this.under = new THREE.Mesh(contact, darkness()))
     // the one shadow picture of the campus has nothing that moves in it; the dark patch underneath has to do
     if (settings.still) this.machine.root.traverse(o => { o.castShadow = false })
     this.was = { ...racer.k }
-    this.tag = pale ? label(racer.nick) : null
+    this.tag = named ? label(racer.nick) : null
     if (this.tag) scene.add(this.tag)
     scene.add(this.machine.root)
   }

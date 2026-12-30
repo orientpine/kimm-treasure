@@ -3,6 +3,9 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { join, relative } from 'node:path'
 import { DEADLINE, GRACE_MS } from '../shared/rules'
 import { Door, MAX_BYTES, type Asker } from './door'
+import { Duels, type Line } from './duels'
+import { plan, warm } from './layout'
+import type { ServerWebSocket } from 'bun'
 import { Game } from './game'
 import { Laps } from './laps'
 import { keepLoad } from './loads'
@@ -44,7 +47,16 @@ setInterval(() => { if (stall > 200) log('오래 멈춤', { rss_mb: mb(), longes
 for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => { log('서버가 꺼짐', { signal: s, rss_mb: mb() }); process.exit(0) })
 for (const s of ['uncaughtException', 'unhandledRejection'] as const) process.on(s, e => { log('서버 오류', { kind: s, error: String((e as Error)?.stack ?? e).slice(0, 900) }); process.exit(1) })
 
-const server = Bun.serve<Asker>({
+/** The tunnel lets about twenty connections of one address in at a time. Friends who race hold one each for as long as they are together, so some are left for everybody else's questions. */
+const PER_ADDRESS = 15
+type Friend = { from: string; line: Line | null; full: boolean }
+const duels = new Duels(plan), held = new Map<string, number>()
+const steps = setInterval(() => { try { duels.step() } catch (e) { log('대전 오류', { error: String((e as Error)?.stack ?? e).slice(0, 900) }) } }, 1000 / 60)
+steps.unref()
+{ const w = warm(), more = () => { if (!w.next().done) setTimeout(more, 60) }; setTimeout(more, 500) }
+const friend = (ws: ServerWebSocket<Asker | Friend>) => ('line' in ws.data ? (ws as ServerWebSocket<Friend>) : null), asker = (ws: ServerWebSocket<Asker | Friend>) => ws as ServerWebSocket<Asker>
+
+const server = Bun.serve<Asker | Friend>({
   ...(process.env.SOCKET ? { unix: process.env.SOCKET } : { hostname: '127.0.0.1', port: Number(process.env.PORT ?? 8841) }),
   fetch(req, srv) {
     const { pathname } = new URL(req.url), none = { 'X-Robots-Tag': 'noindex, nofollow' }
@@ -54,18 +66,44 @@ const server = Bun.serve<Asker>({
     // once the contest is open, links to the trial lead there, and a trial page still open on a phone gets no line
     if (base === TRIAL && CONTEST) return new Response(null, { status: 302, headers: { ...none, Location: PAGE } })
     if (pathname === TRIAL) return new Response(null, { status: 302, headers: { ...none, Location: `${TRIAL}/` } })
-    if (pathname === `${base}/ws`) {
+    if (pathname === `${base}/ws` || pathname === `${base}/duel`) {
       if (!ORIGINS.test(req.headers.get('origin') ?? '')) return new Response('origin', { status: 403, headers: none })
       const from = req.headers.get('x-forwarded-for') ?? 'local'
       if (!door.allow(from)) return new Response('busy', { status: 503, headers: none })
-      return srv.upgrade(req, { data: { from, asked: 0 } }) ? undefined : new Response('upgrade', { status: 400, headers: none })
+      return srv.upgrade(req, { data: pathname.endsWith('/duel') ? { from, line: null, full: false } : { from, asked: 0 } }) ? undefined : new Response('upgrade', { status: 400, headers: none })
     }
     const page = base === TRIAL ? pages.get(pathname.slice(TRIAL.length)) : undefined
     if (!page) return new Response('not found', { status: 404, headers: none })
     const zip = page.packed && /\bgzip\b/.test(req.headers.get('accept-encoding') ?? '')
     return new Response(zip ? page.packed : page.body, { headers: { ...none, 'Content-Type': page.type, 'Cache-Control': page.keep ? 'public, max-age=3600' : 'no-cache', ...(page.packed ? { Vary: 'Accept-Encoding' } : {}), ...(zip ? { 'Content-Encoding': 'gzip' } : {}) } })
   },
-  websocket: { maxPayloadLength: MAX_BYTES, perMessageDeflate: true, idleTimeout: 20, open: ws => door.open(ws), message: (ws, raw) => door.message(ws, raw), close: ws => door.close(ws) },
+  websocket: {
+    maxPayloadLength: MAX_BYTES, perMessageDeflate: true, idleTimeout: 20,
+    open: any => {
+      const ws = friend(any)
+      if (!ws) return door.open(asker(any))
+      const { from } = ws.data, n = (held.get(from) ?? 0) + 1
+      held.set(from, n)
+      if (n > PER_ADDRESS && from !== 'local') { ws.data.full = true; ws.send(JSON.stringify({ t: 'no', why: '이 와이파이에서는 대전 자리가 찼어요. LTE로 바꾸면 들어올 수 있어요.' })); return ws.close(4001, 'full') }
+      // a phone that hears too slowly gets fewer pictures of the race, not all of them late
+      ws.data.line = duels.line(m => { if (typeof m === 'string' || ws.getBufferedAmount() < 6000) ws.send(m) }, () => ws.close(1000, 'moved'))
+    },
+    message: (any, raw) => {
+      const ws = friend(any)
+      if (!ws) return door.message(asker(any), raw)
+      let fine = false
+      // one strange word must not cost everyone else their race
+      try { fine = !!ws.data.line && duels.message(ws.data.line, typeof raw === 'string' ? raw : new Uint8Array(raw)) } catch (e) { log('대전 말을 다루다 오류', { error: String((e as Error)?.stack ?? e).slice(0, 600) }) }
+      if (!fine && !ws.data.full) ws.close(1008, 'no')
+    },
+    close: any => {
+      const ws = friend(any)
+      if (!ws) return door.close(asker(any))
+      const n = (held.get(ws.data.from) ?? 1) - 1
+      if (n > 0) held.set(ws.data.from, n); else held.delete(ws.data.from)
+      if (ws.data.line) duels.leave(ws.data.line)
+    },
+  },
 })
 log('서버가 켜짐', { rss_mb: mb() })
 console.log(`kart on ${process.env.SOCKET || `127.0.0.1:${server.port}`}${TRIAL}/ with ${pages.size} files`)

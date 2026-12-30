@@ -1,5 +1,5 @@
 import { campus, type Pt } from '../../shared/campus'
-import { STOPS } from '../../shared/course'
+import { STOPS, type Stop } from '../../shared/course'
 import type { Race } from '../../shared/race'
 import { MARK } from './stops'
 
@@ -17,12 +17,12 @@ export class Chart {
     for (const p of campus.parks) { shape(p.poly); g.closePath(); g.fillStyle = 'rgba(238,242,246,.7)'; g.fill() }
     for (const b of campus.buildings) { shape(b.poly); g.closePath(); g.fillStyle = '#8fa6c8'; g.fill() }
   }
-  draw(race: Race, ghost: Race | null) {
-    const g = this.g, s = STOPS[race.k.lap]
+  draw(race: Race, others: readonly Race[], stops: readonly Stop[] = STOPS) {
+    const g = this.g, s = stops[race.k.lap]
     g.clearRect(0, 0, S, S); g.drawImage(this.land, 0, 0)
-    STOPS.forEach((o, i) => { if (i <= race.k.lap) return; const [x, y] = this.at(o.at); g.beginPath(); g.arc(x, y, 5, 0, 7); g.globalAlpha = 0.6; g.fillStyle = MARK; g.fill(); g.globalAlpha = 1 })
+    stops.forEach((o, i) => { if (i <= race.k.lap) return; const [x, y] = this.at(o.at); g.beginPath(); g.arc(x, y, 5, 0, 7); g.globalAlpha = 0.6; g.fillStyle = MARK; g.fill(); g.globalAlpha = 1 })
     if (s) { const [x, y] = this.at(s.at); g.beginPath(); g.arc(x, y, 11 + (race.tick % 60) / 10, 0, 7); g.fillStyle = MARK; g.fill(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke() }
-    if (ghost) { const [x, y] = this.at([ghost.k.x, ghost.k.z]); g.beginPath(); g.arc(x, y, 7, 0, 7); g.fillStyle = '#7fb8ff'; g.fill() }
+    for (const ghost of others) { const [x, y] = this.at([ghost.k.x, ghost.k.z]); g.beginPath(); g.arc(x, y, 7, 0, 7); g.fillStyle = '#7fb8ff'; g.fill() }
     const [x, y] = this.at([race.k.x, race.k.z])
     g.save(); g.translate(x, y); g.rotate(-race.k.a); g.beginPath(); g.moveTo(15, 0); g.lineTo(-10, 10); g.lineTo(-5, 0); g.lineTo(-10, -10); g.closePath(); g.fillStyle = '#ffd21f'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#14213a'; g.stroke(); g.restore()
   }

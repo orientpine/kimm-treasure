@@ -21,6 +21,8 @@ export class Shove {
     })
     return any
   }
+  /** Cars that are not there in this race. */
+  away(ids: Iterable<number>) { for (const id of ids) if (!this.moved.has(id) && this.parts.has(id)) { this.moved.set(id, { x: 0, z: 0, spin: 0, t: 1 }); for (const p of this.parts.get(id)!) { p.mesh.setMatrixAt(p.at, new THREE.Matrix4().makeScale(0, 0, 0)); p.mesh.instanceMatrix.needsUpdate = true } } }
   update(dt: number) {
     for (const [id, m] of this.moved) {
       if (m.t >= 1) continue

@@ -1,7 +1,7 @@
 import { Arena, type Rider } from './arena'
 import { trackOf, unpackState, type Plan } from './duel'
 import type { Pt } from './campus'
-import { IDLE, wrap, type Input } from './kart'
+import { IDLE, wrap, type Input, type Kart } from './kart'
 
 /** Seconds in which a difference to what the server says melts away, and the metres beyond which it is not worth hiding. */
 const MELT = 0.12, FAR = 9
@@ -19,10 +19,12 @@ export class Mirror {
   private off = new Map<number, { x: number; z: number; a: number }>()
   /** Tick of the last word from the server, and how far this machine had to be moved for it, in metres. */
   heard = 0; moved = 0
+  /** How everybody stood one tick ago, for drawing between two ticks. */
+  readonly before = new Map<number, Kart>()
 
   constructor(plan: Plan, riders: { id: number; kind: number; slot: Pt }[], readonly me: number) {
     this.arena = new Arena(trackOf(plan), plan.blocks)
-    for (const r of riders) { this.arena.add(r.id, r.kind, r.slot); this.off.set(r.id, { x: 0, z: 0, a: 0 }) }
+    for (const r of riders) { this.before.set(r.id, { ...this.arena.add(r.id, r.kind, r.slot).k }); this.off.set(r.id, { x: 0, z: 0, a: 0 }) }
     this.mine = this.arena.riders.find(r => r.id === me)!
   }
   get tick() { return this.arena.tick }
@@ -35,6 +37,7 @@ export class Mirror {
   }
   private drive() {
     const t = this.arena.tick + 1
+    for (const r of this.arena.riders) this.before.set(r.id, { ...r.k })
     for (const r of this.arena.riders) r.input = r === this.mine ? (this.pressed.get(t) ?? IDLE) : (this.held.get(r.id) ?? IDLE)
     return this.arena.step()
   }
