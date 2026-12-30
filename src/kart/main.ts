@@ -427,7 +427,7 @@ const draw = (part: number, dt: number) => {
   if (running) {
     glow = shine(glow, waiting === 0 && working(race.kind, feel, k, input, shoved > 0), dt); $('gift').classList.toggle('on', glow > 0)
     const c = $('charge'), full = k.charge >= 1
-    c.className = full ? 'full' : k.drift && k.slid > 0 ? 'fed' : ''; (c.firstElementChild as HTMLElement).style.width = `${k.charge * 100}%`
+    c.className = full ? 'full' : k.drift && k.slid > 0 ? 'fed' : ''; (c.firstElementChild as HTMLElement).style.transform = `scaleX(${Math.min(1, k.charge)})`
     $('fire').classList.toggle('using', boosting)
     if (stocked === 0 && k.stock > 0 && !practice && !saved('fired', '')) { save('fired', '1'); say('게이지가 찼어요. 부스터를 써 봐요', 2200) }
     if (k.stock !== stocked) { stocked = k.stock; $('fire').classList.toggle('on', stocked > 0); for (const row of [$('stock'), $('fire').querySelector('em')!]) [...row.children].forEach((b, i) => b.classList.toggle('on', i < stocked)) }
