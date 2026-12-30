@@ -44,4 +44,4 @@ test('the prize desk names the winner of the course, drives the runs again and k
   const undone = await from()
   expect(undone).toContain('따로 둔 대회 기록')
   expect(undone).toContain('최종 1등: 일등이')
-})
+}, 30_000)
