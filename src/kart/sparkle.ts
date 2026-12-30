@@ -59,6 +59,7 @@ export class Marks {
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setIndex(idx)
     this.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x08080a, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -10 }))
     this.mesh.frustumCulled = false
+    this.mesh.visible = false
   }
   /** x, y, z of the tyre and the unit vector across it; call every frame while it slides, stop to lift the pen. */
   draw(key: string, x: number, y: number, z: number, ax: number, az: number) {
@@ -69,6 +70,7 @@ export class Marks {
       const { pos } = this, o = (this.n++ % MARKS) * 12, at = this.mesh.geometry.attributes.position as THREE.BufferAttribute
       pos.set(p, o); pos[o + 6] = x1; pos[o + 7] = up; pos[o + 8] = z1; pos[o + 9] = x0; pos[o + 10] = up; pos[o + 11] = z0
       at.addUpdateRange(o, 12); at.needsUpdate = true
+      this.mesh.visible = true
     }
     now[0] = x0; now[1] = up; now[2] = z0; now[3] = x1; now[4] = up; now[5] = z1
     this.last.set(key, now)

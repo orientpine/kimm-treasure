@@ -16,8 +16,7 @@ const WEIGHT: Record<string, number> = { 'tex/sky.light': 40, 'tex/ground.webp':
 export type Hooks<T> = {
   /** 0 to 1 while the first pictures arrive. */
   progress: (part: number) => void
-  /** Shows the player why the game cannot start and offers another try. */
-  /** drawable: another try may help; otherwise only another browser can. */
+  /** Shows the player why the game cannot start. drawable: another try may help; otherwise only another browser can. */
   failed: (why: string, drawable: boolean) => void
   /** For a page where everything that moves brings its own dark patch and which can leave out every second picture: shadows are then taken once on a phone, and the pace aims for an even 60 or 30. */
   even?: boolean
@@ -97,6 +96,9 @@ export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) =
   fixed.add(buildCampus(tex, hdr, SKY_TURN), things.group)
   await breath()
   const tiles = cut(fixed)
+  // nothing in there ever moves, so its hundreds of places need not be worked out again for every picture
+  fixed.updateMatrixWorld(true)
+  fixed.updateMatrixWorld = () => { /* stays */ }
   scene.add(fixed, trees.group, grass.mesh)
   built = true
   const extra = (await arrived)[2] as T

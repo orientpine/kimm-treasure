@@ -5,6 +5,9 @@ import { RULES } from '../shared/tape'
 const heard: Ask[] = []
 /** What the server knows of the ranking; null while it cannot say. */
 let ranking: { nick: string; ms: number }[] | null = null
+/** Tickets given out with a name or a code, and whose they are: like the real server, a run is taken only from the one its ticket belongs to. */
+let issue: string[] = []
+const owner = new Map<string, string>()
 let deaf = 0, slow = 0, release = () => {}
 const held = new Promise<void>(done => { release = done })
 const server = Bun.serve({
@@ -18,11 +21,12 @@ const server = Bun.serve({
       if (m.t === 'join' || m.t === 'link') {
         const linked = m.t === 'link'
         if (!linked) await held
-        ws.send(JSON.stringify({ t: 'welcome', nick: linked ? '이어온이' : '먼저온이', token: '', code: linked ? '' : 'OLDOLDOL', best: {}, next: [], map: RULES, waiting: 0, boards: {}, phase: 'open', now: Date.now() }))
+        ws.send(JSON.stringify({ t: 'welcome', nick: linked ? '이어온이' : '먼저온이', token: '', code: linked ? '' : 'OLDOLDOL', best: {}, next: issue.splice(0, 1).map(run => { owner.set(run, m.token ?? ''); return { t: 'ticket', run, mode: 'campus', hidden: [] } }), map: RULES, waiting: 0, boards: {}, phase: 'open', now: Date.now() }))
         return ws.close()
       }
+      if (m.t === 'start' && issue.length) { const run = issue.shift()!; owner.set(run, m.token); ws.send(JSON.stringify({ t: 'ticket', run, mode: 'campus', hidden: [] })); return ws.close() }
       if (m.t === 'boards' && ranking) { ws.send(JSON.stringify({ t: 'boards', map: RULES, waiting: 0, boards: { campus: ranking }, phase: 'open', now: Date.now() })); return ws.close() }
-      ws.send(JSON.stringify(m.t === 'finish' ? { t: 'result', run: m.run } : { t: 'ok' }))
+      ws.send(JSON.stringify(m.t === 'finish' ? owner.has(m.run) && owner.get(m.run) !== m.token ? { t: 'nope', why: '시작 기록이 없는 판이에요.' } : { t: 'result', run: m.run, map: RULES, waiting: 0, boards: {}, phase: 'open', now: Date.now(), next: [], ms: 90_000, rank: 1, best: 90_000, saved: true, held: false } : { t: 'ok' }))
       ws.close()
     },
   },
@@ -148,5 +152,25 @@ test('a ranking nobody has sent yet is not called empty, and the way to the next
   ranking = [ranking[1], ranking[0]]
   await r.poll()
   expect(r.ahead).toBe('')
+  Reflect.deleteProperty(globalThis, 'document')
+})
+
+test('a run is taken whichever tab it was driven in, also when another tab has gone on as someone else before the start', async () => {
+  const el = (): object => ({ append() {}, replaceChildren() {}, querySelector: el, hidden: false, textContent: '' })
+  Object.assign(globalThis, { document: { getElementById: el, createElement: el } })
+  release(); net.slot('unsent').set('[]'); net.token.set('A'.repeat(24))
+  const { Records } = await import('../src/kart/records')
+  issue = ['of-the-first', 'of-the-second', 'again-of-the-first']
+  const here = new Records('campus', () => {}), there = new Records('campus', () => {}), told: unknown[] = []
+  expect(await here.join('먼저온이')).toBe('')
+  expect(await there.link('SOMEONEE')).toBe('')
+  const drive = (tab: InstanceType<typeof Records>, name: string) => new Promise<void>(done => { const run = tab.start(name, 'campus', performance.now())!; tab.finish(run, 'campus', '1,0,0;', 90_000, o => { told.push([run, typeof o === 'string' ? o : o.saved]); done() }) })
+  await drive(here, '먼저온이')
+  await drive(there, '이어온이')
+  expect(told).toEqual([['of-the-first', true], ['of-the-second', true]])
+  // the next run in the first tab is still the first player's
+  await drive(here, '먼저온이')
+  expect([told.at(-1), owner.get('again-of-the-first')]).toEqual([['again-of-the-first', true], 'A'.repeat(24)])
+  expect(net.unsent()).toBe(0)
   Reflect.deleteProperty(globalThis, 'document')
 })

@@ -33,7 +33,7 @@ export class Room {
   /** Tells everybody how things stand. The list is short, so it always goes out whole and no word can be missed. */
   tell() {
     const list: Member[] = this.seats.map(({ id, nick, kind, ready, raced, place, ms, line }) => ({ id, nick, kind, ready, here: !!line, raced, place, ms }))
-    for (const s of this.seats) s.line?.send(JSON.stringify({ t: 'room', code: this.code, you: s.id, key: s.key, go: this.go, list } satisfies Hear))
+    for (const s of this.seats) s.line?.send(JSON.stringify({ t: 'room', code: this.code, you: s.id, key: s.key, go: this.go, ends: this.go && this.firstHome ? this.firstHome + REST_MS : 0, list } satisfies Hear))
   }
   /** The course and who stands where, to one phone or to all. */
   show(to?: Line) {

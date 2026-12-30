@@ -15,7 +15,8 @@ export const packSky = (rgbe: Uint8Array, w: number, h: number) => {
 }
 export const unpackSky = (file: ArrayBuffer) => {
   const v = new DataView(file), w = v.getUint16(0), h = v.getUint16(2), planes = new Uint8Array(file, 4).slice(), n = w * h, rgbe = new Uint8Array(n * 4)
-  walk(w, h, i => planes[i], (i, guessed) => { planes[i] += guessed })
+  // written out, not through walk: half a million values while the page opens
+  for (let i = 0, p = 0; p < 4; p++) for (let y = 0; y < h; y++) for (let x = 0, left = 0, corner = 0; x < w; x++, i++) { const up = y ? planes[i - w] : 0; planes[i] += guess(left, up, corner); left = planes[i]; corner = up }
   for (let i = 0; i < n; i++) { const g = planes[i + n]; rgbe[i * 4] = planes[i] + g; rgbe[i * 4 + 1] = g; rgbe[i * 4 + 2] = planes[i + n * 2] + g; rgbe[i * 4 + 3] = planes[i + n * 3] }
   return { w, h, rgbe }
 }

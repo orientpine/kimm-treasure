@@ -34,7 +34,7 @@ export class Shove {
       const side = ux * (pz - z) - uz * (px - x) >= 0 ? 1 : -1, far = 2.4 + Math.min(3, v * 0.12), on = 1.4 + v * 0.25
       let dx = 0, dz = 0
       for (const part of [1, 0.7, 0.4]) { const tx = (-uz * side * far + ux * on) * part, tz = (ux * side * far + uz * on) * part; if (clear(px + tx, pz + tz)) { dx = tx; dz = tz; break } }
-      const m: Moved = { id, x: ox, z: oz, a: was?.a ?? 0, dx, dz, spin: side * -1.3, rolls: v > 12 ? 1 : 0, high: 0.5 + v * 0.045, t: 0, side, fresh: true, hx: (px + x) / 2, hz: (pz + z) / 2, vx, vz }
+      const m: Moved = { id, x: ox, z: oz, a: was?.a ?? 0, dx, dz, spin: side * -1.3, rolls: v > 12 && (dx || dz) ? 1 : 0, high: 0.5 + v * 0.045, t: 0, side, fresh: true, hx: (px + x) / 2, hz: (pz + z) / 2, vx, vz }
       this.moved.set(id, m); this.flying.push(m)
       any = true
     }

@@ -1,15 +1,13 @@
 import { DEADLINE, GRACE_MS } from '../shared/rules'
 import type { Store } from './store'
 
-/** Places that win something. */
-const PRIZES = 3
 type Made = { mode: string; ms: number; score: number }
 /** What the person handing out the prize types: look at the top, look at one run, let it in or throw it out, ask who a code belongs to. */
-export const desk = (store: Store, me: string, look: (run: string) => void, made: (h: Made) => string) => {
+export const desk = (store: Store, me: string, look: (run: string) => void, made: (h: Made) => string, prizes: number) => {
   const [word, run, ...rest] = process.argv.slice(2), clock = (ms: number) => new Date(ms).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour12: false })
   if (word === '보기' && run) return look(run)
   if (word === '1등') {
-    const tops = store.winners().slice(0, PRIZES), waiting = store.held().length, now = Date.now(), end = Number(process.env.DEADLINE_MS ?? DEADLINE) + GRACE_MS
+    const tops = store.winners().slice(0, prizes), waiting = store.held().length, now = Date.now(), end = Number(process.env.DEADLINE_MS ?? DEADLINE) + GRACE_MS
     if (now < end) console.log('아직 확정 전이에요. 1월 4일 0시 9분 뒤에 다시 돌려 주세요.')
     if (waiting) console.log(`확인할 판이 ${waiting}개 남아 있어 순위가 바뀔 수 있어요. ${me} 로 보고 넣기나 빼기를 먼저 해 주세요.`)
     if (!tops.length) console.log('기록이 없어요.')

@@ -12,7 +12,7 @@ import { keepLoad } from './loads'
 import { Store } from './store'
 
 /** The machine race on its own: another process, another folder, nothing shared with the treasure game or its records. */
-const TRIAL = '/kimm-kart-test'
+const TRIAL = process.env.TRIAL ?? '/kimm-kart-test'
 /** Where the public page asks. It answers questions but hands out no pages: the only one here is the trial build. */
 const REAL = '/kimm-kart', PAGE = 'https://orientpine.github.io/kimm-treasure/'
 const DIST = process.env.DIST_DIR ?? join(import.meta.dir, '../dist-kart')

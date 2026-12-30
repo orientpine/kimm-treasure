@@ -3,9 +3,12 @@ import { MAX_AGO_MS, MAX_TRACE, type Answer, type Ask, type Result } from '../sh
 const REMOTE = 'https://ori0a83.taila51692.ts.net/kimm-treasure'
 /** Two games share this file; each has its own server path and its own drawer in the phone. Only the race is built with a home. */
 const KART = typeof __HOME__ === 'string'
-export const base = KART ? __HOME__ || `${location.origin}/kimm-kart-test` : location.hostname.endsWith('github.io') ? REMOTE : `${location.origin}/kimm-treasure`
+/** Which trial this page is, by its path. */
+const TRY = (typeof location === 'undefined' ? '' : location.pathname.split('/')[1]) || 'kimm-kart-test'
+export const base = KART ? __HOME__ || `${location.origin}/${TRY}` : location.hostname.endsWith('github.io') ? REMOTE : `${location.origin}/kimm-treasure`
 
-const KEY = KART ? 'kimm-kart' : 'kimm-treasure'
+/** Trial pages live side by side on one address and so share the phone's storage: each but the first has a drawer of its own, or a run waiting to be sent would go to the wrong server and be lost. */
+const KEY = !KART ? 'kimm-treasure' : __HOME__ || TRY === 'kimm-kart-test' ? 'kimm-kart' : TRY
 
 /** What the phone's storage would not take, because it is full or blocked, lives here until the page closes. */
 const memory = new Map<string, string>()

@@ -32,9 +32,9 @@ export type Say =
   | { t: 'set'; nick: string; kind: number; ready: boolean }
   | { t: 'ping'; at: number }
   | { t: 'bye' }
-/** From the server. go is on its own clock, in ms, and 0 while nobody races. plan comes once, with the word to go, and again to whoever returns. */
+/** From the server. go is on its own clock, in ms, and 0 while nobody races; ends is when the last ones have to be home, and 0 until the first one is. plan comes once, with the word to go, and again to whoever returns. */
 export type Hear =
-  | { t: 'room'; code: string; you: number; key: string; go: number; list: Member[] }
+  | { t: 'room'; code: string; you: number; key: string; go: number; ends: number; list: Member[] }
   | { t: 'plan'; go: number; plan: Plan; riders: { id: number; kind: number; slot: Pt }[] }
   | { t: 'gone'; cars: number[] }
   | { t: 'end' }
