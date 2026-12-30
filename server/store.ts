@@ -56,6 +56,8 @@ export class Store {
   /** The player a device belongs to: the one it made, or the one it was linked to by code. */
   who(token: string) { const h = hash(token); return this.db.query<{ pid: string }, [string, string]>('SELECT pid FROM devices WHERE hash=? UNION ALL SELECT pid FROM players WHERE pid=? LIMIT 1').get(h, h)?.pid ?? null }
 
+  nickOf(token: string) { return this.db.query<{ nick: string }, [string]>('SELECT nick FROM players WHERE pid=?').get(this.who(token) ?? '')?.nick ?? null }
+
   /** Lets another browser go on as the player who has this prize code. Null when nobody has it. */
   link(code: string, token: string) {
     const p = this.db.query<{ pid: string; nick: string }, [string]>('SELECT pid, nick FROM players WHERE code_hash=?').get(hash(code.replace(/\s/g, '').toUpperCase()))

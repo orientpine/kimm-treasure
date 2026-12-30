@@ -145,6 +145,9 @@ test('another browser with the prize code goes on as the same player, and only t
   // one row, not two, and the first phone still belongs to it
   expect(game.standing().boards.campus).toEqual([expect.objectContaining({ nick: '두집살림', ms: msOf(quick.campus.ticks) })])
   expect(game.answer({ t: 'join', nick: '두집살림', token: phone.token })).toMatchObject({ code: phone.code })
+  // renamed on one of them, the other takes the new name over instead of putting the old one back
+  expect(game.answer({ t: 'join', nick: '한집살림', token: fresh })).toMatchObject({ nick: '한집살림' })
+  expect(game.answer({ t: 'join', nick: '두집살림', token: phone.token, again: true })).toMatchObject({ nick: '한집살림' })
 })
 
 test('a run thrown out by mistake comes back with its tape', () => {

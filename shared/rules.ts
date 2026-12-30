@@ -75,7 +75,7 @@ export type Standing = { map: string; waiting: number; boards: Boards; phase: Ph
  * Tickets are handed out ahead of time, so starting a run needs no connection and finishing it needs one.
  */
 export type Ask =
-  | { t: 'join'; nick: string; token?: string }
+  | { t: 'join'; nick: string; token?: string; again?: boolean }
   | { t: 'link'; code: string; token: string }
   | { t: 'boards' }
   | { t: 'start'; token: string; mode: Mode }

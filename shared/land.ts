@@ -23,7 +23,8 @@ const post = (x: number, z: number, r: number) => { const [i0, i1] = span(x, x, 
 for (const b of [...campus.buildings, ...campus.neighbours]) b.poly.forEach((a, i) => wall(a, b.poly[(i + 1) % b.poly.length]))
 for (const [s0, s1, t0, t1] of Object.values(campus.yard.parts)) { const c = [yardAt(s0, t0), yardAt(s1, t0), yardAt(s1, t1), yardAt(s0, t1)]; c.forEach((a, i) => wall(a, c[(i + 1) % 4])) }
 for (const [x, z, kind, size] of campus.trees) post(x, z, (kind === 1 ? 0.3 : 0.24) * size)
-for (const [x, z] of posts()) post(x, z, 0.5)
+// rounded, because the angles behind them may differ in the last digit from browser to browser
+for (const [x, z] of posts()) post(Math.round(x * 1000) / 1000, Math.round(z * 1000) / 1000, 0.5)
 // a parked car is three circles in a row
 for (const [x, z, a] of campus.cars) { const c = Math.round(Math.sin(a) * 1000) / 1000, s = Math.round(Math.cos(a) * 1000) / 1000; for (const o of [-1.35, 0, 1.35]) post(x - c * o, z - s * o, 0.95) }
 // the fence is drawn all round except near the gate and where roads leave

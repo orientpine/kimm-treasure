@@ -54,19 +54,21 @@ export const signalStart = async (run: string, startedAt: number) => {
 }
 
 /** worth says which of two runs of one mode is better: only a player's best counts, so a beaten one can be let go. */
-type Kept = { run: string; trace: string; mode: string; worth: number }
+type Kept = { run: string; trace: string; mode: string; worth: number
+  /** Who drove it: this browser may have gone on as someone else since. */
+  token?: string }
 const KEEP = 12
 const kept = slot('unsent')
 const readKept = (): Kept[] => JSON.parse(kept.get() || '[]')
 
 /** Finished runs stay on the phone until the server has answered for them; one that gets no answer never holds up the rest. */
 export const keep = (k: Kept) => {
-  const all = [...readKept(), k], beaten = all.length > KEEP ? all.find(a => all.some(b => b !== a && b.mode === a.mode && b.worth >= a.worth)) : undefined
+  const all = [...readKept(), { ...k, token: token.get() }], beaten = all.length > KEEP ? all.find(a => all.some(b => b !== a && b.mode === a.mode && b.token === a.token && b.worth >= a.worth)) : undefined
   kept.set(JSON.stringify(all.filter(a => a !== beaten)))
 }
 let sending = false, again = false
 /** True when some run got no answer. A call during another one makes that one go round again. */
-export const sendKept = async (onResult: (r: Result) => void, onRefused: (run: string, why: string) => void, patience = 20_000) => {
+export const sendKept = async (onResult: (r: Result, mine: boolean) => void, onRefused: (run: string, why: string) => void, patience = 20_000) => {
   again = true
   if (sending || !token.get()) return false
   sending = true
@@ -75,10 +77,10 @@ export const sendKept = async (onResult: (r: Result) => void, onRefused: (run: s
     while (again) {
       again = failed = false
       for (const k of readKept()) {
-        const a: Answer | null = k.trace.length > MAX_TRACE ? { t: 'nope', why: '기록이 너무 길어서 보낼 수 없어요.' } : await ask({ t: 'finish', token: token.get(), run: k.run, trace: k.trace }, patience).catch(() => null)
+        const a: Answer | null = k.trace.length > MAX_TRACE ? { t: 'nope', why: '기록이 너무 길어서 보낼 수 없어요.' } : await ask({ t: 'finish', token: k.token ?? token.get(), run: k.run, trace: k.trace }, patience).catch(() => null)
         if (!a) { patience = 0; failed = true; continue }
         kept.set(JSON.stringify(readKept().filter(o => o.run !== k.run)))
-        if (a.t === 'result') onResult(a)
+        if (a.t === 'result') onResult(a, (k.token ?? token.get()) === token.get())
         else if (a.t === 'nope') onRefused(k.run, a.why)
       }
     }

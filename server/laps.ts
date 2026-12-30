@@ -12,6 +12,7 @@ export class Laps implements Judge {
   readonly modes = [COURSE.id]
   readonly map = RULES
   readonly key = RULES
+  readonly taken = ' 내 것이면 아래 이어 쓰기에 확인 코드를 넣어 주세요.'
   hidden() { return {} }
   private paths = new Map<string, string>()
   ghost(_mode: string, run: string, trace: string) {

@@ -4,7 +4,7 @@ import type { Store } from './store'
 type Made = { mode: string; ms: number; score: number }
 /** What the person handing out the prize types: look at the top, look at one run, let it in or throw it out, ask who a code belongs to. */
 export const desk = (store: Store, me: string, look: (run: string) => void, made: (h: Made) => string) => {
-  const [word, run] = process.argv.slice(2), clock = (ms: number) => new Date(ms).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour12: false })
+  const [word, run, ...rest] = process.argv.slice(2), clock = (ms: number) => new Date(ms).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour12: false })
   if (word === '보기' && run) return look(run)
   if (word === '1등') {
     const [top] = store.winners(), waiting = store.held().length, now = Date.now(), end = Number(process.env.DEADLINE_MS ?? DEADLINE) + GRACE_MS
@@ -18,7 +18,7 @@ export const desk = (store: Store, me: string, look: (run: string) => void, made
     }
     return
   }
-  if (word === '모두빼기' && run) { const all = store.runsOf(run); for (const r of all) store.decide(r, false); console.log(all.length ? `${run}의 판 ${all.length}개를 뺐어요. 되돌리려면 하나씩 넣기: ${all.join(' ')}` : '그 닉네임으로 순위에 있는 판이 없어요.') }
+  if (word === '모두빼기' && run) { const who = [run, ...rest].join(' '), all = store.runsOf(who); for (const r of all) store.decide(r, false); console.log(all.length ? `${who}의 판 ${all.length}개를 뺐어요. 되돌리려면 하나씩 넣기: ${all.join(' ')}` : '그 닉네임으로 순위에 있는 판이 없어요.') }
   else if ((word === '넣기' || word === '빼기') && run) console.log(store.decide(run, word === '넣기') ? `${word} 끝났어요.` : '그 번호로 할 수 있는 판이 없어요.')
   else if (word) console.log(store.owner([word, run].filter(Boolean).join('')) ? `확인 코드 주인: ${store.owner([word, run].filter(Boolean).join(''))}` : '없는 확인 코드예요.')
   console.table(store.winners())

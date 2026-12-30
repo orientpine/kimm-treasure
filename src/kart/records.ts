@@ -27,15 +27,15 @@ export class Records {
   get closed() { return this.phase !== 'open' || Date.now() + this.skew >= DEADLINE }
   get name() { return this.joined }
 
-  /** Gets a nickname on the boards. Returns why not, or ''. */
-  async join(name: string) {
+  /** Gets a nickname on the boards. again: only picks up where this browser was, under whatever name that player has now. Returns why not, or ''. */
+  async join(name: string, again = false) {
     if (name === this.asked) return ''
     if (!token.get()) token.set(newToken())
-    const a = await ask({ t: 'join', nick: name, token: token.get() }, 12_000).catch(() => null)
+    const a = await ask({ t: 'join', nick: name, token: token.get(), ...(again ? { again } : {}) }, 12_000).catch(() => null)
     if (!a) return '서버와 연결이 안 돼요. 기록은 이 기기에만 남아요.'
     if (a.t === 'nope') return a.why
     if (a.t !== 'welcome' || !this.take(a)) return ''
-    this.enter(a, name)
+    this.enter(a, again ? a.nick : name)
     return ''
   }
   /** Goes on as the player who has this code. Returns why not, or ''. */
@@ -43,7 +43,7 @@ export class Records {
     const fresh = newToken(), a = await ask({ t: 'link', code: typed, token: fresh }, 12_000).catch(() => null)
     if (!a) return '서버와 연결이 안 돼요. 잠시 뒤 다시 해 주세요.'
     if (a.t === 'nope') return a.why
-    if (a.t !== 'welcome' || !this.take(a)) return ''
+    if (a.t !== 'welcome' || !this.take(a)) return '새 판이 나왔어요. 새로 고친 뒤 다시 해 주세요.'
     token.set(fresh); code.set(typed.replace(/\s/g, '').toUpperCase()); this.tickets.clear()
     this.enter(a, a.nick)
     return ''
@@ -72,7 +72,7 @@ export class Records {
     this.hear.set(run, told); keep({ run, trace, mode, worth: -ms }); void this.flush()
   }
   private async flush() {
-    const failed = await sendKept(r => { this.take(r); this.tell(r.run, { ms: r.ms, rank: r.rank, best: r.saved && r.best === r.ms, held: r.held, saved: r.saved }); if (!this.stale) for (const t of r.next) if (!this.tickets.has(t.mode)) this.tickets.set(t.mode, t) }, (run, why) => this.tell(run, why))
+    const failed = await sendKept((r, mine) => { this.take(r); this.tell(r.run, { ms: r.ms, rank: r.rank, best: r.saved && r.best === r.ms, held: r.held, saved: r.saved }); if (!this.stale && mine) for (const t of r.next) if (!this.tickets.has(t.mode)) this.tickets.set(t.mode, t) }, (run, why) => this.tell(run, why))
     // whatever is still here has not been answered; saying so once is enough
     if (failed) for (const run of [...this.hear.keys()]) this.tell(run, '')
   }

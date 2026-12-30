@@ -5,7 +5,7 @@ import { START, STOPS } from './course'
 import sheet from './paved.json'
 
 /** Raise when kart.ts moves differently for the same input: older pages must not mix with a newer server. */
-const PHYSICS = 8
+const PHYSICS = 9
 /** Names the exact rules of driving. A tape only means something together with them. */
 export const RULES = digest(PHYSICS + JSON.stringify([FEEL, START, STOPS, campus, sheet.runs]))
 

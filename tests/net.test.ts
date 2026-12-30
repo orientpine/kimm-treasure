@@ -70,3 +70,14 @@ test('time spent opening the connection counts towards how long ago the run bega
   slow = 0
   expect((heard[0] as Extract<Ask, { t: 'go' }>).ago).toBeGreaterThanOrEqual(1390)
 })
+
+test('a run still waiting when the browser goes on as someone else goes out under the one who drove it', async () => {
+  net.slot('unsent').set('[]'); net.token.set('before')
+  net.keep({ run: 'mine-then', trace: '1,0,0;', mode: 'c1', worth: 0 })
+  net.token.set('after')
+  net.keep({ run: 'mine-now', trace: '1,0,0;', mode: 'c1', worth: 0 })
+  const from: [string, boolean][] = []
+  await net.sendKept((r, mine) => from.push([r.run, mine]), () => {}, 0)
+  expect(from).toEqual([['mine-then', false], ['mine-now', true]])
+  expect(heard.flatMap(m => (m.t === 'finish' && m.run.startsWith('mine-') ? [m.token] : []))).toEqual(['before', 'after'])
+})

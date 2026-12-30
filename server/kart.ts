@@ -1,5 +1,5 @@
 import { gzipSync } from 'node:zlib'
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { DEADLINE, GRACE_MS } from '../shared/rules'
 import { Door, MAX_BYTES, type Asker } from './door'
@@ -34,7 +34,7 @@ const ORIGINS = /^https:\/\/ori0a83\.taila51692\.ts\.net$|^https:\/\/orientpine\
 /** One line per event in the journal, so that trouble can be explained afterwards. */
 const log = (what: string, more: object) => console.log(JSON.stringify({ at: new Date().toISOString(), what, ...more }))
 /** The records as they stood at the deadline, and once more when no late run can arrive any longer. Made once each, also by a server that was off at that moment. */
-const seal = () => { for (const [name, at] of [['deadline', deadline], ['final', deadline + GRACE_MS + 1000]] as const) { const file = join(DATA, `${name}-${deadline}.sqlite`); if (Date.now() >= at && !existsSync(file)) { store.copy(file); log('마감 백업', { file }) } } }
+const seal = () => { for (const [name, at] of [['deadline', deadline], ['final', deadline + GRACE_MS + 1000]] as const) { const file = join(DATA, `${name}-${deadline}.sqlite`); if (Date.now() < at || existsSync(file)) continue; try { rmSync(`${file}.part`, { force: true }); store.copy(`${file}.part`); renameSync(`${file}.part`, file); log('마감 백업', { file }) } catch (e) { log('마감 백업 실패, 다시 해 봄', { error: String(e).slice(0, 300) }) } } }
 seal(); setInterval(seal, 5000)
 const mb = () => Math.round(process.memoryUsage().rss / 1048576)
 let beat = performance.now(), stall = 0
