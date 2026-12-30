@@ -116,3 +116,9 @@ details { font-size: 15px; line-height: 1.5; color: var(--soft); word-break: kee
 /* One line or two, the field for the name stays where it is. */
 @media (min-height: 760px) { #menu:not(.done) #aim { display: inline-block; min-height: 3em; } }
 @media (hover: hover) and (pointer: fine) { button:hover:not(:active, :disabled) { filter: brightness(.95); } }
+/* The mark sits on the corner, clear of the words, which fill the button in large letters. */
+#ghosts button[aria-pressed=true]::after { top: -9px; right: -6px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--blue); color: #fff; }
+/* On a low screen the lesson keeps off the machine and off the foot of the beam. */
+@media (max-height: 460px) and (min-width: 760px) { .practice:not([data-hand=""]) #teach { top: calc(12px + env(safe-area-inset-top)); max-width: 380px; } }
+@media (max-width: 500px) and (max-height: 600px) { body #teach em { display: none; } }
+@media (hover: hover) and (pointer: fine) and (max-height: 760px) { #menu:not(.done) { row-gap: 8px; } }

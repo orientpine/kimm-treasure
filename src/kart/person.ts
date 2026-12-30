@@ -1,6 +1,9 @@
 /** Names as the server tells them apart: neither case nor spaces make another person. */
 export const flat = (name: string) => name.normalize('NFC').toLowerCase().replace(/\s+/g, '')
 
+/** What the player holds, in words. */
+export const device = () => (globalThis.matchMedia?.('(pointer: coarse)').matches === false ? '이 컴퓨터' : '이 폰')
+
 /** Who stands behind the name just typed: the one who raced here last, someone this phone still has the code of, or somebody it has to ask about. */
 export const meet = (typed: string, last: string, agreed: string, codeOf: (name: string) => string): { same: true } | { back: string } | { ask: true } => {
   if (!typed || flat(typed) === flat(last)) return { same: true }

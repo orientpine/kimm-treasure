@@ -22,7 +22,7 @@ import { Motor } from './noise'
 import { Perf } from './perf'
 import { Shove } from './shove'
 import { Smear } from './smear'
-import { Bests, meet } from './person'
+import { device, Bests, meet } from './person'
 import { OFFLINE, Records } from './records'
 import { MARK, stops } from './stops'
 import { Marks, Sparkle } from './sparkle'
@@ -48,7 +48,7 @@ document.documentElement.dataset.up = '1'
 go.hidden = go.disabled = true; $('ride').hidden = false; $('slow').textContent = ''
 /** The large files come once; whoever waits long is told so, and a line that has gone dead offers another try instead of standing still for good. */
 let files = 0, movedAt = performance.now()
-const failed = (why: string, drawable: boolean) => { const typed = $<HTMLInputElement>('nick').value.trim(); if (typed) save('nick', typed); clearInterval(patience); $('slow').textContent = ''; $('menu').classList.add('failed'); $('ride').hidden = true; go.hidden = false; $('why').textContent = why; go.disabled = false; go.textContent = drawable ? '다시 받기' : '주소 복사'; go.onclick = drawable ? () => location.reload() : carry }
+const failed = (why: string, drawable: boolean) => { const typed = $<HTMLInputElement>('nick').value.trim(); if (typed) save('typed', typed); clearInterval(patience); $('slow').textContent = ''; $('menu').classList.add('failed'); $('ride').hidden = true; go.hidden = false; $('why').textContent = why; go.disabled = false; go.textContent = drawable ? '다시 받기' : '주소 복사'; go.onclick = drawable ? () => location.reload() : carry }
 const patience = window.setInterval(() => {
   if (performance.now() > 10_000) $('slow').textContent = '처음 한 번이 가장 오래 걸려요. 신호가 약하면 와이파이가 나아요.'
   if (files > 0 && performance.now() - movedAt > 55_000) failed('받는 것이 멈춘 것 같아요. 신호를 확인하고 다시 받아 주세요.', true)
@@ -193,7 +193,7 @@ const begin = async () => {
     if (why) alone = true; else call(records.name)
   } else if ('same' in who) bests.to(records.code, records.code)
   else {
-    lay(false); $('why').textContent = `이 폰에는 ${before} 기록이 있어요. 같은 사람인가요?`
+    lay(false); $('why').textContent = `${device()}에는 ${before} 기록이 있어요. 같은 사람인가요?`
     choose(['이름만 바꾸기', () => { agreed = typed; void begin() }], ['새 사람으로 달리기', () => { bests.to('', records.code); records.fresh(); void begin() }]); return
   }
   go.disabled = true; go.textContent = '준비 중'; barred = ''
@@ -288,17 +288,17 @@ const quit = () => { relearn = false; stay(); fit(false); if (history.state?.rac
 
 const finish = () => {
   stay(); perf?.send(); over = true; motor?.win(); buzz(60); $('quit').hidden = $('back').hidden = $('fire').hidden = $('touch').hidden = true
-  const t = race.done, old = Number(saved(own('best'), '0')), record = !old || t < old, sending = ticket !== null, ahead = ghost && !ghost.race.done
+  const t = race.done, here0 = Number(saved(own('best'), '0')), known0 = Math.round(records.best / 1000 / TICK), old = here0 && known0 ? Math.min(here0, known0) : here0 || known0, record = !old || t < old, sending = ticket !== null, ahead = ghost && !ghost.race.done
   $('big').textContent = ahead ? '이겼다!' : '완주!'
   // paper flies for a new best only, and not for whoever asked for less motion
   party = record && look.fovBoost ? 150 : 0
-  if (record) { save(own('best'), String(t)); save(own('tape'), writeRun({ kind: race.kind, tape })) }
+  if (!here0 || t < here0) { save(own('best'), String(t)); save(own('tape'), writeRun({ kind: race.kind, tape })) }
   // kept and sent at once: whoever closes the page on the finish line still has the record
   const news = $('news'), of = runs, late = t * TICK * 1000 > MAX_RUN_MS - 2000
-  news.textContent = sending ? '기록을 보내는 중이에요…' : late ? '10분이 넘어서 순위에는 안 올라가요.' : records.closed ? '마감 뒤라 순위에는 안 올라가요.' : /닉네임|한글|이미|많아요/.test(barred) ? `${barred} 그래서 이 판은 순위에 안 올라가요.` : nick() ? '연결이 약했던 판이라 순위에는 안 올라가요.' : '이름이 없어서 이 폰에만 남았어요. 이름을 적으면 다음 판부터 순위에 올라가요.'
+  news.textContent = sending ? '기록을 보내는 중이에요…' : late ? '10분이 넘어서 순위에는 안 올라가요.' : records.closed ? '마감 뒤라 순위에는 안 올라가요.' : /닉네임|한글|이미|많아요/.test(barred) ? `${barred} 그래서 이 판은 순위에 안 올라가요.` : nick() ? '연결이 약했던 판이라 순위에는 안 올라가요.' : `이름이 없어서 ${device()}에만 남았어요. 이름을 적으면 다음 판부터 순위에 올라가요.`
   $('send').hidden = true
-  if (sending) setTimeout(() => { if (runs === of && /보내는 중/.test(news.textContent)) news.textContent = '아직 보내는 중이에요. 닫아도 기록은 이 폰에 남아요.' }, 5000)
-  if (ticket) records.finish(ticket, COURSE.id, writeRun({ kind: race.kind, tape }), msOf(t), o => { if (runs !== of) return; $('send').hidden = o !== ''; news.textContent = typeof o === 'string' ? o && andNow(o, '다시 달려 주세요.') || '이 페이지를 열어 두면 저절로 다시 보내요. 1월 4일 0시 9분까지 도착해야 순위에 들어요.' : o.held ? o.alike ? '확인 중이에요. 다른 사람의 달리기와 아주 비슷해서 운영자가 보고, 맞으면 순위에 넣어요. 더 할 일은 없어요.' : '늦게 도착해서 확인하고 있어요. 더 할 일은 없고, 1월 4일 오전에 정해져요.' : o.saved ? `${o.best ? '' : '내 최고 기록으로 '}지금 ${o.rank}위예요.${records.ahead ? ` 바로\u00a0위까지\u00a0${records.ahead}초!` : ''}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.' })
+  if (sending) setTimeout(() => { if (runs === of && /보내는 중/.test(news.textContent)) news.textContent = `아직 보내는 중이에요. 닫아도 기록은 ${device()}에 남아요.` }, 5000)
+  if (ticket) records.finish(ticket, COURSE.id, writeRun({ kind: race.kind, tape }), msOf(t), o => { if (runs !== of) return; $('send').hidden = o !== ''; news.textContent = typeof o === 'string' ? o && andNow(o, '다시 달려 주세요.') || '이 창을 열어 두면 저절로 보내요. 1월\u00a04일\u00a00시\u00a09분까지 와야 순위에 들어요.' : o.held ? o.alike ? '확인 중이에요. 다른 사람의 달리기와 아주 비슷해서 운영자가 보고, 맞으면 순위에 넣어요. 더 할 일은 없어요.' : '늦게 도착해서 확인하고 있어요. 더 할 일은 없고, 1월\u00a04일\u00a0오전에 정해져요.' : o.saved ? `${o.best ? '' : '내 최고 기록으로 '}지금 ${o.rank}위예요.${records.ahead ? ` 바로\u00a0위까지\u00a0${records.ahead}초!` : ''}` : '마감 뒤에 골인한 기록이라 순위에는 안 들어가요.' })
   const show = () => {
     clearTimeout(soon); removeEventListener('touchstart', down); removeEventListener('touchend', tap); removeEventListener('click', tap); removeEventListener('keydown', tap)
     if (!over || runs !== of) return
@@ -407,6 +407,7 @@ let rear = 0, camA = 0, kick = 0, shake = 0, camY = 0
 
 const draw = (part: number, dt: number) => {
   mine.draw(part, dt, time.value, feel, running && waiting === 0, cam.position, sparkle, marks)
+  if (ghost) ghost.avatar.unnamed = !!$('big').textContent
   ghost?.avatar.draw(part, dt, time.value, feelOf(ghost.race.kind), running && waiting === 0, cam.position, sparkle, marks)
   const k = race.k, { x, y, z, a } = mine, v = speedOf(k), pace = v / feel.top, boosting = k.boost > 0, bursting = k.kick > 0 && !boosting, ease = (n: number) => 1 - Math.exp(-dt * n)
   const fx = Math.cos(a), fz = -Math.sin(a), slip = Math.atan2(k.vx * -fz + k.vz * fx, Math.max(1, k.vx * fx + k.vz * fz)), air = k.air > 0.1
@@ -498,6 +499,8 @@ const pick = (box: string, now: () => string, act: (v: string) => void) => {
   show()
 }
 // a name typed while the game was still coming stays
+// typed while the download stood still; it may be a new name, and is treated like one typed just now
+const retyped = saved('typed', ''); if (retyped) { save('typed', ''); if (!nick()) $<HTMLInputElement>('nick').value = retyped }
 const nickBefore = saved('nick', ''), came = !nick() || nick() === nickBefore ? nickBefore : ''
 if (came) $<HTMLInputElement>('nick').value = came; else if (nick()) save('nick', nick())
 $('nick').addEventListener('change', () => save('nick', nick())); $('nick').addEventListener('input', () => { choose(); if (!unranked) return; unranked = ''; $('why').textContent = ''; go.textContent = '달리기' }); $('nick').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && !go.disabled) { $('nick').blur(); go.click() } })
@@ -513,7 +516,7 @@ pick('ghosts', () => chosen, v => { chosen = v; save('ghost', v) })
 /** A rival without a record says so, instead of leaving one alone on the road without a word. */
 const rivals = () => {
   const mine = !!saved(own('tape'), ''), there = records.size ? (records.place === 1 ? '내 기록' : '기록') : mine ? '내 최고로' : records.known ? '아직 없음' : '기록'
-  const said: Record<string, string> = { top: there, above: there, mine: mine ? '기록' : records.place ? '이 폰엔 없음' : '아직 없음', none: '혼자' }
+  const said: Record<string, string> = { top: there, above: there, mine: mine ? '기록' : records.place ? '여기엔 없음' : '아직 없음', none: '혼자' }
   for (const b of $('ghosts').querySelectorAll('button')) b.querySelector('small')!.textContent = said[b.value]
 }
 records.drawn = rivals; rivals()
