@@ -78,8 +78,8 @@ export class Governor {
     this.fps = (this.frames * 1000) / (now - this.countedAt); this.frames = 0; this.countedAt = now
     return this.second(this.fps, counts)
   }
-  /** What happens up to then, and the second under way, says nothing about how fast this phone is. */
-  ignore(until: number) { this.deafUntil = until; this.countedAt = 0; this.frames = 0 }
+  /** What happens up to then, and the second under way, says nothing about how fast this phone is. Without a time only that second, and whatever is already being ignored stays so. */
+  ignore(until = this.deafUntil) { this.deafUntil = until; this.countedAt = 0; this.frames = 0 }
   /** Fed once a second; true when the canvas has to be resized. racing: behind the menu pictures are unpacked, sent and left out, which says nothing about how fast the phone is. */
   second(fps: number, racing = true) {
     if (this.changed) { this.changed = false; return true }

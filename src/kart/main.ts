@@ -399,7 +399,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { motor?.sleep(); return }
   if (running) motor?.wake()
   // the time away says nothing about how fast this phone is
-  governor.ignore(performance.now())
+  governor.ignore()
   if (!$('menu').hidden) void records.poll()
 })
 // after a call a phone only gives the sound back at the next touch

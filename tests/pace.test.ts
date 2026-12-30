@@ -85,6 +85,10 @@ test('counted picture by picture, only the road tells how fast a phone is', () =
   expect(drive([[4500, 45, true]])).toBe(2)
   // slow only while the graphics card starts over and just after
   expect(drive([[3000, 16.7, true], [1500, 45, true, g => g.ignore(Infinity)], [2800, 45, true, (g, now) => g.ignore(now + 3000)], [4000, 16.7, true]])).toBe(0)
+  // coming back to the page in the middle of either does not end it early
+  expect(drive([[3000, 16.7, true], [500, 45, true, g => g.ignore(Infinity)], [3000, 45, true, g => g.ignore()], [500, 45, true, (g, now) => g.ignore(now + 3000)], [2300, 45, true, g => g.ignore()], [4000, 16.7, true]])).toBe(0)
+  // coming back alone hides nothing but the second under way
+  expect(drive([[1500, 16.7, true], [6000, 45, true, g => g.ignore()]])).toBeGreaterThan(0)
   // and a phone that stays slow afterwards is still helped
   expect(drive([[1500, 45, true, g => g.ignore(Infinity)], [8000, 45, true, (g, now) => g.ignore(now + 3000)]])).toBeGreaterThan(0)
 })
