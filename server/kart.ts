@@ -49,11 +49,13 @@ for (const s of ['uncaughtException', 'unhandledRejection'] as const) process.on
 
 /** The tunnel lets about twenty connections of one address in at a time. Friends who race hold one each for as long as they are together, so some are left for everybody else's questions. */
 const PER_ADDRESS = 15
-type Friend = { from: string; line: Line | null; full: boolean }
+type Friend = { from: string; line: Line | null; full: boolean; phone: string }
+/** The kind of phone and browser in two words; nothing that could tell one person from another. */
+const kindOf = (ua: string) => `${/iPhone|iPad/.test(ua) ? '아이폰' : /Android/.test(ua) ? '안드로이드' : '컴퓨터'} ${/KAKAOTALK/i.test(ua) ? '카톡' : /SamsungBrowser/.test(ua) ? '삼성' : /CriOS|Chrome/.test(ua) ? '크롬' : /Safari/.test(ua) ? '사파리' : /Firefox/.test(ua) ? '파이어폭스' : '다른 앱'}`
 const held = new Map<string, number>()
 /** Only the page for friends keeps races going; the contest's server carries nothing of it. */
 const friends = async () => {
-  const { plan, warm } = await import('./layout'), duels = new Duels(plan), wrong = (e: unknown) => log('대전 오류', { error: String((e as Error)?.stack ?? e).slice(0, 900) })
+  const { plan, warm } = await import('./layout'), duels = new Duels(plan, undefined, undefined, (room, did, more) => log('방', { room, did, ...more })), wrong = (e: unknown) => log('대전 오류', { error: String((e as Error)?.stack ?? e).slice(0, 900) })
   setInterval(() => { try { duels.step(wrong) } catch (e) { wrong(e) } }, 1000 / 60).unref()
   const w = warm(), more = () => { if (!w.next().done) setTimeout(more, 60) }
   setTimeout(more, 500)
@@ -76,7 +78,7 @@ const server = Bun.serve<Asker | Friend>({
       if (!ORIGINS.test(req.headers.get('origin') ?? '')) return new Response('origin', { status: 403, headers: none })
       const from = req.headers.get('x-forwarded-for') ?? 'local'
       if (!door.allow(from)) return new Response('busy', { status: 503, headers: none })
-      return srv.upgrade(req, { data: pathname.endsWith('/duel') ? { from, line: null, full: false } : { from, asked: 0 } }) ? undefined : new Response('upgrade', { status: 400, headers: none })
+      return srv.upgrade(req, { data: pathname.endsWith('/duel') ? { from, line: null, full: false, phone: kindOf(req.headers.get('user-agent') ?? '') } : { from, asked: 0 } }) ? undefined : new Response('upgrade', { status: 400, headers: none })
     }
     const page = base === TRIAL ? pages.get(pathname.slice(TRIAL.length)) : undefined
     if (!page) return new Response('not found', { status: 404, headers: none })
@@ -92,7 +94,7 @@ const server = Bun.serve<Asker | Friend>({
       held.set(from, n)
       if (n > PER_ADDRESS && from !== 'local') { ws.data.full = true; ws.send(JSON.stringify({ t: 'no', why: '이 와이파이에서는 대전 자리가 찼어요. LTE로 바꾸면 들어올 수 있어요.' })); return ws.close(4001, 'full') }
       // a phone that hears too slowly gets fewer pictures of the race, not all of them late
-      ws.data.line = duels!.line(m => { if (typeof m === 'string' || ws.getBufferedAmount() < 6000) ws.send(m) }, () => ws.close(1000, 'moved'))
+      ws.data.line = duels!.line(m => { if (typeof m === 'string' || ws.getBufferedAmount() < 6000) ws.send(m) }, () => ws.close(1000, 'moved'), ws.data.phone)
     },
     message: (any, raw) => {
       const ws = friend(any)

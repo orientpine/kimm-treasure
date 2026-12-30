@@ -13,7 +13,7 @@ const chance = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 21
 const MS = 1000 / 60, short: Plan = (() => { const p = plan(chance(4)); return { ...p, blocks: [], stops: p.stops.slice(0, 1) } })()
 const setup = (course = () => short) => {
   let now = 1000
-  const duels = new Duels(course, () => now, chance(3))
+  const told: { room: number; did: string; phone?: string; racing_s?: number }[] = [], duels = new Duels(course, () => now, chance(3), (room, did, more) => told.push({ room, did, ...more }))
   const phone = () => {
     const heard: Hear[] = [], states: ReturnType<typeof unpackState>[] = []
     const me = { heard, states, cut: false, line: null as unknown as Line, say: (m: Say | string | Uint8Array) => duels.message(me.line, typeof m === 'string' || m instanceof Uint8Array ? m : JSON.stringify(m)), last: <T extends Hear['t']>(t: T) => heard.findLast(m => m.t === t) as Extract<Hear, { t: T }>, room: () => me.last('room'), no: () => (heard.findLast(m => m.t === 'no') as { why: string } | undefined)?.why, mine: () => me.room().list.find(p => p.id === me.room().you)! }
@@ -26,7 +26,7 @@ const setup = (course = () => short) => {
   const ready = (all: P[]) => all.forEach(p => p.say({ t: 'set', nick: p.mine().nick, kind: p.mine().kind, ready: true }))
   /** Drives a phone's machine by computer, a tick ahead of the server's need. */
   const wheel = (p: P) => { const track = trackOf(p.last('plan').plan), f = feelOf(p.mine().kind), ways = new Ways(2, 1 / f.grass, f.ram, track); return () => { const s = p.states.at(-1), me = s?.list.find(r => r.id === p.room().you), tick = Math.floor((now - p.last('plan').go) / MS); if (tick > 0) p.say(packInputs(tick, [me ? pilot(ways, f, me.k, track) : { ...IDLE, gas: 1 }])) } }
-  return { duels, phone, pass, friends, ready, wheel, now: () => now }
+  return { duels, phone, pass, friends, ready, wheel, told, now: () => now }
 }
 
 test('friends meet by code, all start on one word, and whoever is home first is first', () => {
@@ -243,4 +243,19 @@ test('a race whose friends are all cut off for a moment is not cleared away for 
   for (const p of pair) duels.leave(p.line)
   for (let i = 0; i < 60; i++) { const p = phone(); p.say({ t: 'open', nick: '가온', kind: 0 }); duels.leave(p.line) }
   expect(duels.rooms.has(code)).toBe(true)
+})
+
+test('the journal says how far friends came and where a line broke, but neither who they are nor how to get in', () => {
+  const { friends, ready, pass, phone, duels, told } = setup(), [a, b] = friends(2), { code, key } = a.room()
+  a.line.phone = '아이폰 카톡'
+  ready([a, b]); pass(LEAD_MS + 5000)
+  duels.leave(a.line); pass(3000)
+  const again = phone(); again.say({ t: 'back', key }); pass(1000)
+  again.say({ t: 'bye' }); duels.leave(b.line); pass(WAIT_MS + 1000)
+  expect(told.map(e => e.did)).toEqual(['만듦', '들어옴', '출발', '끊김', '돌아옴', '스스로 나감', '끊김', '판 끝'])
+  expect(told[3]).toMatchObject({ room: 1, phone: '아이폰 카톡', racing_s: 5, home: false })
+  expect(told[4]).toMatchObject({ away_s: 3, racing_s: 8 })
+  expect(told.at(-1)).toMatchObject({ home: 0, not_home: 0 })
+  const all = JSON.stringify(told)
+  for (const secret of [code, key, '가온', '나래']) expect(all).not.toContain(secret)
 })
