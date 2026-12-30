@@ -140,7 +140,8 @@ export class Records {
   }
 
   private show() {
-    const rows: Row[] = this.boards[this.mode] ?? [], me = this.owner, at = me ? rows.findIndex(r => r.nick === me) : -1, far = at < 0 ? this.standing() : null
+    const rows: Row[] = this.boards[this.mode] ?? [], me = this.owner, at = me ? rows.findIndex(r => r.nick === me) : -1, // the server sends twenty places: only below a full board, and only while the race is open, can a place remembered from before still hold
+      far = at < 0 && (!this.heard || rows.length >= 20 && !this.closed) ? this.standing() : null
     const line = (rank: number, name: string, ms: number, kind = -1) => {
       const li = document.createElement('li'), who = document.createElement('div'), put = (tag: string, textContent: string, className = '') => Object.assign(document.createElement(tag), { textContent, className })
       if (name === me) li.className = 'me'
@@ -152,8 +153,9 @@ export class Records {
     $('board').replaceChildren(...(rows.length ? seen.flatMap((i, n) => [...(n && i > seen[n - 1] + 1 ? [gap()] : []), line(i + 1, rows[i].nick, rows[i].ms ?? 0, rows[i].kind)]) : [Object.assign(document.createElement('li'), { className: 'gap', textContent: this.heard ? '아직 기록이 없어요. 첫 1등을 노려 봐요!' : this.missed ? '순위를 아직 못 받았어요. 저절로 다시 받아 봐요.' : '순위를 받는 중이에요…' })]), ...(far ? [gap(), line(far.rank, me, far.ms)] : []))
     $('whole').hidden = rows.length <= 7; $('whole').textContent = this.whole ? '줄여서 보기' : `${rows.length}위까지 모두 보기`
     const place = at < 0 ? far?.rank ?? 0 : at + 1, best = at < 0 ? far?.ms ?? 0 : rows[at].ms ?? 0
-    if (this.closed) this.over(place)
-    else $('aim').textContent = place ? `내 최고 ${secs(best)}, ${this.heard ? '지금' : '지난번'} ${place}위${this.heard && this.was && place > this.was ? ` (전에는 ${this.was}위)` : ''}` : '목적점 여섯 곳을 지나 정문에 골인! 2분쯤 걸리고, 화면을 떠나도 시계는 가요.'
+    // the clock of the phone alone does not end the contest
+    if (this.closed && this.heard) this.over(at + 1)
+    else $('aim').textContent = place ? `내 최고 ${secs(best)}, ${this.heard && at >= 0 ? '지금' : '지난번'} ${place}위${this.heard && at >= 0 && this.was && place > this.was ? ` (전에는 ${this.was}위)` : ''}` : '목적점 여섯 곳을 지나 정문에 골인! 2분쯤 걸리고, 화면을 떠나도 시계는 가요.'
     $('net').textContent = this.missed && !this.closed ? '지금 연결이 안 돼요. 이대로 달리면 순위에 안 올라갈 수 있어요.' : ''
     const waiting = unsent(); $('unsent').textContent = waiting ? `보내지 못한 기록 ${waiting}개가 이 폰에 있어요. 연결되면 저절로 보내요.` : ''
     const left = DEADLINE - Date.now() - this.skew, d = Math.floor(left / 864e5), h = Math.floor(left / 36e5) % 24, rest = left < 36e5 ? `${Math.max(1, Math.ceil(left / 6e4))}분` : `${d ? `${d}일 ` : ''}${h}시간`

@@ -220,6 +220,19 @@ test('after the contest the page says it is over, and tells the first three what
   // while late runs are still looked at, nobody is told a final place
   expect(await said('사람2', 'final', 1)).not.toContain('최종')
   expect(await said('사람2', 'settling')).toContain('마감됐어요')
-  phase = 'open'; pending = 0
+  // third once, overtaken or thrown out since: the place this phone remembers is no final place
+  net.slot('place').set(JSON.stringify({ map: RULES, nick: '옛셋째', rank: 3, ms: 82_000 }))
+  const gone = await said('옛셋째', 'final')
+  expect(gone).toContain('대회가 끝났어요')
+  expect(gone).not.toMatch(/최종|확인 코드/)
+  ranking = Array.from({ length: 20 }, (_, i) => ({ nick: `사람${i + 1}`, ms: 80_000 + i * 1000 }))
+  expect(await said('옛셋째', 'final')).not.toMatch(/최종|확인 코드/)
+  // a phone whose clock runs ahead does not end the contest by itself
+  phase = 'open'; pending = 0; net.slot('place').set(''); setSystemTime(new Date(DEADLINE + 60_000)); made.clear()
+  const fast = new Records('campus', () => {})
+  expect(get('aim').textContent).not.toContain('마감')
+  await fast.poll()
+  expect(get('aim').textContent).not.toContain('마감')
+  setSystemTime(new Date(DEADLINE - 864e5))
   Reflect.deleteProperty(globalThis, 'document')
 })
