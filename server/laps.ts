@@ -31,7 +31,7 @@ export class Laps implements Judge {
   }
   check(_t: Ticket, trace: string, longest: number) {
     const tape = readTape(trace, MOST)
-    if (!tape) return '기록을 읽을 수 없어요.'
+    if (!tape) return '기록을 읽을 수 없어요. 10분이 넘는 판은 넣지 않아요.'
     const late = '시간이 맞지 않아 기록으로 넣지 못했어요.'
     // an honest tape ends at the finish, so one that is too long need not be driven at all
     if (msOf(tape.length) > longest) return late

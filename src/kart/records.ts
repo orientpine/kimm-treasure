@@ -66,7 +66,7 @@ export class Records {
     setTimeout(() => { if (performance.now() - startsAt < MAX_AGO_MS) void signalStart(t.run, startsAt) }, Math.max(0, startsAt - performance.now()))
     return t.run
   }
-  private async refill(mode: string) { const a = await ask({ t: 'start', token: token.get(), mode }, 60_000).catch(() => null); if (a?.t === 'ticket' && !this.tickets.has(mode)) this.tickets.set(mode, a) }
+  private async refill(mode: string) { const who = token.get(), a = await ask({ t: 'start', token: who, mode }, 60_000).catch(() => null); if (a?.t === 'ticket' && who === token.get() && !this.tickets.has(mode)) this.tickets.set(mode, a) }
 
   finish(run: string, mode: string, trace: string, ms: number, told: (o: Outcome | string) => void) {
     this.hear.set(run, told); keep({ run, trace, mode, worth: -ms }); void this.flush()

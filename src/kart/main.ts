@@ -5,6 +5,7 @@ import { Race } from '../../shared/race'
 import { MACHINES } from '../../shared/machines'
 import { msOf, PACE, RULES, readPath, readTape, writeTape, type Spot } from '../../shared/tape'
 import { COURSE, STOPS } from '../../shared/course'
+import { MAX_RUN_MS } from '../../shared/rules'
 import { along, Ways } from '../../shared/way'
 import { aboveKeyboard } from '../keyboard'
 import { quality } from '../quality'
@@ -159,6 +160,7 @@ const tick = (at: number) => {
   // gas on and going nowhere: say how to get out
   lost = input.gas && speedOf(k) < 1.5 && k.still <= 0 && !over ? lost + 1 : 0
   $('back').classList.toggle('call', lost > 60)
+  if (ticket && race.tick * TICK * 1000 > MAX_RUN_MS - 2000) { ticket = null; say('10분이 넘어서 이 판은 연습이에요', 3000) }
   if (home) finish()
   teach()
   if (party > 0 && --party % 2 === 0) { const s = mine; for (let i = 0; i < 5; i++) sparkle.add(s.x + (Math.random() - 0.5) * 9, s.y + 5 + Math.random() * 2, s.z + (Math.random() - 0.5) * 9, k.vx * 0.6 + (Math.random() - 0.5) * 3, -0.5, k.vz * 0.6 + (Math.random() - 0.5) * 3, PAPER[i], 1, 0.26, 1.7, 1, 2.2) }

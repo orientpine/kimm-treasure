@@ -48,12 +48,10 @@ export type Feel = {
   /** Part of the top speed lost per unit of climb; a booster does not feel it. */
   climb: number
   boostTop: number; boostAccel: number; hop: number
-  /** Gauge for pressing drift in the air and landing it. */
-  trick: number
 }
 export const FEEL: Feel = {
   top: 26, accel: 17, brake: 32, coast: 7, reverse: 9, grass: 0.5, turnSlow: 2.6, turnFast: 1.6, grip: 12, slide: 2.1, driftTurn: 1.35, driftSteer: 1.15,
-  fill: 0.75, hold: 2, recall: 0.9, swing: [0.05, 0.2], scrub: 0.2, boost: 2, burst: [0.5, 0.7], burstFrom: [0.09, 0.3], burstTop: 1.2, climb: 1.2, snuff: 3, boostTop: 1.42, boostAccel: 45, hop: 3.4, trick: 0.15,
+  fill: 0.75, hold: 2, recall: 0.9, swing: [0.05, 0.2], scrub: 0.2, boost: 2, burst: [0.5, 0.7], burstFrom: [0.09, 0.3], burstTop: 1.2, climb: 1.2, snuff: 3, boostTop: 1.42, boostAccel: 45, hop: 3.4,
 }
 
 /** steer is -15 (full left) to 15 (full right), so that a finger and a server agree on it exactly. */
@@ -71,11 +69,11 @@ export type Kart = {
   /** Where the nose points; 0 looks along +x and a left turn is positive. */
   a: number
   /** -1 or 1 while drifting; the gauge, 0 to 1, how much of it this drift has filled, and boosters saved up. */
-  drift: number; charge: number; slid: number; stock: number; held: boolean
+  drift: number; charge: number; slid: number; stock: number
   /** This press of the button has not started a drift yet, so steering a moment later still does. */
   armed: boolean
   /** Seconds left of a booster and of the small push. lit: the button is still down from the last time. */
-  boost: number; kick: number; lit: boolean; air: number; trick: boolean
+  boost: number; kick: number; lit: boolean; air: number
   /** The way it went a moment ago; stops passed; the last good spot on a road, and seconds left of being put back there. */
   wasX: number; wasZ: number; lap: number; safeX: number; safeZ: number; safeA: number; still: number
   /** What happened in the last step, for sound and pictures only. */
@@ -86,7 +84,7 @@ export type Kart = {
 
 export const spawn = (): Kart => {
   const [x, z] = START.at, [cx, cz] = START.face
-  return { x, y: heightAt(x, z), z, vx: 0, vy: 0, vz: 0, a: heading(cx, cz), drift: 0, charge: 0, slid: 0, wasX: cx, wasZ: cz, stock: 0, held: false, armed: true, boost: 0, kick: 0, lit: false, air: 0, trick: false, lap: 0, safeX: x, safeZ: z, safeA: heading(cx, cz), still: 0, hit: 0, edge: false, off: false, land: 0, spark: 0 }
+  return { x, y: heightAt(x, z), z, vx: 0, vy: 0, vz: 0, a: heading(cx, cz), drift: 0, charge: 0, slid: 0, wasX: cx, wasZ: cz, stock: 0, armed: true, boost: 0, kick: 0, lit: false, air: 0, lap: 0, safeX: x, safeZ: z, safeA: heading(cx, cz), still: 0, hit: 0, edge: false, off: false, land: 0, spark: 0 }
 }
 /** Angle whose cos and sin point along a unit vector, found by halving so that it needs no atan2. */
 const heading = (dx: number, dz: number) => {
@@ -122,10 +120,7 @@ export const step = (f: Feel, k: Kart, input: Input) => {
   k.off = !on && ground
 
   // drift: starts with a small hop, bends towards the side it was started on, pays out on release
-  const press = input.drift && !k.held
-  k.held = input.drift
   if (!input.drift) k.armed = true
-  if (press && k.air > 0.12 && f.trick) k.trick = true
   if (input.drift && k.armed && ground && !k.drift && fwd > f.top * 0.4 && Math.abs(steer) > 0.2) { k.drift = steer > 0 ? 1 : -1; k.armed = false; k.slid = 0; k.vy = f.hop; k.air = 0.0001 }
   if (k.drift && (!input.drift || fwd < f.top * 0.3)) {
     if (!input.drift && k.slid >= f.burstFrom[0]) { k.kick = f.burst[0] + (f.burst[1] - f.burst[0]) * clamp((k.slid - f.burstFrom[0]) / (f.burstFrom[1] - f.burstFrom[0]), 0, 1); k.spark = 1 }
@@ -195,6 +190,6 @@ export const step = (f: Feel, k: Kart, input: Input) => {
     k.air += dt
     k.vy -= G * dt
     k.y += k.vy * dt
-    if (k.y <= h) { k.land = -k.vy; k.y = h; k.air = 0; k.vy = 0; if (k.trick) { k.trick = false; fill(f, k, f.trick) } }
+    if (k.y <= h) { k.land = -k.vy; k.y = h; k.air = 0; k.vy = 0 }
   }
 }

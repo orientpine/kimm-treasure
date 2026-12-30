@@ -80,3 +80,11 @@ test('a tap on drift gives nothing', () => {
   hold(k, GO, 1)
   expect(k.kick).toBe(0)
 })
+
+test('tapping drift down a straight, however quickly, fills nothing', () => {
+  for (const beat of [3, 6, 10, 16, 24]) {
+    const k = hold(onRoad(), GO, 60)
+    for (let n = 0; n < 60 * 4; n++) { Object.assign(k, { x: 60, z: -4 }); step(FEEL, k, { ...GO, steer: n % (beat * 4) < beat * 2 ? 5 : -5, drift: n % beat < beat / 2 }) }
+    expect([beat, k.stock, k.charge < 0.05]).toEqual([beat, 0, true])
+  }
+})
