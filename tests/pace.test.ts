@@ -35,6 +35,11 @@ test('a screen that shows 30 a second whatever is drawn keeps its sharp picture'
   expect([g.hz, g.level, g.half, ratio()]).toEqual([30, 0, false, 1.5])
 })
 
+test('the next visit starts one step better than the last one ended', () => {
+  make().run(...Array(6).fill(45))
+  expect(make().g.level).toBe(2)
+})
+
 test('only the numbers asked for are kept of a report', () => {
   const l = cleanLoad({ ms: 16.7, frames: 'many', nick: '누구', bins: [1, 2, 'x'], late: [{ ms: 40, what: 'move+stop' }, { ms: 50, what: '<b>누구</b>' }, null] })
   expect(l).toMatchObject({ ms: 16.7, frames: 0, bins: [1, 2, 0] })

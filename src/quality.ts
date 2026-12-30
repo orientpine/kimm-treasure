@@ -37,7 +37,8 @@ export class Governor {
     this.full = scale(1)
     this.full()
     this.steps = [scale(0.87), scale(0.75), () => { settings.grass = 0; settings.nearTrees *= 0.75 }, scale(0.64), scale(0.54)]
-    const known = asked ? 0 : Math.min(Number(reached.get()) || 0, this.steps.length)
+    // one step better than last time: whatever slowed the phone down then may be gone, and the menu is long enough to find out
+    const known = asked ? 0 : Math.max(0, Math.min(Number(reached.get()) || 0, this.steps.length) - 1)
     while (this.level < known) this.steps[this.level++]()
     void cadence().then(hz => { this.hz = hz })
   }

@@ -51,7 +51,7 @@ export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) =
       t = pictures.get(name)
       t.wrapS = t.wrapT = THREE.RepeatWrapping
       t.repeat.setScalar(1 / metres)
-      t.anisotropy = quality.tier === 'low' ? 2 : 8
+      t.anisotropy = { low: 2, mid: 4, high: 8 }[quality.tier]
       if (color) t.colorSpace = THREE.SRGBColorSpace
       cache.set(key, t)
     }
