@@ -1,5 +1,6 @@
+import * as THREE from 'three'
 import { expect, test } from 'bun:test'
-import { campus, inPoly } from '../shared/campus'
+import { campus, heightAt, inPoly } from '../shared/campus'
 import { STOPS } from '../shared/course'
 import { FEEL, IDLE, spawn, speedOf, step, type Feel, type Input, type Kart } from '../shared/kart'
 import { paved, room } from '../shared/land'
@@ -7,6 +8,7 @@ import { FEELS, MACHINES } from '../shared/machines'
 import { pilot } from '../shared/pilot'
 import { readRun, rerun, writeRun } from '../shared/tape'
 import { Ways } from '../shared/way'
+import { Shove } from '../src/kart/shove'
 import { shine } from '../src/kart/gifts'
 
 const GO: Input = { ...IDLE, gas: 1 }, [maglev, humanoid, wheelchair, cleaner, excavator, tractor, forklift, walker] = FEELS
@@ -92,4 +94,23 @@ test('driven wildly, no machine ends up inside a house or off the grounds', () =
       if (Math.abs(k.x) > 330 || k.z < -400 || k.z > 310) throw new Error(`gone at ${k.x}, ${k.z}`)
     }
   }
+})
+
+test('a digger knocks a parked car away once, never into a house, leaves it alone while standing, and all are back for the next race', () => {
+  const cars = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), campus.cars.length), to = new THREE.Matrix4(), scene = new THREE.Scene()
+  scene.add(cars); cars.userData.cars = true
+  campus.cars.forEach(([x, z], i) => cars.setMatrixAt(i, to.makeTranslation(x, heightAt(x, z), z)))
+  const home = Float32Array.from(cars.instanceMatrix.array), shove = new Shove(scene)
+  campus.cars.forEach(([x, z], i) => {
+    const vx = Math.cos(i * 2.4) * 24, vz = Math.sin(i * 2.4) * 24
+    // the second time it is still in the air
+    expect([shove.touch(x, z, vx, vz), shove.touch(x, z, vx, vz)]).toEqual([true, false])
+    for (let n = 0; n < 60; n++) shove.update(1 / 30)
+    cars.getMatrixAt(i, to)
+    const nx = to.elements[12], nz = to.elements[14]
+    if (Math.hypot(nx - x, nz - z) > 0.1) expect(campus.buildings.some(b => inPoly(nx, nz, b.poly))).toBe(false)
+    expect(shove.touch(nx, nz, 0, 0)).toBe(false)
+    shove.reset()
+  })
+  expect(Float32Array.from(cars.instanceMatrix.array)).toEqual(home)
 })

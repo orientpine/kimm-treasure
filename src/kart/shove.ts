@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { campus, heightAt, inPoly } from '../../shared/campus'
+import { campus, edgeDist, heightAt, inPoly } from '../../shared/campus'
 import type { Sparkle } from './sparkle'
 
 /** A car knocked out of the way: where it lay before, in metres from its parking place and how far turned; where it comes down from there, how it turns and rolls over on the way, how high it flies and how far along it is, 0 to 1; and where, to which side and how fast it was hit. */
@@ -9,6 +9,8 @@ const REACH = 2.6, SECONDS = 0.8
 const MIDDLE = 0.7
 const SPARKS = [1, 0.8, 0.35] as const, DUST = [0.62, 0.57, 0.48] as const
 const UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1), AXIS = new THREE.Vector3(), AT = new THREE.Vector3(), ROLL = new THREE.Quaternion(), TURN = new THREE.Quaternion(), TO = new THREE.Matrix4(), PART = new THREE.Matrix4()
+/** Whether a car can lie there, however it is turned, without sticking into a house. */
+const clear = (x: number, z: number) => !campus.buildings.some(b => inPoly(x, z, b.poly) || edgeDist(x, z, b.poly) < 2.3)
 /** Parked cars that an excavator pushes out of its way. Only for the eye: whether one may drive there is settled in shared/land.ts. */
 export class Shove {
   private parts = new Map<number, { mesh: THREE.InstancedMesh; at: number; home: THREE.Matrix4 }[]>()
@@ -19,8 +21,10 @@ export class Shove {
   }
   /** Knocks away what a machine at x, z heading vx, vz touches, wherever it lies by now. True when it got hold of another car. */
   touch(x: number, z: number, vx: number, vz: number) {
-    const v = Math.hypot(vx, vz) + 0.01, ux = vx / v, uz = vz / v
+    const v = Math.hypot(vx, vz), ux = vx / v, uz = vz / v
     let any = false
+    // standing beside a car is not hitting it
+    if (v < 1) return any
     for (let id = 0; id < campus.cars.length; id++) {
       const c = campus.cars[id], was = this.moved.get(id)
       if (was && was.t < 1) continue
@@ -29,7 +33,7 @@ export class Shove {
       // on ahead and aside, further the faster it was hit, so that it is still in sight when the digger has passed; and never into a house
       const side = ux * (pz - z) - uz * (px - x) >= 0 ? 1 : -1, far = 2.4 + Math.min(3, v * 0.12), on = 1.4 + v * 0.25
       let dx = 0, dz = 0
-      for (let part = 1; part > 0.1; part -= 0.3) { dx = (-uz * side * far + ux * on) * part; dz = (ux * side * far + uz * on) * part; if (!campus.buildings.some(b => inPoly(px + dx, pz + dz, b.poly))) break }
+      for (const part of [1, 0.7, 0.4]) { const tx = (-uz * side * far + ux * on) * part, tz = (ux * side * far + uz * on) * part; if (clear(px + tx, pz + tz)) { dx = tx; dz = tz; break } }
       const m: Moved = { id, x: ox, z: oz, a: was?.a ?? 0, dx, dz, spin: side * -1.3, rolls: v > 12 ? 1 : 0, high: 0.5 + v * 0.045, t: 0, side, fresh: true, hx: (px + x) / 2, hz: (pz + z) / 2, vx, vz }
       this.moved.set(id, m); this.flying.push(m)
       any = true
