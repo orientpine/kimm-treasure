@@ -10,11 +10,11 @@ const HIGH = 200
 /** Light over the next stop: a tall beam to find it from afar, and a faint curtain where it counts as passed. */
 export const stops = (time: { value: number }) => {
   const group = new THREE.Group(), fade = (() => { const c = document.createElement('canvas'); c.width = 4; c.height = 64; const g = c.getContext('2d')!, f = g.createLinearGradient(0, 0, 0, 64); f.addColorStop(0, 'rgba(255,255,255,0)'); f.addColorStop(1, 'rgba(255,255,255,1)'); g.fillStyle = f; g.fillRect(0, 0, 4, 64); return new THREE.CanvasTexture(c) })()
-  const light = new THREE.MeshBasicMaterial({ color: MARK, map: fade, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false, toneMapped: false })
+  const light = new THREE.MeshBasicMaterial({ color: MARK, map: fade, transparent: true, opacity: 0.4, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, toneMapped: false })
   // one upright strip that always faces the viewer, shaded like a round beam: white in the middle and thinning out towards the rim, so it stands out by brightness alone too
   const strip = new THREE.PlaneGeometry(2, 1).translate(0, 0.5, 0), foot = { value: new THREE.Vector3() }
   const beam = new THREE.Mesh(strip, new THREE.ShaderMaterial({
-    uniforms: { time, foot, mark: { value: new THREE.Color(MARK) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { time, foot, mark: { value: new THREE.Color(MARK) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     vertexShader: `uniform vec3 foot; varying vec2 v; varying float far;
       void main() {
         vec2 d = cameraPosition.xz - foot.xz; float l = max(length(d), .01);
