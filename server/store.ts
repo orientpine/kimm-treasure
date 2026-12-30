@@ -36,6 +36,10 @@ export class Store {
     if (!has.has('map')) this.db.exec('ALTER TABLE tickets ADD COLUMN map TEXT')
     if (!has.has('heard_at')) this.db.exec('ALTER TABLE tickets ADD COLUMN heard_at INTEGER')
     if (!this.db.query("SELECT 1 FROM pragma_table_info('runs') WHERE name='ticket'").get()) this.db.exec('ALTER TABLE runs ADD COLUMN ticket TEXT')
+    // without these every answer walks through all tickets, stored traces included; they change no answer, and a server from before them opens the file as well
+    this.db.exec(`CREATE INDEX IF NOT EXISTS tickets_rules ON tickets(map, run);
+      CREATE INDEX IF NOT EXISTS tickets_held ON tickets(map, came_at) WHERE result->>'held' = 1;
+      CREATE INDEX IF NOT EXISTS tickets_traced ON tickets(mode, map, result->>'ms') WHERE trace IS NOT NULL;`)
   }
 
   /** A device makes its own secret token before it first asks, so asking again after a lost answer finds the same player. The token and the prize code derived from it are stored only as hashes. Returns null when someone else holds the nickname. */
