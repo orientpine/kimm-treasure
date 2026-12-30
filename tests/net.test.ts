@@ -198,16 +198,21 @@ test('of a long board the first three and those around me are shown, and my last
   const byId = new Map<string, El>(), get = (id: string) => byId.get(id) ?? byId.set(id, make()).get(id)!
   Object.assign(globalThis, { document: { getElementById: get, createElement: make } })
   const text = (e: El): string => e.textContent + e.kids.map(text).join(' '), shown = () => get('board').kids.map(k => (k.className === 'gap' ? '⋯' : text(k).split('위')[0].trim()))
-  net.slot('unsent').set('[]'); net.slot('code').set('MINEMINE'); net.slot('nick').set('나는열째'); net.slot('place').set(''); net.slot('board').set('')
+  net.slot('unsent').set('[]'); net.slot('code').set('MINEMINE'); net.slot('nick').set('나는열째'); net.slot('places').set(''); net.slot('board').set('')
   ranking = Array.from({ length: 20 }, (_, i) => ({ nick: i === 9 ? '나는열째' : `사람${i}`, ms: 80_000 + i * 1000 }))
   const { Records } = await import('../src/kart/records'), r = new Records('campus', () => {})
   await r.poll()
   expect(shown()).toEqual(['1', '2', '3', '⋯', '9', '10', '11'])
   r.toggle()
   expect(shown()).toHaveLength(20)
-  r.toggle(); net.slot('nick').set('스무째밖'); net.slot('place').set(JSON.stringify({ map: RULES, nick: '스무째밖', rank: 87, ms: 140_000 }))
+  r.toggle(); net.slot('nick').set('스무째밖'); net.slot('places').set(JSON.stringify({ MINEMINE: { map: RULES, rank: 87, ms: 140_000 } }))
   await r.poll()
   expect(shown()).toEqual(['1', '2', '3', '4', '5', '⋯', '87'])
+  // fifteenth once, and twenty others have gone past since
+  net.slot('places').set(JSON.stringify({ MINEMINE: { map: RULES, rank: 15, ms: 140_000 } }))
+  await r.poll()
+  expect(shown()).toEqual(['1', '2', '3', '4', '5'])
+  expect(get('aim').textContent).toMatch(/지금 20위 밖 \(전에는 15위\)/)
   Reflect.deleteProperty(globalThis, 'document')
 })
 
@@ -217,7 +222,7 @@ test('after the contest the page says it is over, and tells the first three what
   let under = ''
   const el = (id = ''): object => ({ append() {}, replaceChildren() {}, after: (o: unknown) => { if (o === made.get('mycode')) under = id }, classList: { add: (c: string) => classes.add(c), toggle: (c: string, on: boolean) => { if (on) classes.add(c); else classes.delete(c) }, contains: (c: string) => classes.has(c) }, querySelector: () => el(), hidden: false, textContent: '' }), get = (id: string) => made.get(id) ?? made.set(id, el(id) as Bit).get(id)!
   Object.assign(globalThis, { document: { getElementById: get, createElement: el } })
-  net.slot('unsent').set('[]'); net.slot('code').set('MINEMINE'); net.slot('place').set(''); net.slot('board').set('')
+  net.slot('unsent').set('[]'); net.slot('code').set('MINEMINE'); net.slot('places').set(''); net.slot('board').set('')
   ranking = Array.from({ length: 12 }, (_, i) => ({ nick: `사람${i + 1}`, ms: 80_000 + i * 1000 }))
   const { Records } = await import('../src/kart/records'), said = async (nick: string, state: string, open = 0) => { phase = state; pending = open; net.slot('nick').set(nick); const r = new Records('campus', () => {}); await r.poll(); won = r.won; return get('aim').textContent }
   let won = false
@@ -240,14 +245,14 @@ test('after the contest the page says it is over, and tells the first three what
   classes.delete('done')
   expect(await said('사람2', 'settling')).toContain('마감됐어요')
   // third once, overtaken or thrown out since: the place this phone remembers is no final place
-  net.slot('place').set(JSON.stringify({ map: RULES, nick: '옛셋째', rank: 3, ms: 82_000 }))
+  net.slot('places').set(JSON.stringify({ MINEMINE: { map: RULES, rank: 3, ms: 82_000 } }))
   const gone = await said('옛셋째', 'final')
   expect(gone).toContain('대회가 끝났어요')
   expect(gone).not.toMatch(/최종|확인 코드/)
   ranking = Array.from({ length: 20 }, (_, i) => ({ nick: `사람${i + 1}`, ms: 80_000 + i * 1000 }))
   expect(await said('옛셋째', 'final')).not.toMatch(/최종|확인 코드/)
   // a phone whose clock runs ahead does not end the contest by itself
-  phase = 'open'; pending = 0; net.slot('place').set(''); setSystemTime(new Date(DEADLINE + 60_000)); made.clear()
+  phase = 'open'; pending = 0; net.slot('places').set(''); setSystemTime(new Date(DEADLINE + 60_000)); made.clear()
   const fast = new Records('campus', () => {})
   expect(get('aim').textContent + get('due').textContent).not.toMatch(/마감됐|늦게 오는|남았어요/)
   await fast.poll()
