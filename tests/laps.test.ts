@@ -167,3 +167,21 @@ test('a run thrown out by mistake comes back with its tape', () => {
   expect(store.runsOf('억울이')).toEqual([run])
   expect(store.winners()[0].bestRuns).not.toContain('출발 신호 없음')
 })
+
+test('a board that is kept in memory still shows at once what the operator, a new nickname and a new run change', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kept-')), at = join(dir, 'kart.sqlite'), store = new Store(at, ['campus'], 'k'), token = 'a'.repeat(24), names = () => store.boards().campus.map(r => `${r.nick} ${r.ms}`)
+  const drive = (run: string, pid: string, ms: number) => { store.open(run, pid, 'campus', 1, 1, 'k'); store.close(store.ticket(run)!, ms, 0, 2, 0, true, JSON.stringify({ ms, score: 0, found: 7, saved: true, held: false }), 'x') }
+  const one = store.enter('하나', token, 1)!, two = store.enter('둘', 'b'.repeat(24), 1)!
+  drive('r1', one.pid, 100); drive('r2', two.pid, 200)
+  expect(names()).toEqual(['하나 100', '둘 200'])
+  // the operator's tool is another program with the same file open
+  new Store(at, ['campus'], 'k').decide('r1', false)
+  expect([names(), store.rank(two.pid, 'campus')]).toEqual([['둘 200'], 1])
+  new Store(at, ['campus'], 'k').decide('r1', true)
+  expect(names()).toEqual(['하나 100', '둘 200'])
+  store.enter('새 하나', token, 3)
+  expect(names()).toEqual(['새 하나 100', '둘 200'])
+  drive('r3', two.pid, 50)
+  expect(names()).toEqual(['둘 50', '새 하나 100'])
+  rmSync(dir, { recursive: true })
+})
