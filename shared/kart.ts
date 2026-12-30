@@ -68,7 +68,7 @@ export type Feel = {
   ram: boolean
 }
 export const FEEL: Feel = {
-  top: 26, accel: 17, brake: 32, coast: 7, reverse: 9, grass: 0.5, turnSlow: 2.4, turnFast: 1.1, pivot: 2.2, settle: 34, regrip: 0.34, guide: 3, ahead: 0.3, bite: 0.6, bend: 13, grip: 12, slide: 0.4, driftTurn: 0.5, driftSteer: 1.12, slip: 0.46, slipSteer: 0.17, swingIn: 6.6, fade: 1.05, ease: 8.8, meet: 7,
+  top: 26, accel: 17, brake: 32, coast: 7, reverse: 9, grass: 0.5, turnSlow: 2.4, turnFast: 1.1, pivot: 2.2, settle: 34, regrip: 0.34, guide: 5, ahead: 0.3, bite: 0.6, bend: 13, grip: 12, slide: 0.4, driftTurn: 0.5, driftSteer: 1.12, slip: 0.46, slipSteer: 0.17, swingIn: 6.6, fade: 1.05, ease: 8.8, meet: 7,
   fill: 0.75, hold: 2, recall: 0.9, swing: [0.05, 0.2], scrub: 0.14, dig: 0.21, boost: 2, least: 0.3, burst: [0.25, 0.8], good: 0.35, burstTop: 1.22, climb: 1.2, snuff: 3, boostTop: 1.42, boostAccel: 45, hop: 1.8,
   bounce: 1, trickle: 0, ram: false,
 }
