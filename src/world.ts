@@ -47,7 +47,7 @@ export const openWorld = async <T>(canvas: HTMLCanvasElement, hooks: Hooks<T>) =
   scene.add(sun, sun.target)
 
   const manager = new THREE.LoadingManager(), governor = new Governor(renderer, hooks.even), loader = new THREE.TextureLoader(manager)
-  const pictures = new Pictures(loader), cache = new Map<string, THREE.Texture>()
+  const pictures = new Pictures(loader, quality.phone), cache = new Map<string, THREE.Texture>()
   const tex: Textures = (name, metres, color = true) => {
     const key = `${name}@${metres}`
     let t = cache.get(key)

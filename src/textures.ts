@@ -1,16 +1,15 @@
 import * as THREE from 'three'
-import { quality } from './quality'
 
 /** Between two swaps, so that a phone never uploads several large pictures in one frame. */
 const PAUSE_MS = 250
 const pause = (ms: number) => new Promise(r => setTimeout(r, ms))
 const fetched = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.blob() }
-const picture = async (file: Blob) => {
+const picture = async (file: Blob, phone: boolean) => {
   const img = new Image(), url = URL.createObjectURL(file)
   img.src = url
   await img.decode().finally(() => URL.revokeObjectURL(url))
   // the sky alone would take 40 MB of a phone's memory
-  if (!quality.phone || img.width <= 2048) return img
+  if (!phone || img.width <= 2048) return img
   const c = document.createElement('canvas')
   c.width = 2048; c.height = Math.round((img.height * 2048) / img.width)
   c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
@@ -22,7 +21,7 @@ export class Pictures {
   private uses = new Map<string, THREE.Texture[]>()
   private arriving: Promise<unknown>[] = []
 
-  constructor(private loader: THREE.TextureLoader) {}
+  constructor(private loader: THREE.TextureLoader, private phone: boolean) {}
 
   /** Asked for again, for another scale, it is the same picture under a second name: the graphics card keeps one copy. */
   get(name: string) {
@@ -48,7 +47,7 @@ export class Pictures {
         const file = await fetched(`tex/${name}.webp`).catch(() => null)
         // unpacking a picture stalls a phone as well as sending it
         await quiet()
-        const img = file && (await picture(file).catch(() => null))
+        const img = file && (await picture(file, this.phone).catch(() => null))
         if (!img) { failed.push(name); continue }
         await quiet()
         const uses = this.uses.get(name)!, shown = uses.filter(t => renderer.properties.has(t))

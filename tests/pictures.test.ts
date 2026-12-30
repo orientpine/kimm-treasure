@@ -1,18 +1,18 @@
 import { afterAll, expect, test } from 'bun:test'
 import * as THREE from 'three'
+import { Pictures } from '../src/textures'
 
-const names = ['matchMedia', 'location', 'localStorage', 'sessionStorage', 'fetch', 'Image'] as const, was = names.map(n => Object.getOwnPropertyDescriptor(globalThis, n))
+const names = ['fetch', 'Image'] as const, was = names.map(n => Object.getOwnPropertyDescriptor(globalThis, n))
 const log: string[] = []
 let racing = false
 class Picture { src = ''; width = 8; height = 8; async decode() { log.push(racing ? 'unpacked in a race' : 'unpacked') } }
-Object.assign(globalThis, { matchMedia: () => ({ matches: true }), location: { hostname: '', origin: '', search: '' }, localStorage: { getItem: () => null }, sessionStorage: { getItem: () => null }, Image: Picture })
-const { Pictures } = await import('../src/textures')
+Object.assign(globalThis, { Image: Picture })
 afterAll(() => names.forEach((n, i) => (was[i] ? Object.defineProperty(globalThis, n, was[i]) : Reflect.deleteProperty(globalThis, n))))
 
 test('a picture used at two scales is one picture, and nothing of it is unpacked or sent while somebody races', async () => {
   let loads = 0
   const loader = { load: (_: string, done: (t: THREE.Texture) => void) => { loads++; const t = new THREE.Texture({ small: true } as never); queueMicrotask(() => done(t)); return t } }
-  const pictures = new Pictures(loader as never), wide = pictures.get('tile_c'), tight = pictures.get('tile_c'), unseen = pictures.get('sky')
+  const pictures = new Pictures(loader as never, true), wide = pictures.get('tile_c'), tight = pictures.get('tile_c'), unseen = pictures.get('sky')
   tight.repeat.set(3, 3)
   expect([loads, tight.source === wide.source, wide.repeat.x]).toEqual([2, true, 1])
   // a race begins while the first file is on its way and ends a little later
