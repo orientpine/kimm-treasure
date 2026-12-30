@@ -297,9 +297,9 @@ const point = (dx: number, dz: number) => { $('needle').style.transform = `rotat
 let round = false
 /** The distance is written only when it reads differently: every write makes a phone lay the row out again. */
 const reach = (m: number) => { const text = `${m}m`; if (text !== fared) { fared = text; $('far').textContent = text } }
-/** The arrow, the name and how far it still is. The arrow points where the beam of light stands; only where houses force a long way round does it show that way instead. */
 /** The stop on the way and how near the machine has come to it, to tell whoever drives past. */
 let toward = -1, nearest = 0
+/** The arrow, the name and how far it still is. The arrow points where the beam of light stands; only where houses force a long way round does it show that way instead. */
 const guide = (x: number, z: number) => {
   $('next').hidden = !!practice && !practice.beacon
   if (practice) {
