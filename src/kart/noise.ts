@@ -23,7 +23,9 @@ export class Motor {
   /** For recordings: the same sound as a stream. */
   tap() { const d = this.ctx.createMediaStreamDestination(); this.out.connect(d); return d.stream }
   /** Must be called from a tap, or a phone stays silent. */
-  wake() { void this.ctx.resume() }
+  wake() { if (this.ctx.state !== 'running') void this.ctx.resume() }
+  /** While nobody is looking: the engine would hum on, and drink from the battery. */
+  sleep() { void this.ctx.suspend() }
   /** pace: 0 to 1 of normal top speed, more while boosting. */
   run(pace: number, drifting: boolean, boosting: boolean, flying: boolean) {
     const t = this.ctx.currentTime, on = soundOn() ? 1 : 0, set = (p: AudioParam, v: number, k = 0.06) => p.setTargetAtTime(v, t, k)

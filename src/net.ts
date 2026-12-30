@@ -59,7 +59,8 @@ type Kept = { run: string; trace: string; mode: string; worth: number
   token?: string }
 const KEEP = 12
 const kept = slot('unsent')
-const readKept = (): Kept[] => JSON.parse(kept.get() || '[]')
+/** A list that got damaged must not stop the run that comes after it. */
+const readKept = (): Kept[] => { try { const all: unknown = JSON.parse(kept.get() || '[]'); return Array.isArray(all) ? all : [] } catch { return [] } }
 
 /** Finished runs stay on the phone until the server has answered for them; one that gets no answer never holds up the rest. */
 export const keep = (k: Kept) => {
