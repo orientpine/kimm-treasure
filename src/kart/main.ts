@@ -17,7 +17,7 @@ import { Beat } from './beat'
 import { Controls } from './controls'
 import { LOOK } from './look'
 import { Chart } from './chart'
-import { sign, working } from './gifts'
+import { shine, sign, working } from './gifts'
 import { Motor } from './noise'
 import { Perf } from './perf'
 import { Shove } from './shove'
@@ -87,7 +87,7 @@ const plan = (stop = 0, w = ways) => { clearTimeout(planning); planning = window
 /** A fresh machine on the start line. */
 const setup = () => {
   mine?.remove(scene); ghost?.avatar.remove(scene); ghost = null
-  shove.reset(); shoved = glow = 0; feel = feelOf(kind); ways = waysOf(kind); if (document.documentElement.dataset.ready) plan(); $('gift').innerHTML = `${sign(kind)}<span>${MACHINES[kind].gift}</span>`
+  shove.reset(); shoved = 0; glow = -1; feel = feelOf(kind); ways = waysOf(kind); if (document.documentElement.dataset.ready) plan(); $('gift').innerHTML = `${sign(kind)}<span>${MACHINES[kind].gift}</span>`
   race = new Race(nick() || '나', kind); mine = new Avatar(race, scene)
   camA = race.k.a; camY = race.k.y; rear = 0; round = false
 }
@@ -306,7 +306,7 @@ const draw = (part: number, dt: number) => {
   }
   shove.update(dt)
   if (running) {
-    glow = waiting === 0 && working(race.kind, feel, k, input, shoved > 0) ? 0.45 : glow - dt; $('gift').classList.toggle('on', glow > 0)
+    glow = shine(glow, waiting === 0 && working(race.kind, feel, k, input, shoved > 0), dt); $('gift').classList.toggle('on', glow > 0)
     const c = $('charge'), full = k.charge >= 1
     c.className = full ? 'full' : k.drift && k.slid > 0 ? 'fed' : ''; (c.firstElementChild as HTMLElement).style.width = `${k.charge * 100}%`
     if (k.stock !== stocked) { stocked = k.stock; $('fire').classList.toggle('on', stocked > 0); for (const row of [$('stock'), $('fire').querySelector('em')!]) [...row.children].forEach((b, i) => b.classList.toggle('on', i < stocked)) }
