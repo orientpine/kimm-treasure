@@ -18,7 +18,7 @@ const lastBoard = slot('board'), lastPlaces = slot('places'), read = <T>(s: { ge
 export const secs = (ms: number) => { const m = Math.floor(ms / 60_000); return `${m}:${((ms % 60_000) / 1000).toFixed(2).padStart(5, '0')}` }
 export type Outcome = { ms: number; rank: number; best: boolean; held: boolean; saved: boolean }
 
-export const OFFLINE = '서버와 연결이 안 돼요. 신호를 확인하고 조금 뒤 다시 눌러 주세요.'
+export const OFFLINE = '연결이 안 돼요. 신호를 확인하고 조금 뒤 다시 눌러 주세요.'
 
 /** Everything about time trials that needs the server: tickets, records waiting on the phone, boards and ghosts. */
 export class Records {
@@ -32,6 +32,8 @@ export class Records {
   private joined = ''; private asked = ''
   private hear = new Map<string, (o: Outcome | string) => void>()
   stale = false
+  /** Called whenever the board or my place has been drawn anew. */
+  drawn = () => {}
   private whole = false
   /** Whether a board has ever arrived, and whether the last try for one failed: an unknown board is not an empty one. */
   private heard = false; private missed = false
@@ -47,6 +49,9 @@ export class Records {
   /** Who this browser races as, as far as the server has said so. */
   get owner() { return code.get() ? this.joined || nick.get() : '' }
   get code() { return code.get() }
+  /** How many are on the board, and where I am, 0 for not at all. */
+  get size() { return (this.boards[this.mode] ?? []).length }
+  get place() { return (this.boards[this.mode] ?? []).findIndex(r => r.nick === this.owner) + 1 || (this.standing()?.rank ?? 0) }
   toggle() { this.whole = !this.whole; this.show() }
   private card() { const c = code.get(), b = $('mycode').querySelector('b')!; $('mycode').hidden = !c; b.textContent = spaced(c); b.ariaLabel = [...c].join(' ')
     const was = before().filter(b => b.code !== c)
@@ -87,7 +92,7 @@ export class Records {
   /** Goes on as the player who has this code. Returns why not, or ''. */
   async link(typed: string) {
     const fresh = newToken(), a = await ask({ t: 'link', code: typed, token: fresh }, 12_000).catch(() => null)
-    if (!a) return '서버와 연결이 안 돼요. 잠시 뒤 다시 해 주세요.'
+    if (!a) return '연결이 안 돼요. 잠시 뒤 다시 해 주세요.'
     if (a.t === 'nope') return a.why
     if (a.t !== 'welcome' || !this.take(a)) return '새 판이 나왔어요. 새로 고친 뒤 다시 해 주세요.'
     const old = code.get(), now = plain(typed)
@@ -165,7 +170,7 @@ export class Records {
     if (this.phase !== 'open') this.over(at + 1, rows)
     else $('aim').textContent = fell ? `내 최고 ${secs(fell.ms)}, 지금 ${rows.length}위 밖 (전에는 ${fell.rank}위)` : place ? `내 최고 ${secs(best)}, ${at >= 0 && this.heard ? '지금' : '지난번'} ${place}위${at >= 0 && this.heard && this.was && place > this.was ? ` (전에는 ${this.was}위)` : ''}` : '목적점 여섯 곳을 지나 정문에 골인! 2분쯤 걸리고, 화면을 떠나도 시계는 가요.'
     $('net').textContent = this.missed && !this.closed ? '지금 연결이 안 돼요. 이대로 달리면 순위에 안 올라갈 수 있어요.' : ''
-    const waiting = unsent(); $('unsent').textContent = waiting ? `보내지 못한 기록 ${waiting}개가 이 폰에 있어요. 연결되면 저절로 보내요.` : ''
+    this.drawn(); const waiting = unsent(); $('unsent').textContent = waiting ? `보내지 못한 기록 ${waiting}개가 이 폰에 있어요. 연결되면 저절로 보내요.` : ''
     const left = DEADLINE - Date.now() - this.skew, d = Math.floor(left / 864e5), h = Math.floor(left / 36e5) % 24, rest = left < 36e5 ? `${Math.max(1, Math.ceil(left / 6e4))}분` : `${d ? `${d}일 ` : ''}${h}시간`
     $('due').textContent = (!this.heard && rows.length ? '지난번에 본 순위예요. ' : '') + (this.phase === 'final' ? (this.waiting ? '아직 확인 중인 기록이 있어서 순위가 바뀔 수 있어요.' : '가장 빠른 기록 하나로 겨뤘어요.') : this.phase !== 'open' ? '늦게 오는 기록을 0시 9분까지 모아요.' : this.closed ? '1월 3일 23:59에 마감해요.' : `마감까지 ${rest} 남았어요. 가장 빠른 기록 하나로 겨뤄요.`)
   }

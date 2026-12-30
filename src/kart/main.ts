@@ -52,7 +52,7 @@ const patience = window.setInterval(() => {
   if (part < 0.9 && performance.now() - movedAt > 60_000) failed('받다가 멈췄어요. 신호를 확인하고 다시 받아 주세요.', true)
 }, 1000)
 const { renderer, scene, cam, governor, attend, ready, sharpen } = await openWorld($<HTMLCanvasElement>('view'), {
-  progress: p => { if (p > part) { part = p; movedAt = performance.now() } $('ride').style.setProperty('--part', String(p)); $('part').textContent = `${Math.round(p * 100)}%` },
+  progress: p => { if (p > part) { part = p; movedAt = performance.now() } $('ride').style.setProperty('--part', String(p)); $('ride').classList.toggle('late', p > 0.5); $('ride').ariaValueNow = String(Math.round(p * 4) * 25); $('part').textContent = `${Math.round(p * 100)}%` },
   failed,
   extra: async () => null,
   even: true,
@@ -123,7 +123,8 @@ const lay = (done: boolean) => {
   $('menu').classList.toggle('done', done); $('menu').classList.toggle('nameless', nameless); $('how').hidden = done && !records.settled; $('result').hidden = !done
   $('garage').after($('name'))
   // whoever finished without a name finds the field right under the time
-  if (done) { $('result').after(...(nameless ? [$('name')] : []), $('why'), $('who'), go, $('net'), $('mycode'), $('again')); return }
+  if (done) { $('result').after(...(nameless ? [$('name')] : []), $('why'), $('who'), go, $('net'), $('mycode'), $('tell'), $('ranks'), $('again')); return }
+  $('tell').hidden = true; $('rivals').after($('ranks'))
   $('title').textContent = '기계연 레이스'; $('name').after($('why'), $('who'), $('address'), $('ride'), go, $('net'), $('again')); records.placeCard()
 }
 /** Where this phone keeps its own best of the course. Another set of rules starts afresh. */
@@ -289,8 +290,8 @@ const finish = () => {
     fit(false)
     void records.poll()
     $('big').textContent = ''; $('menu').hidden = false; $('fire').hidden = $('touch').hidden = $('hud').hidden = true; go.textContent = '다시 달리기'
-    lay(true); $('title').textContent = ahead ? '이겼다!' : '완주!'; $('score').textContent = clock(t)
-    $('verdict').textContent = !old ? '첫 기록이에요!' : t === old ? '내 최고와 똑같아요!' : record ? `내 최고 기록! ${((old - t) * TICK).toFixed(2)}초 빨라졌어요.` : `내 최고보다 ${((t - old) * TICK).toFixed(2)}초 늦어요.`; $('verdict').classList.toggle('slower', !record && t !== old)
+    lay(true); $('title').textContent = ahead ? '이겼다!' : '완주!'; $('score').textContent = clock(t); $('score').ariaLabel = `${Math.floor(msOf(t) / 60_000)}분 ${Math.floor(msOf(t) / 1000) % 60}초 ${String(Math.floor(msOf(t) / 10) % 100).padStart(2, '0')}`; $('tell').hidden = false
+    $('verdict').textContent = !old ? '첫 기록이에요! 다음엔 굽은 길에서 드리프트로 부스터를 모아 봐요.' : t === old ? '내 최고와 똑같아요!' : record ? `내 최고 기록! ${((old - t) * TICK).toFixed(2)}초 빨라졌어요.` : `내 최고보다 ${((t - old) * TICK).toFixed(2)}초 늦어요.`; $('verdict').classList.toggle('slower', !record && t !== old)
     $('again').hidden = false; $('menu').scrollTop = 0; if (!nick()) return
     go.focus({ preventScroll: true })
   }
@@ -493,16 +494,29 @@ const about = () => {
 pick('machines', () => String(kind), v => { kind = Number(v); save('ride', v); about(); if (go.disabled) return; running = false; setup() })
 about()
 pick('ghosts', () => chosen, v => { chosen = v; save('ghost', v) })
-if (!quality.phone) $('how').innerHTML += '<br><b>WASD나 방향키</b>로 달리고 <b>스페이스</b> 드리프트, <b>Shift나 E</b> 부스터, <b>R</b> 도로 위로, <b>Esc</b> 그만'
+/** A rival without a record says so, instead of leaving one alone on the road without a word. */
+const rivals = () => {
+  const there: Record<string, boolean> = { top: records.size > 0, above: records.size > 0 && records.place !== 1, mine: !!saved(own('tape'), ''), none: true }
+  for (const b of $('ghosts').querySelectorAll('button')) b.querySelector('small')!.textContent = b.value === 'none' ? '혼자' : there[b.value] ? '기록' : '아직 없음'
+}
+records.drawn = rivals; rivals()
+$('machines').addEventListener('keydown', e => { const to = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0, b = (document.activeElement?.[to > 0 ? 'nextElementSibling' : 'previousElementSibling'] ?? null) as HTMLElement | null; if (!to || !b) return; e.preventDefault(); b.focus(); b.click() })
+$('code').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) $('join').click() })
+$('tell').onclick = async () => {
+  const text = `기계연 레이스 ${$('score').textContent}! 이 기록을 넘어 봐요.`, url = location.origin + location.pathname
+  if (navigator.share) { await navigator.share({ title: '기계연 레이스', text, url }).catch(() => { /* closing the sheet is an answer too */ }); return }
+  $('tell').textContent = await navigator.clipboard?.writeText(`${text} ${url}`).then(() => true, () => false) ? '복사했어요. 붙여 넣어 보내세요' : '주소 칸의 주소를 보내 주세요'
+}
+if (!quality.phone) $('how').innerHTML += '<br><span><b>WASD나 방향키</b> 달리기</span>, <span><b>스페이스</b> 드리프트</span>, <span><b>Shift나 E</b> 부스터</span>, <span><b>R</b> 도로 위로</span>, <span><b>Esc</b> 그만</span>'
 /** The code that was asked about once already, because the next press leaves someone behind. */
 let sure = ''
 const joinText = $('join').textContent
 const unsure = () => { sure = ''; $('join').textContent = joinText }
 $('code').addEventListener('input', () => { unsure(); $('moved').textContent = '' })
 $('join').onclick = async () => { const b = $<HTMLButtonElement>('join'), typed = $<HTMLInputElement>('code').value, left = records.leaving(typed)
-  if (left && sure !== typed) { sure = typed; b.textContent = '바꾸기'; $('moved').textContent = `지금은 ${left.nick}(코드 ${left.code})예요. 바꿔도 이 코드는 확인 코드 칸에 남아요. 맞으면 한 번 더 눌러 주세요.`; return }
-  unsure(); b.disabled = go.disabled = true; const from = records.code, why = await records.link(typed); if (!why) bests.to(records.code, from); b.disabled = go.disabled = false; settle(); $('moved').textContent = why && andNow(why, '글자를 다시 봐 주세요.'); if (!why) { const n = records.name; $<HTMLInputElement>('nick').value = n; save('nick', n); $('moved').textContent = `이제 ${n} 이름으로 달려요.` } }
-const label = () => { $('mute').textContent = soundOn() ? '소리 끄기' : '소리 켜기'; $('hush').setAttribute('aria-pressed', String(soundOn())) }
+  if (left && sure !== typed) { sure = typed; b.textContent = '바꾸기'; $('moved').textContent = `지금은 ${left.nick}(코드 ${left.code})예요. 바꿔도 이 코드는 남으니, 맞으면 한 번 더 눌러 주세요.`; return }
+  unsure(); b.disabled = go.disabled = true; const from = records.code, why = await records.link(typed); if (!why) bests.to(records.code, from); b.disabled = go.disabled = false; settle(); $('moved').className = why ? 'no' : ''; $('moved').textContent = why && andNow(why, '글자를 다시 봐 주세요.'); if (!why) { const n = records.name; $<HTMLInputElement>('nick').value = n; save('nick', n); $('moved').textContent = `이제 ${n} 이름으로 달려요.` } }
+const label = () => { $('mute').querySelector('span')!.textContent = soundOn() ? '소리 켜짐' : '소리 꺼짐'; $('mute').setAttribute('aria-pressed', String(soundOn())); $('hush').setAttribute('aria-pressed', String(soundOn())) }
 const hush = () => { toggleSound(); label() }
 $('mute').onclick = hush; label()
 $('up').onclick = () => $('menu').scrollTo({ top: 0, behavior: look.fovBoost ? 'smooth' : 'auto' })
