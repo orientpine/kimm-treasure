@@ -45,7 +45,7 @@ const carry = async () => {
   if (copied) { go.textContent = '복사했어요'; $('why').textContent = '크롬이나 사파리를 열고 주소 칸에 붙여 넣어 주세요.' } else $('why').textContent = '아래 주소를 길게 눌러 복사한 뒤 크롬이나 사파리에 붙여 넣어 주세요.'
 }
 document.documentElement.dataset.up = '1'
-go.hidden = go.disabled = true; $('slow').textContent = ''
+go.hidden = go.disabled = true; $('ride').hidden = false; $('slow').textContent = ''
 /** The large files come once; whoever waits long is told so, and a line that has gone dead offers another try instead of standing still for good. */
 let files = 0, movedAt = performance.now()
 const failed = (why: string, drawable: boolean) => { const typed = $<HTMLInputElement>('nick').value.trim(); if (typed) save('nick', typed); clearInterval(patience); $('slow').textContent = ''; $('menu').classList.add('failed'); $('ride').hidden = true; go.hidden = false; $('why').textContent = why; go.disabled = false; go.textContent = drawable ? '다시 받기' : '주소 복사'; go.onclick = drawable ? () => location.reload() : carry }
