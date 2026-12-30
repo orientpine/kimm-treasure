@@ -1,4 +1,4 @@
-import type { Pt } from './campus'
+import { campus, inPoly, type Pt } from './campus'
 import { STOPS } from './course'
 import { paved, room } from './land'
 
@@ -17,7 +17,7 @@ export class Ways {
   constructor(readonly cell: number, soft: number) {
     this.nx = Math.ceil(WIDE / cell); this.nz = Math.ceil(TALL / cell)
     this.cost = new Float32Array(this.nx * this.nz)
-    for (let i = 0; i < this.nx; i++) for (let j = 0; j < this.nz; j++) { const [x, z] = this.spot(i * this.nz + j), free = room(x, z, 3); this.cost[i * this.nz + j] = free < 1.25 ? Infinity : (paved(x, z) ? 1 : soft) * (free < 2 ? 1.5 : free < 3 ? 1.1 : 1) }
+    for (let i = 0; i < this.nx; i++) for (let j = 0; j < this.nz; j++) { const [x, z] = this.spot(i * this.nz + j), free = room(x, z, 3); this.cost[i * this.nz + j] = free < 1.25 || campus.buildings.some(b => inPoly(x, z, b.poly)) ? Infinity : (paved(x, z) ? 1 : soft) * (free < 2 ? 1.5 : free < 3 ? 1.1 : 1) }
   }
   /** Per cell: metres of road that getting to a stop is worth. Worked out when first asked for, or ahead of time by asking. */
   far(stop: number) { return (this.known[stop] ??= this.flood(stop)) }
@@ -32,6 +32,13 @@ export class Ways {
     return best
   }
 
+  /** Whether a slanting move would slip through a thin wall: every cell it passes between must be free. */
+  private shut(i: number, j: number, di: number, dj: number) {
+    const no = (a: number, b: number) => this.cost[(i + a) * this.nz + j + b] === Infinity, sx = Math.sign(di), sz = Math.sign(dj)
+    if (!di || !dj) return false
+    return Math.abs(di) === Math.abs(dj) ? no(sx, 0) || no(0, sz) : no(sx, sz) || (Math.abs(di) > 1 ? no(sx, 0) : no(0, sz))
+  }
+
   private flood(stop: number) {
     const far = new Float32Array(this.nx * this.nz).fill(Infinity), { at, r } = STOPS[stop], heap: [number, number][] = []
     const push = (d: number, c: number) => { let i = heap.push([d, c]) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= d) break; heap[i] = heap[p]; i = p } heap[i] = [d, c] }
@@ -43,8 +50,7 @@ export class Ways {
       for (const [di, dj] of MOVES) {
         const x = i + di, z = j + dj, n = x * this.nz + z
         if (x < 0 || z < 0 || x >= this.nx || z >= this.nz || this.cost[n] === Infinity) continue
-        // a knight's move must not slip through a wall between its two cells
-        if (Math.abs(di) + Math.abs(dj) === 3 && this.cost[(i + Math.trunc(di / 2)) * this.nz + j + Math.trunc(dj / 2)] === Infinity) continue
+        if (this.shut(i, j, di, dj)) continue
         // rounded as it is stored, or the same way would seem shorter each time it is found
         const e = Math.fround(d + Math.hypot(di, dj) * this.cell * (this.cost[c] + this.cost[n]) * 0.5)
         if (e < far[n]) { far[n] = e; push(e, n) }
@@ -63,6 +69,18 @@ export class Ways {
   /** Metres of road to the next stop. */
   next(x: number, z: number, stop: number) { return stop < STOPS.length ? this.far(stop)[this.open(x, z, this.far(stop))] : 0 }
 
+  /** Where to point someone: the farthest spot of the way ahead, up to most metres, with nothing solid in between. */
+  aim(x: number, z: number, stop: number, most: number): Pt {
+    const path = this.path(x, z, stop, most + 8)
+    for (let d = most; d > 6; d -= 4) {
+      const to = along(path, d), l = Math.hypot(to[0] - x, to[1] - z)
+      let clear = true
+      for (let t = 2; t < l && clear; t += 1.2) clear = room(x + ((to[0] - x) * t) / l, z + ((to[1] - z) * t) / l, 0.7) >= 0.7
+      if (clear) return to
+    }
+    return along(path, 6)
+  }
+
   /** Spots along the quickest way from here, on through the stops, for about that many metres. */
   path(x: number, z: number, stop: number, metres: number): Pt[] {
     const out: Pt[] = [[x, z]]
@@ -72,7 +90,7 @@ export class Ways {
       const far = this.far(stop), i = Math.floor(c / this.nz), j = c % this.nz
       if (far[c] < 0.2) { if (++stop >= STOPS.length) break; continue }
       let best = c, least = Infinity
-      for (const [di, dj] of MOVES) { const p = i + di, q = j + dj, n = p * this.nz + q; if (p < 0 || q < 0 || p >= this.nx || q >= this.nz || far[n] === Infinity) continue; if (Math.abs(di) + Math.abs(dj) === 3 && this.cost[(i + Math.trunc(di / 2)) * this.nz + j + Math.trunc(dj / 2)] === Infinity) continue; const v = far[n] + Math.hypot(di, dj) * this.cell * (this.cost[c] + this.cost[n]) * 0.5; if (v < least) { least = v; best = n } }
+      for (const [di, dj] of MOVES) { const p = i + di, q = j + dj, n = p * this.nz + q; if (p < 0 || q < 0 || p >= this.nx || q >= this.nz || far[n] === Infinity) continue; if (this.shut(i, j, di, dj)) continue; const v = far[n] + Math.hypot(di, dj) * this.cell * (this.cost[c] + this.cost[n]) * 0.5; if (v < least) { least = v; best = n } }
       if (best === c || least === Infinity) break
       const p = this.spot(best), l = out[out.length - 1]
       gone += Math.hypot(p[0] - l[0], p[1] - l[1]); out.push(p); c = best

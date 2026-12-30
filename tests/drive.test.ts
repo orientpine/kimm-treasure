@@ -107,3 +107,16 @@ test('the nose is eased past a wall it would brush, and not when driving straigh
   const brush = (f: typeof FEEL) => { let hits = 0; for (let n = 0; n < 60; n++) { const k = onRoad(); k.a += (n - 30) / 60; for (let t = 0; t < 180; t++) { step(f, k, GO); if (k.hit > 2) { hits++; break } } } return hits }
   expect(brush(eased)).toBeLessThan(brush(bare))
 })
+
+test('the way to a stop never leads through a house, from anywhere on the grounds', () => {
+  const inside = (x: number, z: number) => campus.buildings.some(b => inPoly(x, z, b.poly))
+  let spots = 0
+  for (let x = -280; x < 290; x += 9) for (let z = -355; z < 280; z += 9) {
+    // hard against a corner the first few metres may cut it; from there on nothing may
+    if (!inPoly(x, z, campus.bound) || inside(x, z) || room(x, z, 3) < 3) continue
+    const p = ways.path(x, z, 3, 60)
+    spots++
+    for (let i = 1; i < p.length; i++) if (inside(p[i][0], p[i][1]) || inside((p[i][0] + p[i - 1][0]) / 2, (p[i][1] + p[i - 1][1]) / 2)) throw new Error(`${x}, ${z}`)
+  }
+  expect(spots).toBeGreaterThan(800)
+})

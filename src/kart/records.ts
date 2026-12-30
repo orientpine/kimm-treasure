@@ -17,6 +17,8 @@ export type Outcome = { ms: number; rank: number; best: boolean; held: boolean; 
 export class Records {
   private tickets = new Map<string, Ticket>()
   private boards: Standing['boards'] = {}; private skew = 0; private phase: Standing['phase'] = 'open'; private waiting = 0
+  /** Who the run on the road belongs to, whatever code is typed before it ends. */
+  private driver = ''
   private joined = ''; private asked = ''
   private hear = new Map<string, (o: Outcome | string) => void>()
   stale = false
@@ -74,14 +76,14 @@ export class Records {
     if (!this.joined || name !== this.asked && name !== this.joined || this.closed || this.stale) return null
     const t = this.tickets.get(mode)
     if (!t) { void this.refill(mode); return null }
-    this.tickets.delete(mode); void this.refill(mode)
+    this.tickets.delete(mode); void this.refill(mode); this.driver = token.get()
     setTimeout(() => { if (performance.now() - startsAt < MAX_AGO_MS) void signalStart(t.run, startsAt) }, Math.max(0, startsAt - performance.now()))
     return t.run
   }
   private async refill(mode: string) { const who = token.get(), a = await ask({ t: 'start', token: who, mode }, 60_000).catch(() => null); if (a?.t === 'ticket' && who === token.get() && !this.tickets.has(mode)) this.tickets.set(mode, a) }
 
   finish(run: string, mode: string, trace: string, ms: number, told: (o: Outcome | string) => void) {
-    this.hear.set(run, told); keep({ run, trace, mode, worth: -ms }); void this.flush()
+    this.hear.set(run, told); keep({ run, trace, mode, worth: -ms, token: this.driver }); void this.flush()
   }
   private async flush() {
     const failed = await sendKept((r, mine) => { this.take(r); this.tell(r.run, { ms: r.ms, rank: r.rank, best: r.saved && r.best === r.ms, held: r.held, saved: r.saved }); if (!this.stale && mine) for (const t of r.next) if (!this.tickets.has(t.mode)) this.tickets.set(t.mode, t) }, (run, why) => this.tell(run, why))

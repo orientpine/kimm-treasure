@@ -17,7 +17,7 @@ const ways = new Ways(2, 1 / FEEL.grass)
 const lap = (shake: number) => {
   const k = spawn(), tape: Input[] = []
   let seed = 11, sway = 0
-  while (k.lap < STOPS.length && tape.length < 12_000) { const i = pilot(ways, FEEL, k); seed = (seed * 16807) % 2147483647; sway = sway * 0.9 + (seed / 2147483647 - 0.5) * shake; i.steer = Math.max(-15, Math.min(15, Math.round(i.steer + sway))); tape.push(i); step(FEEL, k, i) }
+  while (k.lap < STOPS.length && tape.length < 12_000) { const i = pilot(ways, FEEL, k); seed = (seed * 16807) % 2147483647; sway = sway * 0.9 + (seed / 2147483647 - 0.5) * shake; i.steer = Math.max(-15, Math.min(15, Math.round(i.steer + sway))) || 0; tape.push(i); step(FEEL, k, i) }
   return { text: writeTape(tape), ticks: tape.length, tape }
 }
 const [quick, slow] = [lap(0), lap(5)].sort((a, b) => a.ticks - b.ticks).map(campus => ({ campus }))
@@ -88,7 +88,7 @@ test('nobody can win with what the ghosts show: no buttons in it, and a copied r
   expect(path).toHaveLength(Math.ceil(quick.campus.ticks / PACE))
 })
 
-test('stored runs are read once, not for every new one, so live races are not held up', () => {
+test('stored runs are read once, not for every new one, so that nobody else waits for it', () => {
   let reads = 0
   const judge = new Laps(), others = Array.from({ length: 50 }, (_, i) => ({ run: `r${i}`, trace: () => { reads++; return quick.campus.text } }))
   for (let i = 0; i < 5; i++) expect(judge.copied(slow.campus.text, others)).toBe(false)

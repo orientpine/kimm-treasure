@@ -208,7 +208,7 @@ let party = 0
 let stocked = -1, heading = ''
 /** Points the quickest way to the next stop, with its name and how far it still is. */
 const guide = (x: number, z: number) => {
-  const next = race.k.lap, s = STOPS[Math.min(next, HOME)], to = along(ways.path(x, z, next, 34), 26), left = ways.next(x, z, next)
+  const next = race.k.lap, s = STOPS[Math.min(next, HOME)], to = ways.aim(x, z, next, 26), left = ways.next(x, z, next)
   if (lesson >= 0) {
     if (beacon) { $('needle').style.transform = `rotate(${Math.atan2(beacon[0] - x, -(beacon[1] - z)) - Math.atan2(Math.cos(camA), Math.sin(camA))}rad)`; $('goal').textContent = heading = '빛 기둥'; $('far').textContent = `${Math.round(Math.hypot(beacon[0] - x, beacon[1] - z))}m` }
     $('next').hidden = !beacon

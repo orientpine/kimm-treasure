@@ -106,3 +106,10 @@ test('an answer about the player before does not undo going on as someone else',
   expect([r.name, b.textContent, net.slot('code').get()]).toEqual(['이어온이', 'NEWC 0DE2', 'NEWC0DE2'])
   Reflect.deleteProperty(globalThis, 'document')
 })
+
+test('a run belongs to whoever set off, even when a code is typed before it ends', async () => {
+  net.slot('unsent').set('[]'); net.token.set('later')
+  net.keep({ run: 'mine-midway', trace: '1,0,0;', mode: 'c1', worth: 0, token: 'earlier' })
+  await net.sendKept(() => {}, () => {}, 0)
+  expect(heard.flatMap(m => (m.t === 'finish' && m.run === 'mine-midway' ? [m.token] : []))).toEqual(['earlier'])
+})

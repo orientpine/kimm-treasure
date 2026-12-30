@@ -21,7 +21,7 @@ export class Laps implements Judge {
     if (p === undefined) this.paths.set(run, p = pathOf(readTape(trace, MOST)!))
     return p
   }
-  /** Reading a stored tape is the slow part, and live races share this process, so what was read once is kept. */
+  /** Reading a stored tape is the slow part, and everybody else waits meanwhile, so what was read once is kept. */
   private read = new Map<string, Uint32Array>()
   copied(trace: string, others: Kept[]) {
     const mine = movesOf(trace)

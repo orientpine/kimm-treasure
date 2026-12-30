@@ -63,7 +63,7 @@ const readKept = (): Kept[] => JSON.parse(kept.get() || '[]')
 
 /** Finished runs stay on the phone until the server has answered for them; one that gets no answer never holds up the rest. */
 export const keep = (k: Kept) => {
-  const all = [...readKept(), { ...k, token: token.get() }], beaten = all.length > KEEP ? all.find(a => all.some(b => b !== a && b.mode === a.mode && b.token === a.token && b.worth >= a.worth)) : undefined
+  const all = [...readKept(), { token: token.get(), ...k }], beaten = all.length > KEEP ? all.find(a => all.some(b => b !== a && b.mode === a.mode && b.token === a.token && b.worth >= a.worth)) : undefined
   kept.set(JSON.stringify(all.filter(a => a !== beaten)))
 }
 let sending = false, again = false
